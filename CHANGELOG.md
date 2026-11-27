@@ -20,6 +20,9 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
   (LNK2038): deps build as Release with the release CRT. They now keep the
   project's CRT (debug CRT in Debug), still optimized. Deps below
   `cmake_minimum_required(3.15)` get it too.
+- **Crashes**: `just crash <exe>` shows the OS's record of its last crash
+  (coredumpctl, WER, macOS reports), `just crash_debug <exe>` opens it in a
+  debugger, and `just crash_dumps <exe>` keeps WER full dumps on Windows.
 
 ## 0.1.4
 

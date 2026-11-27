@@ -194,6 +194,20 @@ format:
 format_check:
     @cmake -D CHECK=ON -P "$(just _px)/utils/format.cmake"
 
+# --- Crashes ---
+
+# The target's last crash as the OS recorded it: cause and stack
+crash target:
+    @cmake -D "NAME={{ target }}" -P "$(just _px)/utils/crash.cmake"
+
+# The target's last crash in a debugger (Linux, Windows with dumps on)
+crash_debug target:
+    @cmake -D "NAME={{ target }}" -D MODE=debug -P "$(just _px)/utils/crash.cmake"
+
+# Windows: WER full dumps of the target, on / off (admin shell)
+crash_dumps target state="on":
+    @cmake -D "NAME={{ target }}" -D MODE=dumps -D "STATE={{ state }}" -P "$(just _px)/utils/crash.cmake"
+
 # --- Scaffolding ---
 
 add_exe name:

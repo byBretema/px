@@ -1,0 +1,142 @@
+# cmake -D NAME=<exe target> [-D MODE=info|debug|dumps] [-D STATE=on|off] -P <px>/utils/crash.cmake
+# The OS's record of the target's last crash, from the active build:
+# - info: what it died of, and the stack;
+# - debug: that crash opened in a debugger;
+# - dumps (Windows): turn WER full dumps of the exe on / off (admin shell).
+# Linux: systemd-coredump (coredumpctl). Windows: WER (report archive; dumps
+# in .build/crashes/ once on). macOS: the system's .ips report.
+
+cmake_minimum_required(VERSION 3.28)
+
+# Run from the project root: script mode sets CMAKE_SOURCE_DIR to the working directory.
+set(root "${CMAKE_SOURCE_DIR}")
+if(NOT MODE)
+  set(MODE info)
+endif()
+if(NOT MODE MATCHES "^(info|debug|dumps)$")
+  message(FATAL_ERROR "MODE: info, debug or dumps, not ${MODE}")
+endif()
+if(NOT STATE)
+  set(STATE on)
+endif()
+if(NOT NAME)
+  message(FATAL_ERROR "NAME: the exe target whose crash to show")
+endif()
+
+file(STRINGS "${root}/.build/active_preset" active LIMIT_COUNT 2)
+list(GET active 1 build)
+if(NOT EXISTS "${build}/exe/${NAME}")
+  message(FATAL_ERROR "no executable for target '${NAME}' in ${build}: build it first")
+endif()
+file(READ "${build}/exe/${NAME}" exe)
+cmake_path(GET exe FILENAME exe_name)
+cmake_path(GET exe PARENT_PATH exe_dir)
+
+# Newest of the files matching the globs, in out (empty: none).
+function(newest out)
+  file(GLOB files LIST_DIRECTORIES true ${ARGN})
+  set(best "")
+  set(best_time "")
+  foreach(file IN LISTS files)
+    file(TIMESTAMP "${file}" time "%Y%m%d%H%M%S")
+    if(time STRGREATER best_time)
+      set(best "${file}")
+      set(best_time "${time}")
+    endif()
+  endforeach()
+  set(${out} "${best}" PARENT_SCOPE)
+endfunction()
+
+if(MODE STREQUAL "dumps" AND NOT CMAKE_HOST_WIN32)
+  message(FATAL_ERROR "dumps: Windows only (Linux and macOS record crashes without setup)")
+endif()
+
+if(CMAKE_HOST_WIN32)
+  set(dumps "${root}/.build/crashes")
+  set(key "HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\${exe_name}")
+
+  if(MODE STREQUAL "dumps")
+    if(STATE STREQUAL "off")
+      execute_process(COMMAND reg delete "${key}" /f RESULT_VARIABLE failed)
+    else()
+      file(MAKE_DIRECTORY "${dumps}")
+      cmake_path(NATIVE_PATH dumps native)
+      execute_process(COMMAND reg add "${key}" /v DumpFolder /t REG_EXPAND_SZ /d "${native}" /f
+        RESULT_VARIABLE failed)
+      if(NOT failed)
+        # 2: full dump (all memory: locals and heap in the debugger).
+        execute_process(COMMAND reg add "${key}" /v DumpType /t REG_DWORD /d 2 /f RESULT_VARIABLE failed)
+      endif()
+    endif()
+    if(failed)
+      message(FATAL_ERROR "WER settings are machine-wide: run this from an admin shell")
+    endif()
+    message(STATUS "WER full dumps of ${exe_name}: ${STATE} (${dumps})")
+    return()
+  endif()
+
+  newest(dump "${dumps}/${exe_name}.*.dmp")
+  if(MODE STREQUAL "debug")
+    if(NOT dump)
+      message(FATAL_ERROR "no dump of ${exe_name} in ${dumps}: `just crash_dumps ${NAME}` (admin), then crash it again")
+    endif()
+    find_program(windbg NAMES WinDbgX windbg)
+    find_program(devenv devenv)
+    if(windbg)
+      execute_process(COMMAND "${windbg}" -z "${dump}" -y "${exe_dir}" -i "${exe_dir}")
+    elseif(devenv)
+      execute_process(COMMAND "${devenv}" "${dump}")
+    else()
+      message(FATAL_ERROR "no WinDbg or Visual Studio found; open ${dump} in a debugger")
+    endif()
+    return()
+  endif()
+
+  set(program_files_x86 "ProgramFiles(x86)")
+  find_program(cdb cdb PATHS "$ENV{${program_files_x86}}/Windows Kits/10/Debuggers/x64")
+  if(dump AND cdb)
+    # .ecxr: the crashing thread's context; kP: its stack, with arguments.
+    execute_process(COMMAND "${cdb}" -z "${dump}" -y "${exe_dir}" -i "${exe_dir}" -c ".ecxr;kP;q")
+    return()
+  endif()
+  # Without a dump: WER's text report (exception code, faulting module).
+  newest(report "$ENV{LOCALAPPDATA}/Microsoft/Windows/WER/ReportArchive/AppCrash_${exe_name}_*"
+    "$ENV{ProgramData}/Microsoft/Windows/WER/ReportArchive/AppCrash_${exe_name}_*")
+  if(NOT report)
+    message(FATAL_ERROR "no WER report of ${exe_name}")
+  endif()
+  file(STRINGS "${report}/Report.wer" lines ENCODING UTF-16LE
+    REGEX "^(EventTime|Sig\\[[0-9]+\\]\\.(Name|Value)|AppPath)=")
+  list(JOIN lines "\n" lines)
+  message("${report}\n${lines}")
+  if(dump)
+    message("Dump: ${dump} (cdb from the Windows SDK's Debugging Tools prints its stack)")
+  else()
+    message("For a stack: `just crash_dumps ${NAME}` (admin), then crash it again")
+  endif()
+
+elseif(CMAKE_HOST_APPLE)
+  newest(report "$ENV{HOME}/Library/Logs/DiagnosticReports/${exe_name}-*.ips"
+    "$ENV{HOME}/Library/Logs/DiagnosticReports/${exe_name}_*.crash")
+  if(MODE STREQUAL "debug")
+    message(FATAL_ERROR "macOS keeps no core dumps by default: run the exe under lldb (`lldb -- ${exe}`)")
+  endif()
+  if(NOT report)
+    message(FATAL_ERROR "no crash report of ${exe_name} in ~/Library/Logs/DiagnosticReports")
+  endif()
+  file(READ "${report}" text)
+  message("${report}\n${text}")
+
+else()
+  find_program(coredumpctl coredumpctl)
+  if(NOT coredumpctl)
+    file(READ /proc/sys/kernel/core_pattern pattern)
+    string(STRIP "${pattern}" pattern)
+    message(FATAL_ERROR "coredumpctl not found: install systemd-coredump (cores now go to: ${pattern})")
+  endif()
+  if(MODE STREQUAL "debug")
+    execute_process(COMMAND "${coredumpctl}" debug "${exe}")
+  else()
+    execute_process(COMMAND "${coredumpctl}" --no-pager info "${exe}")
+  endif()
+endif()

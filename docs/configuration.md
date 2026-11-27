@@ -81,6 +81,23 @@ detected`), instead of running on with corrupted memory. It costs about
   other builds (`stl_checks=true`);
 - nothing on MSVC: `/GS`, `/DYNAMICBASE` and `/NXCOMPAT` are its defaults.
 
+When an exe crashes, the OS keeps a record of it:
+
+```sh
+just crash app          # cause and stack of app's last crash
+just crash_debug app    # that crash in a debugger
+just crash_dumps app    # Windows, admin shell: keep full dumps (off: `app off`)
+```
+
+- Linux: systemd-coredump (`coredumpctl info` / `debug`, gdb). Without it,
+  install `systemd-coredump`.
+- Windows: WER. `crash` shows its report (exception code, faulting module);
+  with dumps on (in `.build/crashes/`), the stack through `cdb` (Windows
+  SDK Debugging Tools), and `crash_debug` opens the dump in WinDbg or
+  Visual Studio.
+- macOS: the system's crash report (`~/Library/Logs/DiagnosticReports/`).
+  It keeps no core dumps, so for a debugger run the exe under `lldb`.
+
 Options, settable with `-D` or in a preset:
 
 | Option | Default | |
