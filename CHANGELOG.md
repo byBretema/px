@@ -14,8 +14,11 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 - **Sanitizers on Windows**: clang-cl gets UBSan, and its sanitizer runtime
   is linked (CMake links clang-cl without the driver, so ASan builds failed
   to link). Clang ASan builds use the release CRT for the whole tree, since
-  it rejects the debug one. ASan turns incremental linking off and copies
-  its runtime DLL next to each exe.
+  it rejects the debug one. ASan turns incremental linking off, adds debug
+  info in every config, turns the STL's container annotations off (they
+  must match the deps', built without ASan) and copies its runtime DLL next
+  to each exe. clang-cl gets no `/Zc:preprocessor` (it rejects it), and its
+  runtime is also found in LLVM's Windows installer layout.
 - **Fix**: on Windows, a Debug project failed to link compiled C++ deps
   (LNK2038): deps build as Release with the release CRT. They now keep the
   project's CRT (debug CRT in Debug), still optimized. Deps below

@@ -57,7 +57,9 @@ Sanitizers instrument the project's own targets, not its deps:
 - LSan (leaks) is already part of ASan on Linux; alone it is the cheap
   leak-only check;
 - Windows: MSVC has ASan only, clang-cl ASan and UBSan. ASan turns
-  incremental linking off for own targets and copies its runtime DLL
+  incremental linking off for own targets, adds debug info in every config
+  (`/Z7`, for its reports), turns the STL's container overflow checks off
+  (deps build without ASan, and every object must agree), and copies its runtime DLL
   (`clang_rt.asan_dynamic-<arch>.dll`) next to each exe, so they also run
   outside a developer prompt. Clang's ASan rejects the debug CRT, so with
   clang-cl an ASan build uses the release CRT (`/MD`, or `/MT` if

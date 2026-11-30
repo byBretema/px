@@ -124,6 +124,11 @@ function(setup_sanitizers project_name)
       if(NOT CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
         set_target_properties(${project_name} PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
       endif()
+      # The STL's container annotations must match in every object, and deps
+      # build without ASan (LNK2038 'annotate_string'): off, and on whatever
+      # links a lib.
+      target_compile_definitions(${project_name} ${scope} _DISABLE_STL_ANNOTATIONS
+        _DISABLE_STRING_ANNOTATION _DISABLE_VECTOR_ANNOTATION _DISABLE_OPTIONAL_ANNOTATION)
       if(type STREQUAL "EXECUTABLE" AND __san_asan_dll)
         add_custom_command(TARGET ${project_name} POST_BUILD
           COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__san_asan_dll}" "$<TARGET_FILE_DIR:${project_name}>")
