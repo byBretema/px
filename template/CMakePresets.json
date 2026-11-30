@@ -58,5 +58,10 @@
     {"name": "debug", "displayName": "Debug", "configurePreset": "debug", "inherits": ["test-base"]},
     {"name": "profile", "displayName": "Profile", "configurePreset": "profile", "inherits": ["test-base"]},
     {"name": "release", "displayName": "Release", "configurePreset": "release", "inherits": ["test-base"]}
+  ],
+  "workflowPresets": [
+    {"name": "debug", "displayName": "Debug", "steps": [{"type": "configure", "name": "debug"}, {"type": "build", "name": "debug"}, {"type": "test", "name": "debug"}]},
+    {"name": "profile", "displayName": "Profile", "steps": [{"type": "configure", "name": "profile"}, {"type": "build", "name": "profile"}, {"type": "test", "name": "profile"}]},
+    {"name": "release", "displayName": "Release", "steps": [{"type": "configure", "name": "release"}, {"type": "build", "name": "release"}, {"type": "test", "name": "release"}]}
   ]
 }

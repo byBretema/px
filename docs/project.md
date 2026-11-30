@@ -13,6 +13,7 @@ cmake/patches/        local changes to dependencies
 projects/<name>/      one target per directory: an exe or a lib
 tests/<name>/         one test per directory
 vendor/               third-party code you copy in (on the include path)
+.github/workflows/    CI: GCC and Clang, ASan, UBSan, warnings as errors, format
 
 .build/  .deps/  .install/  .cache/     generated, git-ignored
 ```

@@ -23,6 +23,11 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 - **Crashes**: `just crash <exe>` shows the OS's record of its last crash
   (coredumpctl, WER, macOS reports), `just crash_debug <exe>` opens it in a
   debugger, and `just crash_dumps <exe>` keeps WER full dumps on Windows.
+- **CI for new projects**: the template ships a GitHub Actions workflow
+  (`.github/workflows/ci.yml`): Debug with ASan, UBSan and warnings as
+  errors on GCC and Clang, tests, and the format check.
+- **Workflow presets**: `cmake --workflow --preset <preset>` configures,
+  builds and tests in one command, without just.
 
 ## 0.1.4
 

@@ -53,7 +53,8 @@ just --list             # everything else
 ```
 
 `just` only triggers plain CMake: `cmake --preset debug`,
-`cmake --build --preset debug`, `ctest --preset debug`.
+`cmake --build --preset debug`, `ctest --preset debug`, or all three as
+`cmake --workflow --preset debug`.
 
 The first configure fetches px (the release it was made from) into `.deps/`, unless px is
 installed or `PX_DIR` points at a px `framework/` dir. A template copy inside
