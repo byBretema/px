@@ -9,7 +9,8 @@ what they check:
   used through `find_package` by a plain Release build
   (`consume_release_lto_asan`); its `leak` exe must get an LSan report;
 - `libs_multi_config`: the same libs with Ninja Multi-Config, every config
-  built, tested and installed, then consumed (`consume_multi_config`).
+  built, tested and installed (one prefix each), then the Release one
+  consumed (`consume_multi_config`).
   Hardening aborts a buffer overflow in Release and an out-of-bounds index
   in Debug (`hardened`);
 - `nested_px_tsan_lock`: the libs nested in another px project, with TSan
@@ -26,6 +27,12 @@ Configure-only checks: `dep_version_conflict`, `px_version_rejected_*`,
 `tsan_with_asan_refused`, and MSan, which Clang must build and report
 (`msan_uninit_read`) and other compilers must refuse
 (`msan_refused_without_clang`).
+
+On Windows the driver keeps the libs setups (cl: ASan without UBSan), the
+configure-only `dep_version_conflict` and `px_version_rejected_*`, and adds
+`libs_debug_release_deps`: Debug with Release deps, which must link (one
+CRT). CI runs it with MSVC and clang-cl on pushes to main and tags, not on
+pull requests.
 
 From the repo root:
 

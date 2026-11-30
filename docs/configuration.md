@@ -120,6 +120,9 @@ The presets use Ninja. With a multi-config generator of your own (Ninja
 Multi-Config, Visual Studio, Xcode):
 - deps build in each config, and `PX_DEPS_BUILD_TYPE` is ignored;
 - `ctest` needs `-C <config>`;
+- install one config per prefix (`cmake --install <build> --config <config>
+  --prefix <dir>`): there is no debug postfix, so configs installed into one
+  prefix overwrite each other's files;
 - `compile_commands.json` (Ninja only) lists each file once per config;
   clangd uses the first;
 - `just run` runs the config `cmake --build` builds by default

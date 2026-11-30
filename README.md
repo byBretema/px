@@ -20,8 +20,8 @@ docs/         the details
 - CMake 3.28+, Ninja, git, a C++23 compiler.
 - Optional: [just](https://github.com/casey/just), ccache, mold, clang-format.
 
-Linux is the primary platform (CI: Ubuntu 24.04, GCC and Clang); Windows and
-macOS are supported.
+Linux is the primary platform (CI: Ubuntu 24.04, GCC and Clang); Windows
+(CI: MSVC and clang-cl, a subset) and macOS are supported.
 
 ## Start a project
 

@@ -109,13 +109,54 @@ jobs:
             "-DPX_TEST_CHECKS=-DPX_FORCE_ERRORS=ON;-DPX_ENABLE_ASAN=ON;-DPX_ENABLE_UBSAN=ON"
           ctest --test-dir .build/tests -j 4 -E '_format$' --output-on-failure
 
+  # Windows, MSVC and clang-cl: the libs fixtures, Release with ASan (runtime
+  # linked and its DLL found) and Debug with Release deps (one CRT). The
+  # driver leaves Linux-only tests out. Slow runners: not on pull requests.
+  windows:
+    name: windows-${{ matrix.compiler }}
+    if: github.event_name != 'pull_request'
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [cl, clang-cl]
+
+    env:
+      CC: ${{ matrix.compiler }}
+      CXX: ${{ matrix.compiler }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      # The consumer is plain CMake: px copies the ASan DLL next to its own
+      # exes only. clang-cl's runtime dir goes before VS's DLL of the same name.
+      - name: Install tools
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
+          if ($env:CXX -eq "clang-cl") { (clang-cl /clang:-print-runtime-dir).Trim() >> $env:GITHUB_PATH }
+
+      - name: Cache dependency sources
+        uses: actions/cache@v4
+        with:
+          path: tests/.deps
+          key: deps-windows-${{ hashFiles('tests/fixtures/*/cmake/**') }}
+          restore-keys: deps-windows-
+
+      - name: Test
+        run: |
+          cmake -S tests -B .build/tests -G Ninja
+          ctest --test-dir .build/tests -j 4 --output-on-failure
+
   # A green release tag becomes a GitHub Release: its CHANGELOG section as
   # notes, and new.cmake + its new.sh / new.ps1 wrappers pinned to the tag,
   # so releases/latest/download/new.* always starts from a tested release.
   release:
     name: release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [version, format, build]
+    needs: [version, format, build, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
