@@ -48,6 +48,12 @@ if(MSVC)
     execute_process(COMMAND "${CMAKE_CXX_COMPILER}" /clang:-print-runtime-dir
       OUTPUT_VARIABLE __san_rt_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
     file(TO_CMAKE_PATH "${__san_rt_dir}" __san_rt_dir)
+    # It names the per-target dir (lib/<triple>) even where the runtime is
+    # in lib/windows (LLVM's Windows installer).
+    if(NOT IS_DIRECTORY "${__san_rt_dir}")
+      cmake_path(GET __san_rt_dir PARENT_PATH __san_rt_dir)
+      cmake_path(APPEND __san_rt_dir windows)
+    endif()
     if(NOT IS_DIRECTORY "${__san_rt_dir}")
       log_fatal("clang-cl ${CMAKE_CXX_COMPILER_VERSION} has no sanitizer runtime (${__san_rt_dir}): "
         "install LLVM's compiler-rt (PX_ENABLE_*SAN)")
@@ -112,7 +118,12 @@ function(setup_sanitizers project_name)
   if(MSVC)
     if(PX_ENABLE_ASAN)
       # ASan doesn't support incremental linking (CMake's Debug default).
-      target_link_options(${project_name} PRIVATE /INCREMENTAL:NO)
+      # Its reports need symbols, and cl warns without them (C5072): debug
+      # info in every config, embedded (/Z7: ccache and parallel builds).
+      target_link_options(${project_name} PRIVATE /INCREMENTAL:NO /DEBUG)
+      if(NOT CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
+        set_target_properties(${project_name} PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
+      endif()
       if(type STREQUAL "EXECUTABLE" AND __san_asan_dll)
         add_custom_command(TARGET ${project_name} POST_BUILD
           COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__san_asan_dll}" "$<TARGET_FILE_DIR:${project_name}>")

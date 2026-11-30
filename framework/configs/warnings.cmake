@@ -68,6 +68,10 @@ function(setup_warnings project_name)
   endif()
 
   if(MSVC)
+    # clang-cl's preprocessor conforms already; it rejects the flag as unused.
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+      list(REMOVE_ITEM MSVC_OPTIONS /Zc:preprocessor)
+    endif()
     target_compile_options(${project_name} PRIVATE ${MSVC_OPTIONS} ${MSVC_WARNINGS})
   elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options(${project_name} PRIVATE ${COMMON_WARNINGS})
