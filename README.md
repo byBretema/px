@@ -18,7 +18,7 @@ docs/         the details
 ## Requirements
 
 - CMake 3.28+, Ninja, git, a C++23 compiler.
-- Optional: [just](https://github.com/casey/just), ccache, mold, clang-format.
+- Optional: [just](https://github.com/casey/just), ccache, mold, clang-format, clang-tidy.
 
 Linux is the primary platform (CI: Ubuntu 24.04, GCC and Clang); Windows
 (CI: MSVC and clang-cl, a subset) and macOS are supported.
@@ -85,7 +85,7 @@ A target sees only the deps it lists. Libraries are linked as
   cleaning.
 - [Targets](docs/targets.md): `make_*`, deps, exported symbols, defaults.
 - [Dependencies](docs/dependencies.md): `import_dependency`, patches, sources, lock file.
-- [Configuration](docs/configuration.md): presets, options, customizing,
+- [Configuration](docs/configuration.md): presets, options, customizing, static analysis,
   formatting.
 - [Install and package](docs/install.md)
 - [Subprojects](docs/subprojects.md): monorepo, under another project, px

@@ -222,6 +222,17 @@ if(NOT WIN32)
 
   add_full_project(template_example_project)
 
+  # With clang-tidy on (tidy=true), the template's .clang-tidy must report
+  # the tidy_finding exe: an error when strict, else a warning.
+  if(PX_TEST_CHECKS MATCHES "PX_USE_CLANG_TIDY=([^;]*)" AND CMAKE_MATCH_1)
+    add_test(NAME template_example_project_tidy
+      COMMAND ${CMAKE_COMMAND} --build --preset ${PX_TEST_PRESET} --target tidy_finding)
+    set_tests_properties(template_example_project_tidy PROPERTIES
+      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
+      FIXTURES_REQUIRED template_example_project_build_done
+      PASS_REGULAR_EXPRESSION "main\\.cpp:[0-9]+:[0-9]+: [^\n]*\\[bugprone-integer-division")
+  endif()
+
   # A git repo of this checkout's framework/ and template/, which new.cmake and
   # the template's bootstrap fetch px from.
   set(px_repo "${CMAKE_CURRENT_BINARY_DIR}/px_repo")

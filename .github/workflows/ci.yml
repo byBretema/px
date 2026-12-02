@@ -75,7 +75,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build ccache mold libcurl4-openssl-dev libssl-dev libclang-rt-18-dev
+          sudo apt-get install -y --no-install-recommends ninja-build ccache mold libcurl4-openssl-dev libssl-dev libclang-rt-18-dev clang-tidy
 
       # TSan aborts ("unexpected memory mapping") when ASLR entropy is above
       # what its runtime expects (GCC 13 / Clang 18 runtimes don't work around
@@ -102,11 +102,11 @@ jobs:
           restore-keys: ccache-${{ matrix.compiler }}-
 
       # All setups; template_example_project built with the template's debug preset
-      # plus ASan, UBSan and warnings as errors.
+      # plus ASan, UBSan and warnings as errors, and with Clang, clang-tidy.
       - name: Test
         run: |
           cmake -S tests -B .build/tests -D PX_TEST_PRESET=debug \
-            "-DPX_TEST_CHECKS=-DPX_FORCE_ERRORS=ON;-DPX_ENABLE_ASAN=ON;-DPX_ENABLE_UBSAN=ON"
+            "-DPX_TEST_CHECKS=-DPX_FORCE_ERRORS=ON;-DPX_ENABLE_ASAN=ON;-DPX_ENABLE_UBSAN=ON;-DPX_USE_CLANG_TIDY=${{ matrix.compiler == 'clang' && 'ON' || 'OFF' }}"
           ctest --test-dir .build/tests -j 4 -E '_format$' --output-on-failure
 
   # Windows, MSVC and clang-cl: the libs fixtures, Release with ASan (runtime

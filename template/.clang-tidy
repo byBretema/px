@@ -1,0 +1,31 @@
+---
+# clang-tidy over own targets while building: `just tidy=true build`
+# (PX_USE_CLANG_TIDY). With strict=true its findings are errors.
+# Checks: https://clang.llvm.org/extra/clang-tidy/checks/list.html
+# One line off: `// NOLINT(<check>)`; the next: `// NOLINTNEXTLINE(<check>)`.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  clang-analyzer-*,
+  concurrency-*,
+  -concurrency-mt-unsafe,
+  misc-*,
+  -misc-const-correctness,
+  -misc-include-cleaner,
+  -misc-no-recursion,
+  -misc-non-private-member-variables-in-classes,
+  modernize-*,
+  -modernize-avoid-c-arrays,
+  -modernize-return-braced-init-list,
+  -modernize-use-nodiscard,
+  -modernize-use-trailing-return-type,
+  performance-*,
+  readability-container-size-empty,
+  readability-else-after-return,
+  readability-redundant-*,
+  readability-simplify-boolean-expr
+
+# Own code only: deps are system headers (never checked), vendor/ and
+# generated headers stay out.
+HeaderFilterRegex: '.*[/\\](projects|tests)[/\\].*'

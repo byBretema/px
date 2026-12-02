@@ -11,6 +11,7 @@
 #pragma once
 
 #include <type_traits>
+#include <utility>
 
 // ----------------------------------------------------------------------------
 // DETECTION: Y_POLYFILL_CHARCONV_FP
@@ -56,7 +57,7 @@ inline std::size_t append_fp_fallback(char* buf, std::size_t bufSize, T val) {
         n = std::snprintf(buf, bufSize, "%Lg", val);
     else
         n = std::snprintf(buf, bufSize, "%g", static_cast<double>(val));
-    return (n > 0 && static_cast<std::size_t>(n) < bufSize) ? static_cast<std::size_t>(n) : 0;
+    return (n > 0 && std::cmp_less(n, bufSize)) ? static_cast<std::size_t>(n) : 0;
 }
 
 } // namespace y::detail

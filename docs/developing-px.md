@@ -18,7 +18,9 @@ what they check:
 - `template_example_project`: the template with example `projects/` and
   `tests/` laid over a copy, built with a template preset, `PX_TEST_PRESET`
   (default `debug`), plus `PX_TEST_CHECKS` (default warnings as errors), and
-  format checked;
+  format checked. With clang-tidy on (`tidy=true`), its `tidy_finding` exe,
+  left out of `all`, must get the template `.clang-tidy`'s finding
+  (`template_example_project_tidy`);
 - `new_project_*`: a project made by `new.cmake` from a local git repo of
   this checkout, whose first configure fetches px at its latest tag, then
   builds.

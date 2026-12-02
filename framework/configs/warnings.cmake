@@ -80,4 +80,15 @@ function(setup_warnings project_name)
   endif()
   target_compile_options(${project_name} PRIVATE ${PX_EXTRA_WARNINGS})
 
+  # Checks from the project's .clang-tidy. Its findings are warnings too. It
+  # sees the compiler's flags: GCC-only ones it doesn't know aren't findings.
+  if(__clang_tidy)
+    set(tidy "${__clang_tidy}" --extra-arg=-Wno-unknown-warning-option
+      --extra-arg=-Wno-unused-command-line-argument)
+    if(PX_FORCE_ERRORS)
+      list(APPEND tidy --warnings-as-errors=*)
+    endif()
+    set_target_properties(${project_name} PROPERTIES CXX_CLANG_TIDY "${tidy}" C_CLANG_TIDY "${tidy}")
+  endif()
+
 endfunction()

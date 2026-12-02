@@ -3,6 +3,13 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.1.6
+
+- **clang-tidy**: `just tidy=true build` (`PX_USE_CLANG_TIDY`) runs it on
+  own targets while building, with the template's new `.clang-tidy`; with
+  `strict=true` its findings are errors. The template's CI runs it in the
+  Clang build.
+
 ## 0.1.5
 
 - **Hardening**, on by default for own targets: stack protector, stack

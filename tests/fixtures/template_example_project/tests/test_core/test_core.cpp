@@ -31,7 +31,7 @@ int main() {
     y::println("  \u2713 Booleans: {}", res_bool);
 
     // Test numbers (int, float, negative)
-    const std::string res_nums = y::format("Int: {}, Float: {}, Neg: {}", 42, 3.1415, -100);
+    const std::string res_nums = y::format("Int: {}, Float: {}, Neg: {}", 42, 2.5, -100);
     y::println("  \u2713 Numbers: {}", res_nums);
 
     // ------------------------------------------------------------------------

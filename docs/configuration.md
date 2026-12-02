@@ -18,6 +18,7 @@ Checks are options on top of any preset: sanitizers and warnings as errors.
 | `lsan=true` | `-D PX_ENABLE_LSAN=ON` | Leaks only, cheap. |
 | `hardening=false` | `-D PX_ENABLE_HARDENING=OFF` | Hardening is on by default, see below. |
 | `stl_checks=true` | `-D PX_ENABLE_STL_ASSERTIONS=ON` | Standard library bounds checks in every config, not only Debug. |
+| `tidy=true` | `-D PX_USE_CLANG_TIDY=ON` | clang-tidy while building, see [Static analysis](#static-analysis). |
 
 ```sh
 just asan=true ubsan=true build    # = cmake --preset debug -D PX_ENABLE_ASAN=ON -D PX_ENABLE_UBSAN=ON
@@ -159,3 +160,18 @@ Style lives in `.clang-format`. Its `# clang-format-version: <version>` line
 pins the clang-format version, since each release formats slightly
 differently. A different version warns, and an older major version fails.
 `CLANG_FORMAT=<path>` picks a specific binary.
+
+## Static analysis
+
+```sh
+just tidy=true build                # clang-tidy on each own file as it compiles
+just tidy=true strict=true build    # its findings are errors (CI, Clang build)
+```
+
+Checks live in `.clang-tidy`: bug-prone patterns, the Clang static analyzer,
+performance, and modernizations, minus the noisiest ones. Deps are never
+checked, and only headers under `projects/` and `tests/` are
+(`HeaderFilterRegex`). Silence one finding with `// NOLINT(<check>)` on its
+line. `CLANG_TIDY=<path>` picks a specific binary.
+
+It runs on every compile of an own file, so builds get slower while it is on.
