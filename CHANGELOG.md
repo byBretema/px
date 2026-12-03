@@ -11,6 +11,8 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
   Clang build.
 - The template's `just` loads a `.env` next to the justfile, if any
   (`PX_DIR`, `CC`, ...); git ignores it.
+- The template's CI uses `actions/checkout@v7` and `actions/cache@v6`
+  (Node 24; GitHub deprecated Node 20).
 
 ## 0.1.5
 

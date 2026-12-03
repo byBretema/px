@@ -27,7 +27,7 @@ jobs:
       CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # libclang-rt: Clang's sanitizer runtimes; clang-tidy runs in the Clang
       # build (.clang-tidy). System packages your deps need go here too.
@@ -39,14 +39,14 @@ jobs:
       # px and dep sources are reused while their stamp (URL, TAG, PATCH)
       # matches: a stale cache only re-fetches what changed.
       - name: Cache dependency sources
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .deps
           key: deps-${{ hashFiles('cmake/**') }}
           restore-keys: deps-
 
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/ccache
           key: ccache-${{ matrix.compiler }}-${{ github.sha }}
