@@ -25,6 +25,11 @@ test *names:
     @cmake -S tests -B "{{ _build }}" -D PX_TEST_PRESET={{ preset }} -D "PX_TEST_CHECKS={{ _checks }}" > /dev/null
     @ctest --test-dir "{{ _build }}" -j 4 --output-on-failure {{ if names == "" { "" } else { '-R "^(' + replace(names, ' ', '|') + ')(_|$)"' } }}
 
+# Template project fixtures (all, or the named ones) as copies of the template
+# in .build/tests/<name>/, where the template's just works (just tsan=true test)
+prepare *names:
+    @cmake -D "OUT={{ _build }}" -D "NAMES={{ replace(names, ' ', ';') }}" -P tests/prepare.cmake
+
 # Sets the version (framework and template), commits everything as v<version>,
 # tags it and pushes both; CI releases it. CHANGELOG.md needs its section first.
 publish_tag version:

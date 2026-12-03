@@ -9,6 +9,8 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
   own targets while building, with the template's new `.clang-tidy`; with
   `strict=true` its findings are errors. The template's CI runs it in the
   Clang build.
+- The template's `just` loads a `.env` next to the justfile, if any
+  (`PX_DIR`, `CC`, ...); git ignores it.
 
 ## 0.1.5
 

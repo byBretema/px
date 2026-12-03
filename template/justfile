@@ -1,4 +1,6 @@
 set shell := ["bash", "-ceu"]
+# Environment from .env, if any (e.g. PX_DIR, CC, CXX): git ignores it.
+set dotenv-load
 
 # --- Options ---
 

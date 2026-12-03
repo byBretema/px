@@ -1,8 +1,9 @@
 include_guard(DIRECTORY)
 
-# Tag v1 is one commit past the commit deps.lock holds.
+# A local repo made by tests/prepare.cmake: tag v1 is one commit past the
+# commit cmake/deps.lock holds.
 import_dependency(locked::dep
-  REPOSITORY "${LOCK_REPO}"
+  REPOSITORY "${PROJECT_SOURCE_DIR}/lock_repo"
   TAG        v1
   SUBDIR     .
 )

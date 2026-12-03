@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
-# The template's loader; the driver sets PX_DIR.
-include(${CMAKE_CURRENT_LIST_DIR}/../../../template/cmake/px.cmake)
+# Laid over the template (tests/prepare.cmake): cmake/px.cmake is its loader.
+include(cmake/px.cmake)
 
 pre_project()
 project(lib VERSION 1.2.3)

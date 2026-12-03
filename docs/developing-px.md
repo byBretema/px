@@ -2,21 +2,40 @@
 
 ## Testing
 
-The test driver (`tests/CMakeLists.txt`) builds these setups, named after
-what they check:
+The fixtures under `tests/fixtures/` with a `projects/` dir are template
+projects: `libs_with_deps`, `nested_px_tsan_lock` and
+`template_example_project`. Each is laid over a copy of the template in
+`.build/tests/<name>/` (`tests/prepare.cmake`), whose `.env` points the
+template's `just` at this checkout's px. Their deliberate bugs are tests in
+their `tests/`, each expecting its report only with the check that finds it:
+- `test_leak`: LSan (ASan or LSan, Linux);
+- `test_hardened`: hardening aborts a buffer overflow in optimized builds
+  without sanitizers and an out-of-bounds index in Debug (Linux; skipped
+  where neither applies);
+- `test_uninit`: MSan;
+- `test_race` (`nested_px_tsan_lock`): TSan.
+
+To work in one, as in any project made from the template:
+
+```sh
+just prepare ALL                           # or: just prepare libs_with_deps
+cd .build/tests/nested_px_tsan_lock
+just tsan=true test test_race
+```
+
+The test driver (`tests/CMakeLists.txt`) prepares the copies too, and builds
+these setups in them, named after what they check:
 - `libs_release_lto_asan`: shared, static and header-only libs with patched
   deps, Release with LTO, ASan and UBSan. Built, tested and installed, then
   used through `find_package` by a plain Release build
-  (`consume_release_lto_asan`); its `leak` exe must get an LSan report;
+  (`consume_release_lto_asan`);
 - `libs_multi_config`: the same libs with Ninja Multi-Config, every config
   built, tested and installed (one prefix each), then the Release one
-  consumed (`consume_multi_config`).
-  Hardening aborts a buffer overflow in Release and an out-of-bounds index
-  in Debug (`hardened`);
+  consumed (`consume_multi_config`);
+- `libs_msan` (Clang): the libs with MSan;
 - `nested_px_tsan_lock`: the libs nested in another px project, with TSan
-  (its `race` exe must get a report) and a `deps.lock` that must pin a dep;
-- `template_example_project`: the template with example `projects/` and
-  `tests/` laid over a copy, built with a template preset, `PX_TEST_PRESET`
+  and a `cmake/deps.lock` that must pin a dep (a local repo, `lock_repo/`);
+- `template_example_project`: built with a template preset, `PX_TEST_PRESET`
   (default `debug`), plus `PX_TEST_CHECKS` (default warnings as errors), and
   format checked. With clang-tidy on (`tidy=true`), its `tidy_finding` exe,
   left out of `all`, must get the template `.clang-tidy`'s finding
@@ -25,10 +44,12 @@ what they check:
   this checkout, whose first configure fetches px at its latest tag, then
   builds.
 
+The libs setups build in the copy's `.build/<setup>/` and install into its
+`.install/<setup>/`, apart from the dirs its presets use.
+
 Configure-only checks: `dep_version_conflict`, `px_version_rejected_*`,
-`tsan_with_asan_refused`, and MSan, which Clang must build and report
-(`msan_uninit_read`) and other compilers must refuse
-(`msan_refused_without_clang`).
+`tsan_with_asan_refused`, and `msan_refused_without_clang` (MSan needs
+Clang).
 
 On Windows the driver keeps the libs setups (cl: ASan without UBSan), the
 configure-only `dep_version_conflict` and `px_version_rejected_*`, and adds

@@ -1,1 +1,4 @@
+add_subdirectory(test_hardened)
+add_subdirectory(test_leak)
 add_subdirectory(test_patch)
+add_subdirectory(test_uninit)
