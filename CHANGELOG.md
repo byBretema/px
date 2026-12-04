@@ -7,8 +7,8 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
 - **clang-tidy**: `just tidy=true build` (`PX_USE_CLANG_TIDY`) runs it on
   own targets while building, with the template's new `.clang-tidy`; with
-  `strict=true` its findings are errors. The template's CI runs it in the
-  Clang build.
+  `strict=true` its findings are errors; `CLANG_TIDY` (env) picks the
+  binary. The template's CI runs it in the Clang build.
 - The template's `just` loads a `.env` next to the justfile, if any
   (`PX_DIR`, `CC`, ...); git ignores it.
 - The template's CI uses `actions/checkout@v7` and `actions/cache@v6`
