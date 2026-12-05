@@ -110,6 +110,8 @@ Options, settable with `-D` or in a preset:
 | `PX_FORCE_ERRORS` | `OFF` | Warnings as errors (`just strict=true`). |
 | `PX_ENABLE_HARDENING` | `ON` | Hardening, see above (`just hardening=false`). |
 | `PX_ENABLE_STL_ASSERTIONS` | `OFF` | Standard library assertions beyond Debug (`just stl_checks=true`). |
+| `PX_USE_CLANG_TIDY` | `OFF` | clang-tidy on own targets while building (`just tidy=true`), see [Static analysis](#static-analysis). |
+| `PX_ENABLE_COVERAGE` | `OFF` | Coverage instrumentation and the `coverage` target (`just coverage`), see [Coverage](#coverage). |
 | `PX_USE_LTO` | `ON` | LTO in Release and RelWithDebInfo, when supported. |
 | `PX_DEPS_DIR` | `.deps/` | Where dependency sources live (or `$PX_DEPS_DIR`). |
 | `PX_DEPS_BUILD_TYPE` | `Release` | Build type of dependencies. On Windows they keep the project's CRT (`/MDd` in Debug): MSVC can't link objects of two CRTs. |
