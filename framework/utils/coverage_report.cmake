@@ -98,7 +98,7 @@ elseif(BACKEND STREQUAL "opencppcoverage")
     __percent(rate "${rate}")
     message("${rate} lines  ${file}")
   endforeach()
-  string(REGEX MATCH "<coverage [^>]* line-rate=\"([^\"]*)\"" _ "${xml}")
+  string(REGEX MATCH "<coverage[^>]* line-rate=\"([^\"]*)\"" _ "${xml}")
   __percent(rate "${CMAKE_MATCH_1}")
   message("${rate} lines  TOTAL")
 
