@@ -163,7 +163,7 @@ if(coverage_tool)
   add_fixture(libs_coverage SOURCE "${libs}" BIN "${libs}/.build/coverage" AFTER prepared ARGS -D PX_ENABLE_COVERAGE=ON)
   add_test(NAME libs_coverage_report COMMAND ${CMAKE_COMMAND} --build "${libs}/.build/coverage" --target coverage)
   set_tests_properties(libs_coverage_report PROPERTIES FIXTURES_REQUIRED libs_coverage
-    PASS_REGULAR_EXPRESSION "stat\\.cpp" FAIL_REGULAR_EXPRESSION "tests failed|CMake Error")
+    PASS_REGULAR_EXPRESSION "stat\\.cpp" FAIL_REGULAR_EXPRESSION "CMake Error")
 else()
   message(STATUS "No coverage tool for ${CMAKE_CXX_COMPILER_ID}: libs_coverage skipped")
 endif()

@@ -11,6 +11,9 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
   llvm-cov for Clang (also Apple's and clang-cl), gcovr for GCC,
   OpenCppCoverage for MSVC. Plain CMake: `PX_ENABLE_COVERAGE` and the
   `coverage` target.
+- **Fix**: on macOS (AppleClang, arm64), warnings as errors failed every
+  build on `-fstack-clash-protection`, which Clang ignores there: hardening
+  flags are now probed as errors.
 
 ## 0.1.6
 

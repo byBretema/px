@@ -11,14 +11,18 @@ if(PX_ENABLE_HARDENING AND NOT MSVC)
   include(CheckLinkerFlag)
   set(CMAKE_REQUIRED_QUIET ON)
   # Probed: they depend on the compiler version and the target arch
-  # (-fcf-protection x86 only, -mbranch-protection AArch64 only).
+  # (-fcf-protection x86 only, -mbranch-protection AArch64 only). -Werror:
+  # Clang only warns about one it ignores (AppleClang arm64:
+  # -fstack-clash-protection), which CMake's C++ probe takes as supported.
+  set(CMAKE_REQUIRED_FLAGS -Werror)
   foreach(__flag -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -mbranch-protection=standard)
-    string(MAKE_C_IDENTIFIER "__px_cxx${__flag}" __ok)
+    string(MAKE_C_IDENTIFIER "__px_cxx_werror${__flag}" __ok)
     check_cxx_compiler_flag(${__flag} ${__ok})
     if(${__ok})
       list(APPEND __hardening_compile ${__flag})
     endif()
   endforeach()
+  unset(CMAKE_REQUIRED_FLAGS)
   # Relocations read-only after startup (ELF only).
   check_linker_flag(CXX "LINKER:-z,relro,-z,now" __px_link_relro_now)
   if(__px_link_relro_now)
