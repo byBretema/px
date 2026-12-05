@@ -22,7 +22,7 @@ docs/         the details
   tool ([Coverage](docs/configuration.md#coverage)).
 
 Linux is the primary platform (CI: Ubuntu 24.04, GCC and Clang); Windows
-(CI: MSVC and clang-cl, a subset) and macOS are supported.
+(CI: MSVC and clang-cl, a subset) and macOS (CI: AppleClang) are supported.
 
 ## Start a project
 

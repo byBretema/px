@@ -42,7 +42,7 @@ these setups in them, named after what they check:
   (`template_example_project_tidy`);
 - `libs_coverage`: the libs with `PX_ENABLE_COVERAGE`, whose `coverage`
   target must report their sources (`test_libs` runs them). Only where the
-  compiler's tool is installed; CI installs it, and runs it on macOS too;
+  compiler's tool is installed (CI installs it);
 - `new_project_*`: a project made by `new.cmake` from a local git repo of
   this checkout, whose first configure fetches px at its latest tag, then
   builds.
@@ -58,7 +58,8 @@ On Windows the driver keeps the libs setups (cl: ASan without UBSan), the
 configure-only `dep_version_conflict` and `px_version_rejected_*`, and adds
 `libs_debug_release_deps`: Debug with Release deps, which must link (one
 CRT). CI runs it with MSVC and clang-cl on pushes to main and tags, not on
-pull requests, as it runs `libs_coverage` with AppleClang on macOS.
+pull requests. On macOS (AppleClang, same pushes) CI runs the whole suite,
+as on Linux.
 
 From the repo root:
 
