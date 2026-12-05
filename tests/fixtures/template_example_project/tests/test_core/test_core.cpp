@@ -34,6 +34,14 @@ int main() {
     const std::string res_nums = y::format("Int: {}, Float: {}, Neg: {}", 42, 2.5, -100);
     y::println("  \u2713 Numbers: {}", res_nums);
 
+    // long double: through the charconv polyfill where it's compiled in
+    CHECK(y::format("{}", 1.5L) == "1.5");
+
+    // As std::format, args without a placeholder are dropped: none left, or
+    // one never closed (its '{' stays text)
+    CHECK(y::format("plain", 1) == "plain");
+    CHECK(y::format("{} and {", 1, 2) == "1 and {");
+
     // ------------------------------------------------------------------------
     // 2. String Types Tests
     // ------------------------------------------------------------------------

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -57,19 +58,15 @@ namespace fmt {
 
     // Splits fmt at the next placeholder marker "{}". Returns the literal text
     // preceding it (a zero-copy view into fmt) and advances fmt past the marker.
-    inline std::string_view extract_until_placeholder(std::string_view& fmt) noexcept {
+    // No placeholder left (an unclosed '{' is text): nullopt, fmt untouched.
+    inline std::optional<std::string_view>
+        extract_until_placeholder(std::string_view& fmt) noexcept {
         size_t open = fmt.find('{');
-        if (open == std::string_view::npos) {
-            std::string_view literal = fmt;
-            fmt                      = {};
-            return literal;
-        }
+        if (open == std::string_view::npos)
+            return std::nullopt;
         size_t close = fmt.find('}', open + 1);
-        if (close == std::string_view::npos) {
-            std::string_view literal = fmt;
-            fmt                      = {};
-            return literal;
-        }
+        if (close == std::string_view::npos)
+            return std::nullopt;
         std::string_view literal = fmt.substr(0, open);
         fmt.remove_prefix(close + 1);
         return literal;
@@ -132,9 +129,12 @@ namespace fmt {
 
     template<typename... Args>
     inline std::string_view to_buffer(Buffer& buf, std::string_view fmt, const Args&... args) {
+        // As std::format: args without a placeholder are dropped.
         [[maybe_unused]] auto process_arg = [&](const auto& arg) {
-            buf.append(extract_until_placeholder(fmt));
-            append_value(buf, arg);
+            if (auto literal = extract_until_placeholder(fmt)) {
+                buf.append(*literal);
+                append_value(buf, arg);
+            }
         };
 
         (process_arg(args), ...);
