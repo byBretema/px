@@ -172,7 +172,8 @@ jobs:
           cmake -S tests -B .build/tests -G Ninja
           ctest --test-dir .build/tests -j 4 --output-on-failure
 
-  # macOS (AppleClang): coverage only (libs_coverage), llvm-cov through xcrun.
+  # macOS (AppleClang): the whole suite, as on Linux (coverage: llvm-cov
+  # through xcrun).
   macos:
     name: macos
     if: github.event_name != 'pull_request'
@@ -185,8 +186,9 @@ jobs:
 
       - name: Test
         run: |
-          cmake -S tests -B .build/tests -G Ninja
-          ctest --test-dir .build/tests -R '^libs_coverage' --output-on-failure
+          cmake -S tests -B .build/tests -G Ninja -D PX_TEST_PRESET=debug \
+            "-DPX_TEST_CHECKS=-DPX_FORCE_ERRORS=ON;-DPX_ENABLE_ASAN=ON;-DPX_ENABLE_UBSAN=ON"
+          ctest --test-dir .build/tests -j 4 -E '_format$' --output-on-failure
 
   # A green release tag becomes a GitHub Release: its CHANGELOG section as
   # notes, and new.cmake + its new.sh / new.ps1 wrappers pinned to the tag,
