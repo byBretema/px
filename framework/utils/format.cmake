@@ -44,7 +44,7 @@ if(pin)
 endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/sources.cmake")
-__ext_patterns(patterns "${root}/projects;${root}/tests" ${__source_exts} ${__header_exts})
+__px_ext_patterns(patterns "${root}/projects;${root}/tests" ${__source_exts} ${__header_exts})
 file(GLOB_RECURSE sources ${patterns})
 if(NOT sources)
   message(STATUS "nothing to format")

@@ -3,6 +3,23 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.2.0
+
+- **Stability**: [Project](docs/project.md#stability) lists what px keeps
+  working across releases of a major from 1.0 on; anything else is
+  internal.
+- **Renamed**: the API starts with `px_`, so it can't clash with another
+  project's functions: `px_pre_project`, `px_post_project`, `px_make_exe`,
+  `px_make_lib`, `px_make_test`, `px_setup_testing`, `px_setup_export`,
+  `px_import_dependency` and `px_log_*`. To upgrade, add `px_` to these calls
+  in `CMakeLists.txt`, `cmake/deps.cmake` and each `projects/` and `tests/`
+  dir.
+- **Renamed**: internal functions start with `__px_`, so they can't clash
+  with a parent project's. That includes `setup_warnings`,
+  `setup_sanitizers`, `setup_hardening`, `setup_coverage` (`make_*` calls
+  them), `newest`, `log_level_to_notice` and `log_level_restore`, which had
+  public-looking names.
+
 ## 0.1.7
 
 - **Coverage**: `just coverage` runs the tests in its own Debug build dir

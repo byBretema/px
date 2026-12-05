@@ -64,17 +64,17 @@ this repo needs `PX_DIR=<repo>/framework`.
 ## How it works
 
 ```
-cmake/deps.cmake      third-party deps, one import_dependency() block each
+cmake/deps.cmake      third-party deps, one px_import_dependency() block each
 projects/<name>/      one target per directory, every source in it compiled
 tests/<name>/         one test per directory
 ```
 
 ```cmake
 # projects/app/CMakeLists.txt
-make_exe(app DEPS myproj::util fmt::fmt)
+px_make_exe(app DEPS myproj::util fmt::fmt)
 
 # projects/util/CMakeLists.txt
-make_lib(util STATIC DEPS glm::glm PRIVATE_DEPS fmt::fmt)
+px_make_lib(util STATIC DEPS glm::glm PRIVATE_DEPS fmt::fmt)
 ```
 
 A target sees only the deps it lists. Libraries are linked as
@@ -84,8 +84,8 @@ A target sees only the deps it lists. Libraries are linked as
 
 - [Project](docs/project.md): layout, how px is loaded and versioned,
   cleaning.
-- [Targets](docs/targets.md): `make_*`, deps, exported symbols, defaults.
-- [Dependencies](docs/dependencies.md): `import_dependency`, patches, sources, lock file.
+- [Targets](docs/targets.md): `px_make_*`, deps, exported symbols, defaults.
+- [Dependencies](docs/dependencies.md): `px_import_dependency`, patches, sources, lock file.
 - [Configuration](docs/configuration.md): presets, options, customizing, static analysis,
   formatting.
 - [Install and package](docs/install.md)

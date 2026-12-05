@@ -21,11 +21,11 @@ target_link_libraries(app PRIVATE myproj::util)
   as fmt), configure stops with an error naming both versions, instead of a
   link failure later.
 - System packages your installed libraries need are declared with
-  `setup_export(DEPS Qt6 ...)`; the package config looks for them again on
+  `px_setup_export(DEPS Qt6 ...)`; the package config looks for them again on
   the consumer's side.
 - A dependency without usable install rules fails at generate with "requires
   target ... that is not in any export set". The fixes are listed in the
-  `import_dependency` docs in `framework/utils/importer.cmake`: turn its install
+  `px_import_dependency` docs in `framework/utils/importer.cmake`: turn its install
   option on in `OPTIONS`, use `INSTALL_HEADERS`, or keep it in `PRIVATE_DEPS`
   of a SHARED lib.
 

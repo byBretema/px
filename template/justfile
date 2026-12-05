@@ -141,7 +141,7 @@ run target *args: (build target)
     echo
     echo "- - - - - - - - - - - - - - - - - [ RUN ] - - - - - - - - - - - - - - - - - -"
     echo
-    # Path written by CMake (make_exe/make_test).
+    # Path written by CMake (px_make_exe/px_make_test).
     bin="$(cat "$(sed -n 2p "{{ _active }}")/exe/{{ target }}" 2>/dev/null || true)"
     if [[ -z "$bin" ]]; then
         echo "no executable found for target '{{ target }}'"

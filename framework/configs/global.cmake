@@ -20,5 +20,5 @@ if(PX_ENABLE_ASAN AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_SIMUL
   else()
     set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
   endif()
-  log_status("CRT              -> ${CMAKE_MSVC_RUNTIME_LIBRARY} (Clang ASan rejects the debug CRT)")
+  px_log_status("CRT              -> ${CMAKE_MSVC_RUNTIME_LIBRARY} (Clang ASan rejects the debug CRT)")
 endif()

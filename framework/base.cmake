@@ -1,4 +1,4 @@
-# px entry point: pre_project() / post_project() around project().
+# px entry point: px_pre_project() / px_post_project() around project().
 
 include_guard(DIRECTORY)
 include(${CMAKE_CURRENT_LIST_DIR}/utils/logger.cmake)
@@ -8,9 +8,9 @@ include(${CMAKE_CURRENT_LIST_DIR}/version.cmake)
 set(__base_dir ${CMAKE_CURRENT_LIST_DIR})
 
 
-macro(pre_project)
+macro(px_pre_project)
 
-  log_level_to_notice()
+  __px_log_level_to_notice()
 
   if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
     message(FATAL_ERROR "In-source builds are forbidden. Use -B build")
@@ -27,12 +27,12 @@ macro(pre_project)
 endmacro()
 
 
-macro(post_project)
+macro(px_post_project)
 
-  log_level_restore()
+  __px_log_level_restore()
 
   if(NOT __pre_project_done)
-    log_warning("Missing 'pre_project()' call.")
+    px_log_warning("Missing 'px_pre_project()' call.")
   endif()
   unset(__pre_project_done)
 
@@ -46,9 +46,9 @@ macro(post_project)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
   endif()
 
-  log_ln()
-  log_status("px      -> ${PX_VERSION} (${__base_dir})")
-  log_status("Project -> ${PROJECT_NAME}")
+  px_log_ln()
+  px_log_status("px      -> ${PX_VERSION} (${__base_dir})")
+  px_log_status("Project -> ${PROJECT_NAME}")
 
   if(__multi_config)
     string(JOIN "/" __build_type ${CMAKE_CONFIGURATION_TYPES})
@@ -57,27 +57,27 @@ macro(post_project)
     set(__build_type "${CMAKE_BUILD_TYPE}")
   endif()
   if(PX_ACTIVE_PRESET)
-    log_status("Preset  -> ${PX_ACTIVE_PRESET} (${__build_type}, ${CMAKE_BINARY_DIR})")
+    px_log_status("Preset  -> ${PX_ACTIVE_PRESET} (${__build_type}, ${CMAKE_BINARY_DIR})")
   else()
-    log_status("Preset  -> none (${__build_type})")
+    px_log_status("Preset  -> none (${__build_type})")
   endif()
 
   # Before deps, so they inherit it.
-  log_header("Toolchain")
+  px_log_header("Toolchain")
 
-  log_status("Compiler for C++ -> ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} (${CMAKE_CXX_COMPILER})")
-  log_status("Compiler for C   -> ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION} (${CMAKE_C_COMPILER})")
+  px_log_status("Compiler for C++ -> ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} (${CMAKE_CXX_COMPILER})")
+  px_log_status("Compiler for C   -> ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION} (${CMAKE_C_COMPILER})")
 
   include(${__base_dir}/configs/compiler.cmake)
   include(${__base_dir}/configs/options.cmake)
   include(${__base_dir}/configs/compile_commands.cmake)
 
-  log_ln()
+  px_log_ln()
   include(${__base_dir}/configs/cache.cmake)
   include(${__base_dir}/configs/linker.cmake)
   include(${__base_dir}/configs/global.cmake)
 
-  log_header("Dependencies")
+  px_log_header("Dependencies")
 
   include(${__base_dir}/utils/importer.cmake)
   include(${PROJECT_SOURCE_DIR}/cmake/deps.cmake OPTIONAL)

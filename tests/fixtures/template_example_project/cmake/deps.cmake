@@ -5,7 +5,7 @@ include_guard(DIRECTORY)
 #-------------------------------------------------------------------------------
 # Printing — fmtlib
 #-------------------------------------------------------------------------------
-import_dependency(fmt::fmt
+px_import_dependency(fmt::fmt
   GITHUB    fmtlib/fmt
   TAG       11.1.4
   SUBDIR    include
@@ -18,7 +18,7 @@ import_dependency(fmt::fmt
 #-------------------------------------------------------------------------------
 # Networking — Asio (standalone)
 #-------------------------------------------------------------------------------
-import_dependency(asio::asio
+px_import_dependency(asio::asio
   GITHUB    chriskohlhoff/asio
   TAG       asio-1-38-2
   SUBDIR    asio/include
@@ -29,7 +29,7 @@ import_dependency(asio::asio
 #-------------------------------------------------------------------------------
 # HTTP Server — cpp-httplib
 #-------------------------------------------------------------------------------
-import_dependency(httplib::httplib
+px_import_dependency(httplib::httplib
   GITHUB    yhirose/cpp-httplib
   TAG       v0.18.2
   SUBDIR    .
@@ -38,7 +38,7 @@ import_dependency(httplib::httplib
 #-------------------------------------------------------------------------------
 # HTTP Requests — cpr
 #-------------------------------------------------------------------------------
-import_dependency(cpr::cpr
+px_import_dependency(cpr::cpr
   GITHUB    libcpr/cpr
   TAG       1.11.1
   SUBDIR    include
@@ -50,7 +50,7 @@ import_dependency(cpr::cpr
 #-------------------------------------------------------------------------------
 # JSON — Glaze
 #-------------------------------------------------------------------------------
-import_dependency(glaze::glaze
+px_import_dependency(glaze::glaze
   GITHUB    stephenberry/glaze
   TAG       v7.9.1
   SUBDIR    include
@@ -63,7 +63,7 @@ import_dependency(glaze::glaze
 #-------------------------------------------------------------------------------
 # Unicode — utfcpp
 #-------------------------------------------------------------------------------
-import_dependency(utfcpp::utfcpp
+px_import_dependency(utfcpp::utfcpp
   GITHUB    nemtrif/utfcpp
   TAG       v4.0.6
   SUBDIR    source
@@ -73,7 +73,7 @@ import_dependency(utfcpp::utfcpp
 #-------------------------------------------------------------------------------
 # CLI Args — argparse
 #-------------------------------------------------------------------------------
-import_dependency(argparse::argparse
+px_import_dependency(argparse::argparse
   GITHUB    p-ranav/argparse
   TAG       v3.2
   SUBDIR    include
@@ -83,7 +83,7 @@ import_dependency(argparse::argparse
 #-------------------------------------------------------------------------------
 # Maths — GLM
 #-------------------------------------------------------------------------------
-import_dependency(glm::glm
+px_import_dependency(glm::glm
   GITHUB    g-truc/glm
   TAG       1.0.1
   SUBDIR    .
@@ -94,7 +94,7 @@ import_dependency(glm::glm
 #-------------------------------------------------------------------------------
 # Regex — CTRE
 #-------------------------------------------------------------------------------
-import_dependency(ctre::ctre
+px_import_dependency(ctre::ctre
   GITHUB    hanickadot/compile-time-regular-expressions
   TAG       v3.10.0
   SUBDIR    include
@@ -103,7 +103,7 @@ import_dependency(ctre::ctre
 #-------------------------------------------------------------------------------
 # Function2 — fu2::function
 #-------------------------------------------------------------------------------
-import_dependency(fu2::function
+px_import_dependency(fu2::function
   GITHUB    Naios/function2
   TAG       4.2.2
   SUBDIR    include
@@ -113,7 +113,7 @@ import_dependency(fu2::function
 #-------------------------------------------------------------------------------
 # Better Enums
 #-------------------------------------------------------------------------------
-import_dependency(enum::enum
+px_import_dependency(enum::enum
   GITHUB    aantron/better-enums
   TAG       0.11.3
   SUBDIR    .
@@ -122,7 +122,7 @@ import_dependency(enum::enum
 #-------------------------------------------------------------------------------
 # Ranges — range-v3
 #-------------------------------------------------------------------------------
-import_dependency(range-v3::range-v3
+px_import_dependency(range-v3::range-v3
   GITHUB    ericniebler/range-v3
   TAG       0.12.0
   SUBDIR    include
@@ -137,7 +137,7 @@ import_dependency(range-v3::range-v3
 #-------------------------------------------------------------------------------
 # Hash map/set — parallel-hashmap (replaces abseil flat_hash_map/flat_hash_set)
 #-------------------------------------------------------------------------------
-import_dependency(phmap::phmap
+px_import_dependency(phmap::phmap
   GITHUB    greg7mdp/parallel-hashmap
   TAG       v2.0.0
   SUBDIR    .
@@ -147,7 +147,7 @@ import_dependency(phmap::phmap
 #-------------------------------------------------------------------------------
 # ECS — EnTT (entity-component-system)
 #-------------------------------------------------------------------------------
-import_dependency(EnTT::EnTT
+px_import_dependency(EnTT::EnTT
   GITHUB    skypjack/entt
   TAG       v4.0.0
   SUBDIR    src
@@ -161,7 +161,7 @@ import_dependency(EnTT::EnTT
 #-------------------------------------------------------------------------------
 # EASTL — east::string / east::vector
 #-------------------------------------------------------------------------------
-import_dependency(EASTL::EASTL
+px_import_dependency(EASTL::EASTL
   GITHUB    electronicarts/EASTL
   TAG       3.21.23
   SUBDIR    include
@@ -175,7 +175,7 @@ import_dependency(EASTL::EASTL
 #       Uncomment and adapt the following block once SDL2 is available.
 #
 # find_package(SDL2 REQUIRED)
-# import_dependency(gpu::gpu
+# px_import_dependency(gpu::gpu
 #   GITHUB    grimfang4/sdl-gpu
 #   TAG       master
 #   OPTIONS   SDL_GPU_DISABLE_PNG=ON
@@ -183,7 +183,7 @@ import_dependency(EASTL::EASTL
 # )
 #-------------------------------------------------------------------------------
 
-log_ln()
-log_status("All dependencies fetched and configured.")
+px_log_ln()
+px_log_status("All dependencies fetched and configured.")
 
 

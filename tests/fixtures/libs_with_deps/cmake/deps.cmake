@@ -1,6 +1,6 @@
 include_guard(DIRECTORY)
 
-import_dependency(fmt::fmt
+px_import_dependency(fmt::fmt
   GITHUB    fmtlib/fmt
   TAG       11.1.4
   SUBDIR    include
@@ -10,7 +10,7 @@ import_dependency(fmt::fmt
             FMT_DEBUG_POSTFIX=
 )
 
-import_dependency(utfcpp::utfcpp
+px_import_dependency(utfcpp::utfcpp
   GITHUB    nemtrif/utfcpp
   TAG       v4.0.6
   SUBDIR    source
@@ -18,7 +18,7 @@ import_dependency(utfcpp::utfcpp
   PATCH     ${CMAKE_CURRENT_LIST_DIR}/patches/utfcpp.cmake
 )
 
-import_dependency(argparse::argparse
+px_import_dependency(argparse::argparse
   GITHUB    p-ranav/argparse
   TAG       v3.2
   SUBDIR    include

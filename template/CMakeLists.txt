@@ -2,19 +2,19 @@ cmake_minimum_required(VERSION 3.28)
 
 include(cmake/px.cmake)
 
-pre_project()
+px_pre_project()
 project(myproj VERSION 0.1.0 DESCRIPTION "")
-post_project()
+px_post_project()
 
-log_header("Sub Projects")
+px_log_header("Sub Projects")
 add_subdirectory(projects)
 
 # Tests are skipped when used as a subproject.
 if(PROJECT_IS_TOP_LEVEL)
-  setup_testing()
+  px_setup_testing()
   add_subdirectory(tests)
 endif()
 
-setup_export()
+px_setup_export()
 
-log_header("Done!")
+px_log_header("Done!")

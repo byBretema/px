@@ -1,7 +1,7 @@
-# Third-party dependencies: one import_dependency() block each, then list them
+# Third-party dependencies: one px_import_dependency() block each, then list them
 # in a target's DEPS. All keywords: px docs/dependencies.md.
 #
-# import_dependency(fmt::fmt
+# px_import_dependency(fmt::fmt
 #   GITHUB    fmtlib/fmt
 #   TAG       11.1.4
 #   SUBDIR    include
@@ -9,6 +9,6 @@
 # )
 #
 # System libraries (Qt, Boost): find_package(Qt6 REQUIRED COMPONENTS Core),
-# then setup_export(DEPS Qt6) if installed libs use them.
+# then px_setup_export(DEPS Qt6) if installed libs use them.
 
 include_guard(DIRECTORY)

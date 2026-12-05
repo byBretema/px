@@ -7,11 +7,11 @@ target directory. A second `CMakeLists.txt` inside a target directory is an
 error.
 
 ```cmake
-make_exe(app DEPS myproj::util fmt::fmt)
-make_lib(util STATIC DEPS glm::glm PRIVATE_DEPS fmt::fmt)
-make_lib(net SHARED PRIVATE_DEPS asio::asio)
-make_lib(math HEADER_ONLY DEPS glm::glm)
-make_test(test_util DEPS myproj::util)
+px_make_exe(app DEPS myproj::util fmt::fmt)
+px_make_lib(util STATIC DEPS glm::glm PRIVATE_DEPS fmt::fmt)
+px_make_lib(net SHARED PRIVATE_DEPS asio::asio)
+px_make_lib(math HEADER_ONLY DEPS glm::glm)
+px_make_test(test_util DEPS myproj::util)
 ```
 
 - `DEPS`: what the target uses. On a library, these are the deps its public
@@ -37,7 +37,7 @@ make_test(test_util DEPS myproj::util)
 What every target gets without asking:
 
 - the project's C++ standard (23 by default; `set(PX_CXX_STANDARD 20)` before
-  `post_project()` changes it);
+  `px_post_project()` changes it);
 - strict warnings (`-Wall -Wextra -Wconversion ...`, `/W4` on MSVC), errors
   with `strict=true` (`PX_FORCE_ERRORS`);
 - sanitizers with `asan=true`, `tsan=true`, ... (`PX_ENABLE_*SAN`), see

@@ -3,7 +3,7 @@
 Dependencies are git repositories, declared once in `cmake/deps.cmake`:
 
 ```cmake
-import_dependency(fmt::fmt
+px_import_dependency(fmt::fmt
   GITHUB    fmtlib/fmt          # or GITLAB, BITBUCKET, REPOSITORY <url>
   TAG       11.1.4              # tag, branch or commit
   SUBDIR    include             # include dir, relative to the repo root

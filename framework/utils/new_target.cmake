@@ -20,14 +20,14 @@ if(EXISTS "${dir}")
 endif()
 
 if(TYPE STREQUAL "EXE")
-  file(WRITE "${dir}/CMakeLists.txt" "make_exe(${NAME})\n")
+  file(WRITE "${dir}/CMakeLists.txt" "px_make_exe(${NAME})\n")
   file(WRITE "${dir}/main.cpp" "int main() {\n    return 0;\n}\n")
 else()
-  file(WRITE "${dir}/CMakeLists.txt" "make_lib(${NAME} ${TYPE})\n")
+  file(WRITE "${dir}/CMakeLists.txt" "px_make_lib(${NAME} ${TYPE})\n")
   if(TYPE STREQUAL "HEADER_ONLY")
     file(WRITE "${dir}/${NAME}.hpp" "#pragma once\n\nnamespace ${NAME} {\n}\n")
   else()
-    # <NAME>_API marks what the lib exports (make_lib generates the header).
+    # <NAME>_API marks what the lib exports (px_make_lib generates the header).
     file(WRITE "${dir}/${NAME}.hpp" "#pragma once\n\n#include \"${NAME}_export.hpp\"\n\nnamespace ${NAME} {\n}\n")
     file(WRITE "${dir}/${NAME}.cpp" "#include \"${NAME}.hpp\"\n")
   endif()

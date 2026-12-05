@@ -2,7 +2,7 @@
 # read when each target is made, go last, so they can also turn px's off
 # (-Wno-shadow).
 
-function(setup_warnings project_name)
+function(__px_setup_warnings project_name)
 
   # Conformance, not warnings.
 

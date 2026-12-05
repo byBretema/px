@@ -1,1 +1,1 @@
-make_lib(stat STATIC PRIVATE_DEPS fmt::fmt)
+px_make_lib(stat STATIC PRIVATE_DEPS fmt::fmt)

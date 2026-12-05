@@ -1,4 +1,4 @@
-# CPack over setup_export's install rules: targets package, package_source.
+# CPack over px_setup_export's install rules: targets package, package_source.
 if(NOT CPACK_GENERATOR)
   if(WIN32)
     set(CPACK_GENERATOR ZIP)

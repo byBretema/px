@@ -3,15 +3,15 @@ cmake_minimum_required(VERSION 3.28)
 # copy, which it nests.
 include(cmake/px.cmake)
 
-pre_project()
+px_pre_project()
 project(nest)
-post_project()
+px_post_project()
 
 add_subdirectory(../libs_with_deps lib)
 add_subdirectory(projects)
-setup_testing()
+px_setup_testing()
 add_subdirectory(tests)
 
 if(NOT TARGET lib_tool)
-  log_fatal("the nested project's exe should be named lib_tool")
+  px_log_fatal("the nested project's exe should be named lib_tool")
 endif()

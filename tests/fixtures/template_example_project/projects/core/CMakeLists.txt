@@ -1,1 +1,1 @@
-make_lib(core HEADER_ONLY)
+px_make_lib(core HEADER_ONLY)

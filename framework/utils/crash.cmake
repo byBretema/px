@@ -33,7 +33,7 @@ cmake_path(GET exe FILENAME exe_name)
 cmake_path(GET exe PARENT_PATH exe_dir)
 
 # Newest of the files matching the globs, in out (empty: none).
-function(newest out)
+function(__px_newest out)
   file(GLOB files LIST_DIRECTORIES true ${ARGN})
   set(best "")
   set(best_time "")
@@ -75,7 +75,7 @@ if(CMAKE_HOST_WIN32)
     return()
   endif()
 
-  newest(dump "${dumps}/${exe_name}.*.dmp")
+  __px_newest(dump "${dumps}/${exe_name}.*.dmp")
   if(MODE STREQUAL "debug")
     if(NOT dump)
       message(FATAL_ERROR "no dump of ${exe_name} in ${dumps}: `just crash_dumps ${NAME}` (admin), then crash it again")
@@ -100,7 +100,7 @@ if(CMAKE_HOST_WIN32)
     return()
   endif()
   # Without a dump: WER's text report (exception code, faulting module).
-  newest(report "$ENV{LOCALAPPDATA}/Microsoft/Windows/WER/ReportArchive/AppCrash_${exe_name}_*"
+  __px_newest(report "$ENV{LOCALAPPDATA}/Microsoft/Windows/WER/ReportArchive/AppCrash_${exe_name}_*"
     "$ENV{ProgramData}/Microsoft/Windows/WER/ReportArchive/AppCrash_${exe_name}_*")
   if(NOT report)
     message(FATAL_ERROR "no WER report of ${exe_name}")
@@ -116,7 +116,7 @@ if(CMAKE_HOST_WIN32)
   endif()
 
 elseif(CMAKE_HOST_APPLE)
-  newest(report "$ENV{HOME}/Library/Logs/DiagnosticReports/${exe_name}-*.ips"
+  __px_newest(report "$ENV{HOME}/Library/Logs/DiagnosticReports/${exe_name}-*.ips"
     "$ENV{HOME}/Library/Logs/DiagnosticReports/${exe_name}_*.crash")
   if(MODE STREQUAL "debug")
     message(FATAL_ERROR "macOS keeps no core dumps by default: run the exe under lldb (`lldb -- ${exe}`)")

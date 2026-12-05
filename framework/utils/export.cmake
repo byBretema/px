@@ -1,18 +1,18 @@
-# setup_export([DEPS <find_package names>...])
+# px_setup_export([DEPS <find_package names>...])
 #
-# Install rules of every make_* target and the deps they need, and a package
+# Install rules of every px_make_* target and the deps they need, and a package
 # for find_package(<PROJECT_NAME>). DEPS: system packages installed targets
 # need. Top-level project only.
 
 include_guard(DIRECTORY)
 
 
-function(setup_export)
+function(px_setup_export)
   cmake_parse_arguments(ARG "" "" "DEPS" ${ARGN})
   if(NOT PROJECT_IS_TOP_LEVEL)
     return()
   endif()
-  log_header("Export")
+  px_log_header("Export")
 
   set(ns "${PROJECT_NAME}")
   set(export_set "${ns}-targets")
@@ -22,7 +22,7 @@ function(setup_export)
 
   get_property(targets GLOBAL PROPERTY __px_export_${ns})
   if(NOT targets)
-    log_status("No targets registered for export")
+    px_log_status("No targets registered for export")
     return()
   endif()
 
@@ -50,7 +50,7 @@ function(setup_export)
   foreach(dep IN LISTS ARG_DEPS)
     string(APPEND find_deps "find_dependency(${dep})\n")
   endforeach()
-  __install_deps(${export_set} code dep_names ${targets})
+  __px_install_deps(${export_set} code dep_names ${targets})
   string(APPEND find_deps "${code}")
 
   install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest})
@@ -74,14 +74,14 @@ function(setup_export)
   endif()
 
   string(JOIN ", " names ${names})
-  log_status("Export generated (${ns} :: ${names})")
+  px_log_status("Export generated (${ns} :: ${names})")
   if(dep_names)
     string(JOIN ", " dep_names ${dep_names})
-    log_status("Deps installed -> ${dep_names}")
+    px_log_status("Deps installed -> ${dep_names}")
   endif()
 
   include(${__base_dir}/configs/package.cmake)
-  log_status("Package -> ${CPACK_GENERATOR} (${CPACK_PACKAGE_DIRECTORY})")
+  px_log_status("Package -> ${CPACK_GENERATOR} (${CPACK_PACKAGE_DIRECTORY})")
 endfunction()
 
 
@@ -89,15 +89,15 @@ endfunction()
 # Internals
 #-------------------------------------------------------------------------------
 
-function(__register_export name)
+function(__px_register_export name)
   set_property(GLOBAL APPEND PROPERTY __px_export_${PROJECT_NAME} ${name})
 endfunction()
 
 
 # Each dep through its own install rules, run from its build dir (patches,
 # OPTIONS and build type kept), or px-installed headers.
-function(__install_deps export_set out_find out_names)
-  __needed_deps(interface runtime ${ARGN})
+function(__px_install_deps export_set out_find out_names)
+  __px_needed_deps(interface runtime ${ARGN})
   set(find "")
   set(names "")
   set(done "")
@@ -123,14 +123,14 @@ function(__install_deps export_set out_find out_names)
     if(NOT key IN_LIST done)
       list(APPEND done "${key}")
       if(real)
-        __install_dep_script("${script}" "${build_type}")
+        __px_install_dep_script("${script}" "${build_type}")
       else()
-        __install_dep_headers("${headers}")
+        __px_install_dep_headers("${headers}")
       endif()
     endif()
 
     if(real AND public)
-      __find_dependency_code(code ${wrapper})
+      __px_find_dependency_code(code ${wrapper})
       string(FIND "${find}" "${code}" pos)
       if(pos EQUAL -1)
         string(APPEND find "${code}")
@@ -144,10 +144,10 @@ endfunction()
 
 # out_interface: consumers link them (static libs' $<LINK_ONLY:> included).
 # out_runtime: SHARED deps linked privately, for their runtime files.
-function(__needed_deps out_interface out_runtime)
-  __link_closure(interface "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${ARGN})
+function(__px_needed_deps out_interface out_runtime)
+  __px_link_closure(interface "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${ARGN})
   list(FILTER interface INCLUDE REGEX "^__px_dep_")
-  __link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${ARGN})
+  __px_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${ARGN})
   set(runtime "")
   foreach(item IN LISTS linked)
     get_target_property(type ${item} TYPE)
@@ -163,7 +163,7 @@ endfunction()
 
 # Under the dep's build type: install(EXPORT) rules match the config name, so
 # a Debug install of a Release dep would skip its targets file.
-function(__install_dep_script script build_type)
+function(__px_install_dep_script script build_type)
   if(NOT build_type)
     install(SCRIPT "${script}")
     return()
@@ -176,8 +176,8 @@ endfunction()
 
 # SUBDIR may be the repo root: non-API dirs dropped. Per file, as
 # install(DIRECTORY FILES_MATCHING) also creates every other dir, empty.
-function(__install_dep_headers root)
-  __ext_patterns(patterns "${root}" ${__header_exts} inl ipp tcc)
+function(__px_install_dep_headers root)
+  __px_ext_patterns(patterns "${root}" ${__header_exts} inl ipp tcc)
   file(GLOB_RECURSE files RELATIVE "${root}" ${patterns})
   list(FILTER files EXCLUDE REGEX "(^|/)(\\.git|tests?|examples?|docs?|bench(mark)?s?)/")
   set(dirs "")
@@ -205,7 +205,7 @@ endfunction()
 # HINTS: the bundled copy wins over others on the consumer's path. A compiled
 # dep the consumer already loaded wins anyway; another version would link
 # mismatched, so stop.
-function(__find_dependency_code out wrapper)
+function(__px_find_dependency_code out wrapper)
   get_target_property(package ${wrapper} PX_DEP_PACKAGE)
   get_target_property(version ${wrapper} PX_DEP_VERSION)
   get_target_property(type ${wrapper} PX_DEP_TYPE)

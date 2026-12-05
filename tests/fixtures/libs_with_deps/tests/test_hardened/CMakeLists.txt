@@ -1,4 +1,4 @@
-make_test(test_hardened)
+px_make_test(test_hardened)
 # Where px must harden, worked out here apart from px's own logic: on Linux,
 # fortify in optimized builds without sanitizers, STL assertions in Debug (or
 # with stl_checks). Elsewhere the test is skipped.

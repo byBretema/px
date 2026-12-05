@@ -1,11 +1,11 @@
 # Dependency patches
 
-Local modifications to third-party dependencies fetched by `import_dependency()`
+Local modifications to third-party dependencies fetched by `px_import_dependency()`
 (`cmake/deps.cmake`). One file per dependency, hooked up with the `PATCH`
 argument:
 
 ```cmake
-import_dependency(fmt::fmt
+px_import_dependency(fmt::fmt
   GITHUB    fmtlib/fmt
   TAG       11.1.4
   SUBDIR    include

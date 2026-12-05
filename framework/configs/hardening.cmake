@@ -41,7 +41,7 @@ endif()
 
 set(__stl_assertions _GLIBCXX_ASSERTIONS _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST)
 
-function(setup_hardening project_name)
+function(__px_setup_hardening project_name)
 
   if(NOT PX_ENABLE_HARDENING)
     return()

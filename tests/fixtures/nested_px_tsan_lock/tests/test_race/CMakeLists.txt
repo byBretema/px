@@ -1,4 +1,4 @@
-make_test(test_race)
+px_make_test(test_race)
 if(PX_ENABLE_TSAN)
   # macOS sanitizers abort after a report (abort_on_error=1 there), which
   # ctest counts as a crash whatever the output says.

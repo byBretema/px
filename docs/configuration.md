@@ -138,17 +138,17 @@ Multi-Config, Visual Studio, Xcode):
 Everything is set from your project, never by editing px:
 
 - The options above: `-D`, or a preset's `cacheVariables`.
-- In the root `CMakeLists.txt`, before `post_project()`:
+- In the root `CMakeLists.txt`, before `px_post_project()`:
   - `PX_CXX_STANDARD` (default 23);
   - output dirs (`CMAKE_RUNTIME_OUTPUT_DIRECTORY` and the like) and
     `CMAKE_INSTALL_RPATH`: px only sets them when you haven't.
 - `PX_EXTRA_WARNINGS`: flags added after px's warnings on every target made
   after it is set, so they can also turn one off (`-Wno-shadow`). Set it in
-  the root, or in one target's `CMakeLists.txt` before its `make_*`.
-- `CPACK_*` (`CPACK_GENERATOR`, ...): anywhere before `setup_export()`.
-- After `post_project()`, any variable px sets for your targets can be set
+  the root, or in one target's `CMakeLists.txt` before its `px_make_*`.
+- `CPACK_*` (`CPACK_GENERATOR`, ...): anywhere before `px_setup_export()`.
+- After `px_post_project()`, any variable px sets for your targets can be set
   again (`set(CMAKE_CXX_VISIBILITY_PRESET default)`).
-- After a `make_*`, plain `target_*` calls on it. The real target name is
+- After a `px_make_*`, plain `target_*` calls on it. The real target name is
   `<project>_<name>` for libs (`myproj_util`), or the name for exes and tests.
 
 ## Formatting
@@ -184,7 +184,7 @@ It runs on every compile of an own file, so builds get slower while it is on.
 just coverage    # the tests in .build/coverage/ (Debug), then a summary and an HTML report
 ```
 
-It shows which lines of the exes and libs (`make_exe`, `make_lib`) the tests
+It shows which lines of the exes and libs (`px_make_exe`, `px_make_lib`) the tests
 ran. Each compiler gets its own tool, found at configure:
 - Clang, Apple's and clang-cl too: `llvm-cov` and `llvm-profdata` of the
   same version (LLVM's tools; Xcode's through `xcrun`);
@@ -196,6 +196,6 @@ ran. Each compiler gets its own tool, found at configure:
 The HTML report is `.build/coverage/coverage/html/index.html`. `just coverage`
 builds in its own dir, so the preset's build stays as it is; checks apply
 there too (`just asan=true coverage`). Plain CMake: `-D PX_ENABLE_COVERAGE=ON`
-on any build dir of a project with `setup_testing()`, then
+on any build dir of a project with `px_setup_testing()`, then
 `cmake --build <dir> --target coverage`. With Clang, an exe no test runs is
 missing from the report instead of shown at 0%.

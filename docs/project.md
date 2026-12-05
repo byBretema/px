@@ -24,17 +24,17 @@ The root `CMakeLists.txt` is all the top-level CMake a project needs:
 cmake_minimum_required(VERSION 3.28)
 include(cmake/px.cmake)
 
-pre_project()
+px_pre_project()
 project(myproj VERSION 1.0.0)
-post_project()
+px_post_project()
 
 add_subdirectory(projects)
 if(PROJECT_IS_TOP_LEVEL)
-  setup_testing()
+  px_setup_testing()
   add_subdirectory(tests)
 endif()
 
-setup_export()
+px_setup_export()
 ```
 
 The project name is also the namespace of your libraries (`myproj::util`) and
@@ -58,6 +58,26 @@ the tagged px instead of the local one.
 px is versioned (`framework/version.cmake`). A request for `0.1` accepts any
 `0.1.x`; from 1.0 on, any newer version of the same major. In 0.x a minor
 release may break projects.
+
+## Stability
+
+From 1.0 on, a release keeps working with the projects of an older one of the
+same major. What that covers:
+- functions: `px_pre_project`, `px_post_project`, `px_make_exe`, `px_make_lib`,
+  `px_make_test`, `px_setup_testing`, `px_setup_export`, `px_import_dependency`, and the
+  logging ones (`px_log_header`, `px_log_status`, `px_log_warning`, `px_log_error`,
+  `px_log_fatal`, `px_log_ln`), with their keywords;
+- options and variables: the `PX_*` ones in [Configuration](configuration.md),
+  plus `PX_CXX_STANDARD` and `PX_EXTRA_WARNINGS`;
+- names px generates: `<project>::<name>` libs, exe names, `<NAME>_API` and
+  `<name>_export.hpp`, the `coverage` target;
+- files: the project layout above, `cmake/deps.cmake`, `cmake/deps.lock`,
+  `cmake/patches/`;
+- `just` recipes and their variables.
+
+Anything else is internal and may change in any release: names starting
+with `_` (CMake functions, variables, properties, `just` recipes), and the
+files px keeps for itself (`.build/active_preset`, `.deps/*.stamp`).
 
 ## Cleaning
 

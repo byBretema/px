@@ -1,8 +1,8 @@
 # Test coverage (PX_ENABLE_COVERAGE) of own targets, with each compiler's
 # best tool: Clang's source-based llvm-cov (also AppleClang, clang-cl), GCC's
 # gcov data through gcovr, MSVC's PDBs through OpenCppCoverage. The
-# `coverage` target (top level, with setup_testing()) runs ctest and reports
-# on make_exe / make_lib dirs: utils/coverage_report.cmake.
+# `coverage` target (top level, with px_setup_testing()) runs ctest and reports
+# on px_make_exe / px_make_lib dirs: utils/coverage_report.cmake.
 
 include_guard(DIRECTORY)
 
@@ -31,13 +31,13 @@ if(PX_ENABLE_COVERAGE)
           HINTS "${__cov_dir}" "${__cov_real_dir}" NO_CACHE)
       endif()
       if(NOT __cov_path)
-        log_fatal("PX_ENABLE_COVERAGE: ${__cov_tool} not found (LLVM's tools, same version as Clang ${CMAKE_CXX_COMPILER_VERSION})")
+        px_log_fatal("PX_ENABLE_COVERAGE: ${__cov_tool} not found (LLVM's tools, same version as Clang ${CMAKE_CXX_COMPILER_VERSION})")
       endif()
       list(APPEND __cov_tools "${__cov_path}")
     endforeach()
     set(__cov_compile -fprofile-instr-generate -fcoverage-mapping)
     if(MSVC)
-      __clang_cl_runtime(__cov_link -fprofile-instr-generate)
+      __px_clang_cl_runtime(__cov_link -fprofile-instr-generate)
     else()
       set(__cov_link -fprofile-instr-generate)
     endif()
@@ -46,7 +46,7 @@ if(PX_ENABLE_COVERAGE)
     find_program(__cov_gcovr gcovr NO_CACHE)
     find_program(__cov_gcov NAMES gcov-${__cov_major} gcov HINTS "${__cov_dir}" "${__cov_real_dir}" NO_CACHE)
     if(NOT __cov_gcovr OR NOT __cov_gcov)
-      log_fatal("PX_ENABLE_COVERAGE: GCC needs gcovr (pip install gcovr) and its gcov")
+      px_log_fatal("PX_ENABLE_COVERAGE: GCC needs gcovr (pip install gcovr) and its gcov")
     endif()
     set(__cov_tools "${__cov_gcovr}" "${__cov_gcov}")
     set(__cov_compile --coverage)
@@ -55,18 +55,18 @@ if(PX_ENABLE_COVERAGE)
     set(__cov_backend opencppcoverage)
     find_program(__cov_occ OpenCppCoverage HINTS "$ENV{ProgramFiles}/OpenCppCoverage" NO_CACHE)
     if(NOT __cov_occ)
-      log_fatal("PX_ENABLE_COVERAGE: MSVC needs OpenCppCoverage (choco install opencppcoverage)")
+      px_log_fatal("PX_ENABLE_COVERAGE: MSVC needs OpenCppCoverage (choco install opencppcoverage)")
     endif()
     set(__cov_tools "${__cov_occ}")
   else()
-    log_fatal("PX_ENABLE_COVERAGE: no coverage tool for ${CMAKE_CXX_COMPILER_ID}")
+    px_log_fatal("PX_ENABLE_COVERAGE: no coverage tool for ${CMAKE_CXX_COMPILER_ID}")
   endif()
   list(GET __cov_tools -1 __cov_tool)
-  log_status("Coverage         -> on (${__cov_backend}: ${__cov_tool})")
+  px_log_status("Coverage         -> on (${__cov_backend}: ${__cov_tool})")
 endif()
 
 
-function(setup_coverage project_name)
+function(__px_setup_coverage project_name)
 
   if(NOT PX_ENABLE_COVERAGE)
     return()
@@ -92,8 +92,8 @@ function(setup_coverage project_name)
 endfunction()
 
 
-# Reported: make_exe / make_lib targets' dirs, so tests count as runners.
-function(__coverage_reported target)
+# Reported: px_make_exe / px_make_lib targets' dirs, so tests count as runners.
+function(__px_coverage_reported target)
   if(PX_ENABLE_COVERAGE)
     set_property(GLOBAL APPEND PROPERTY __px_coverage_reported ${target})
   endif()
@@ -101,7 +101,7 @@ endfunction()
 
 
 # Deferred to the end of the top-level dir: every target exists by then.
-function(__coverage_target)
+function(__px_coverage_target)
 
   get_property(targets GLOBAL PROPERTY __px_coverage_targets)
   get_property(reported GLOBAL PROPERTY __px_coverage_reported)

@@ -1,1 +1,1 @@
-make_test(test_app)
+px_make_test(test_app)

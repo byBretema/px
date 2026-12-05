@@ -15,16 +15,16 @@ endforeach()
 list(JOIN __san_flags "," __san_flags)
 
 if(PX_ENABLE_TSAN AND (PX_ENABLE_ASAN OR PX_ENABLE_MSAN OR PX_ENABLE_LSAN))
-  log_fatal("PX_ENABLE_TSAN: TSan can't be combined with ASan, MSan or LSan")
+  px_log_fatal("PX_ENABLE_TSAN: TSan can't be combined with ASan, MSan or LSan")
 endif()
 if(PX_ENABLE_MSAN AND (PX_ENABLE_ASAN OR PX_ENABLE_LSAN))
-  log_fatal("PX_ENABLE_MSAN: MSan can't be combined with ASan or LSan")
+  px_log_fatal("PX_ENABLE_MSAN: MSan can't be combined with ASan or LSan")
 endif()
 
 # CMake links clang-cl with the linker, not the driver, so the runtime the
 # driver would add for <flags> is missing: taken from the driver's dry run
 # (names vary by LLVM version). Also coverage.cmake's.
-function(__clang_cl_runtime out)
+function(__px_clang_cl_runtime out)
   execute_process(COMMAND "${CMAKE_CXX_COMPILER}" /clang:-print-runtime-dir
     OUTPUT_VARIABLE rt_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
   file(TO_CMAKE_PATH "${rt_dir}" rt_dir)
@@ -35,7 +35,7 @@ function(__clang_cl_runtime out)
     cmake_path(APPEND rt_dir windows)
   endif()
   if(NOT IS_DIRECTORY "${rt_dir}")
-    log_fatal("clang-cl ${CMAKE_CXX_COMPILER_VERSION} has no runtime dir (${rt_dir}) for ${ARGN}: "
+    px_log_fatal("clang-cl ${CMAKE_CXX_COMPILER_VERSION} has no runtime dir (${rt_dir}) for ${ARGN}: "
       "install LLVM's compiler-rt")
   endif()
   set(crt /MD)
@@ -61,10 +61,10 @@ endif()
 
 if(MSVC)
   if(PX_ENABLE_TSAN OR PX_ENABLE_MSAN OR PX_ENABLE_LSAN)
-    log_fatal("MSVC and clang-cl only have ASan and UBSan (UBSan: clang-cl only)")
+    px_log_fatal("MSVC and clang-cl only have ASan and UBSan (UBSan: clang-cl only)")
   endif()
   if(PX_ENABLE_UBSAN AND NOT __san_clang_cl)
-    log_fatal("PX_ENABLE_UBSAN: MSVC has no UBSan (clang-cl has)")
+    px_log_fatal("PX_ENABLE_UBSAN: MSVC has no UBSan (clang-cl has)")
   endif()
   # /fsanitize=address rejects CMake's Debug /RTC*. Deps keep theirs (no ASan).
   if(PX_ENABLE_ASAN)
@@ -76,7 +76,7 @@ if(MSVC)
   # cl needs no link flag (link.exe infers the runtime).
   set(__san_link_options "")
   if(__san_clang_cl AND __san_flags)
-    __clang_cl_runtime(__san_link_options -fsanitize=${__san_flags})
+    __px_clang_cl_runtime(__san_link_options -fsanitize=${__san_flags})
   endif()
 
   # Running ASan exes needs the runtime DLL, which isn't on PATH for clang-cl
@@ -90,7 +90,7 @@ if(MSVC)
       PATHS "${__san_cxx_dir}" "${__clang_cl_rt_dir}" NO_DEFAULT_PATH NO_CACHE)
   endif()
 elseif(PX_ENABLE_MSAN AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-  log_fatal("PX_ENABLE_MSAN: MSan needs Clang (CC=clang CXX=clang++), not ${CMAKE_CXX_COMPILER_ID}")
+  px_log_fatal("PX_ENABLE_MSAN: MSan needs Clang (CC=clang CXX=clang++), not ${CMAKE_CXX_COMPILER_ID}")
 elseif(__san_flags)
   # Not every toolchain ships the runtimes (MinGW GCC, for one; TSan, MSan
   # and LSan only exist on some platforms).
@@ -102,12 +102,12 @@ elseif(__san_flags)
   unset(CMAKE_REQUIRED_FLAGS)
   unset(CMAKE_REQUIRED_QUIET)
   if(NOT ${__san_ok})
-    log_fatal("${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} can't build with -fsanitize=${__san_flags}: "
+    px_log_fatal("${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} can't build with -fsanitize=${__san_flags}: "
       "this toolchain has no runtime for it on this platform (PX_ENABLE_*SAN)")
   endif()
 endif()
 
-function(setup_sanitizers project_name)
+function(__px_setup_sanitizers project_name)
 
   if(NOT __san_flags)
     return()
