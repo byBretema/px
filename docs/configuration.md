@@ -175,3 +175,25 @@ checked, and only headers under `projects/` and `tests/` are
 line. `CLANG_TIDY=<path>` picks a specific binary.
 
 It runs on every compile of an own file, so builds get slower while it is on.
+
+## Coverage
+
+```sh
+just coverage    # the tests in .build/coverage/ (Debug), then a summary and an HTML report
+```
+
+It shows which lines of the exes and libs (`make_exe`, `make_lib`) the tests
+ran. Each compiler gets its own tool, found at configure:
+- Clang, Apple's and clang-cl too: `llvm-cov` and `llvm-profdata` of the
+  same version (LLVM's tools; Xcode's through `xcrun`);
+- GCC: [gcovr](https://gcovr.com) (`pip install gcovr`; 8.4+ counts a
+  template's line once, not once per instance) and the compiler's `gcov`;
+- MSVC: [OpenCppCoverage](https://github.com/OpenCppCoverage/OpenCppCoverage)
+  (`choco install opencppcoverage`).
+
+The HTML report is `.build/coverage/coverage/html/index.html`. `just coverage`
+builds in its own dir, so the preset's build stays as it is; checks apply
+there too (`just asan=true coverage`). Plain CMake: `-D PX_ENABLE_COVERAGE=ON`
+on any build dir of a project with `setup_testing()`, then
+`cmake --build <dir> --target coverage`. With Clang, an exe no test runs is
+missing from the report instead of shown at 0%.

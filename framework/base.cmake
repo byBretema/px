@@ -87,6 +87,7 @@ macro(post_project)
   include(${__base_dir}/configs/warnings.cmake)
   include(${__base_dir}/configs/sanitizers.cmake)
   include(${__base_dir}/configs/hardening.cmake)
+  include(${__base_dir}/configs/coverage.cmake)
 
   # Generated files in a globbed target dir would be compiled.
   set(CMAKE_DISABLE_SOURCE_CHANGES ON)

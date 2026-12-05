@@ -163,6 +163,17 @@ test *tests: (build tests)
     fi
     ctest "${args[@]}" | grep -v "^    Start"
 
+# Test coverage of projects/: summary, and an HTML report in
+# .build/coverage/coverage/html/. Its own Debug build dir (checks apply);
+# the active preset's stays as it is.
+[no-exit-message]
+coverage:
+    #!/usr/bin/env bash
+    set -eu
+    dir="{{ _build_dir }}/coverage"
+    cmake -S "{{ _root }}" --preset debug -B "$dir" -D PX_ACTIVE_PRESET= -D PX_ENABLE_COVERAGE=ON {{ _checks }} {{ config_flags }}
+    cmake --build "$dir" -j "$(just _num_of_jobs)" --target coverage
+
 # Install tree into the preset's installDir (.install/<preset>/)
 install: (build "install")
 

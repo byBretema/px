@@ -11,6 +11,8 @@ option(PX_ENABLE_TSAN  "Enable thread sanitizer"              OFF)
 option(PX_ENABLE_MSAN  "Enable memory sanitizer (Clang)"      OFF)
 option(PX_ENABLE_LSAN  "Enable leak sanitizer"                OFF)
 
+option(PX_ENABLE_COVERAGE "Test coverage of own targets (coverage target)" OFF)
+
 option(PX_ENABLE_HARDENING      "Abort on memory bugs (fortify, stack protector, ...)" ON )
 option(PX_ENABLE_STL_ASSERTIONS "Standard library bounds checks beyond Debug"         OFF)
 

@@ -21,6 +21,39 @@ if(PX_ENABLE_MSAN AND (PX_ENABLE_ASAN OR PX_ENABLE_LSAN))
   log_fatal("PX_ENABLE_MSAN: MSan can't be combined with ASan or LSan")
 endif()
 
+# CMake links clang-cl with the linker, not the driver, so the runtime the
+# driver would add for <flags> is missing: taken from the driver's dry run
+# (names vary by LLVM version). Also coverage.cmake's.
+function(__clang_cl_runtime out)
+  execute_process(COMMAND "${CMAKE_CXX_COMPILER}" /clang:-print-runtime-dir
+    OUTPUT_VARIABLE rt_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
+  file(TO_CMAKE_PATH "${rt_dir}" rt_dir)
+  # It names the per-target dir (lib/<triple>) even where the runtime is
+  # in lib/windows (LLVM's Windows installer).
+  if(NOT IS_DIRECTORY "${rt_dir}")
+    cmake_path(GET rt_dir PARENT_PATH rt_dir)
+    cmake_path(APPEND rt_dir windows)
+  endif()
+  if(NOT IS_DIRECTORY "${rt_dir}")
+    log_fatal("clang-cl ${CMAKE_CXX_COMPILER_VERSION} has no runtime dir (${rt_dir}) for ${ARGN}: "
+      "install LLVM's compiler-rt")
+  endif()
+  set(crt /MD)
+  if(CMAKE_MSVC_RUNTIME_LIBRARY AND NOT CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL")
+    set(crt /MT)
+  endif()
+  set(obj "${CMAKE_BINARY_DIR}/CMakeFiles/__px_rt.obj")
+  file(TOUCH "${obj}")
+  execute_process(COMMAND "${CMAKE_CXX_COMPILER}" ${crt} ${ARGN} "-###" "${obj}"
+    OUTPUT_VARIABLE dry_run ERROR_VARIABLE dry_run)
+  string(REGEX MATCHALL "\"[^\"]*(clang_rt|__asan|__llvm_profile)[^\"]*\"" args "${dry_run}")
+  string(REPLACE "\"" "" args "${args}")
+  string(REPLACE "\\\\" "/" args "${args}")
+  # UBSan's objects name their runtime libs without a path.
+  set(${out} "/LIBPATH:${rt_dir}" ${args} PARENT_SCOPE)
+  set(__clang_cl_rt_dir "${rt_dir}" PARENT_SCOPE)
+endfunction()
+
 set(__san_clang_cl OFF)
 if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   set(__san_clang_cl ON)
@@ -40,37 +73,10 @@ if(MSVC)
     endforeach()
   endif()
 
-  # cl needs no link flag (link.exe infers the runtime). CMake links clang-cl
-  # with the linker, not the driver, so the runtime the driver would add is
-  # missing: take it from the driver's dry run (names vary by LLVM version).
+  # cl needs no link flag (link.exe infers the runtime).
   set(__san_link_options "")
   if(__san_clang_cl AND __san_flags)
-    execute_process(COMMAND "${CMAKE_CXX_COMPILER}" /clang:-print-runtime-dir
-      OUTPUT_VARIABLE __san_rt_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
-    file(TO_CMAKE_PATH "${__san_rt_dir}" __san_rt_dir)
-    # It names the per-target dir (lib/<triple>) even where the runtime is
-    # in lib/windows (LLVM's Windows installer).
-    if(NOT IS_DIRECTORY "${__san_rt_dir}")
-      cmake_path(GET __san_rt_dir PARENT_PATH __san_rt_dir)
-      cmake_path(APPEND __san_rt_dir windows)
-    endif()
-    if(NOT IS_DIRECTORY "${__san_rt_dir}")
-      log_fatal("clang-cl ${CMAKE_CXX_COMPILER_VERSION} has no sanitizer runtime (${__san_rt_dir}): "
-        "install LLVM's compiler-rt (PX_ENABLE_*SAN)")
-    endif()
-    set(__san_crt /MD)
-    if(CMAKE_MSVC_RUNTIME_LIBRARY AND NOT CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL")
-      set(__san_crt /MT)
-    endif()
-    set(__san_obj "${CMAKE_BINARY_DIR}/CMakeFiles/__px_san.obj")
-    file(TOUCH "${__san_obj}")
-    execute_process(COMMAND "${CMAKE_CXX_COMPILER}" ${__san_crt} -fsanitize=${__san_flags} "-###" "${__san_obj}"
-      OUTPUT_VARIABLE __san_out ERROR_VARIABLE __san_out)
-    string(REGEX MATCHALL "\"[^\"]*(clang_rt|__asan)[^\"]*\"" __san_args "${__san_out}")
-    string(REPLACE "\"" "" __san_args "${__san_args}")
-    string(REPLACE "\\\\" "/" __san_args "${__san_args}")
-    # UBSan's objects name their runtime libs without a path.
-    set(__san_link_options "/LIBPATH:${__san_rt_dir}" ${__san_args})
+    __clang_cl_runtime(__san_link_options -fsanitize=${__san_flags})
   endif()
 
   # Running ASan exes needs the runtime DLL, which isn't on PATH for clang-cl
@@ -81,7 +87,7 @@ if(MSVC)
     string(REPLACE "X86" "i386" __san_arch "${__san_arch}")
     cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH __san_cxx_dir)
     find_file(__san_asan_dll NAMES clang_rt.asan_dynamic-${__san_arch}.dll clang_rt.asan_dynamic.dll
-      PATHS "${__san_cxx_dir}" "${__san_rt_dir}" NO_DEFAULT_PATH NO_CACHE)
+      PATHS "${__san_cxx_dir}" "${__clang_cl_rt_dir}" NO_DEFAULT_PATH NO_CACHE)
   endif()
 elseif(PX_ENABLE_MSAN AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   log_fatal("PX_ENABLE_MSAN: MSan needs Clang (CC=clang CXX=clang++), not ${CMAKE_CXX_COMPILER_ID}")

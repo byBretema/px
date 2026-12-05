@@ -3,6 +3,15 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.1.7
+
+- **Coverage**: `just coverage` runs the tests in its own Debug build dir
+  (`.build/coverage/`) and reports which lines of the exes and libs they
+  ran: a summary and an HTML report. Each compiler gets its own tool:
+  llvm-cov for Clang (also Apple's and clang-cl), gcovr for GCC,
+  OpenCppCoverage for MSVC. Plain CMake: `PX_ENABLE_COVERAGE` and the
+  `coverage` target.
+
 ## 0.1.6
 
 - **clang-tidy**: `just tidy=true build` (`PX_USE_CLANG_TIDY`) runs it on

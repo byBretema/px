@@ -144,6 +144,30 @@ set_tests_properties(dep_version_conflict PROPERTIES
   FIXTURES_REQUIRED libs_release_lto_asan_installed
   PASS_REGULAR_EXPRESSION "lib was built with fmt 11\\.1\\.4, but fmt 10\\.0\\.0 is already loaded")
 
+# Coverage (PX_ENABLE_COVERAGE) of libs_with_deps' tests, in its copy's
+# .build/coverage, with the compiler's tool (configs/coverage.cmake): only
+# where it's installed (CI installs it). The summary must name a lib source.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  find_program(coverage_tool gcovr)
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+  execute_process(COMMAND xcrun -f llvm-cov OUTPUT_VARIABLE coverage_tool OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  file(REAL_PATH "${CMAKE_CXX_COMPILER}" cxx)
+  cmake_path(GET cxx PARENT_PATH cxx_dir)
+  string(REGEX MATCH "^[0-9]+" cxx_major "${CMAKE_CXX_COMPILER_VERSION}")
+  find_program(coverage_tool NAMES llvm-cov-${cxx_major} llvm-cov HINTS "${cxx_dir}")
+elseif(MSVC)
+  find_program(coverage_tool OpenCppCoverage HINTS "$ENV{ProgramFiles}/OpenCppCoverage")
+endif()
+if(coverage_tool)
+  add_fixture(libs_coverage SOURCE "${libs}" BIN "${libs}/.build/coverage" AFTER prepared ARGS -D PX_ENABLE_COVERAGE=ON)
+  add_test(NAME libs_coverage_report COMMAND ${CMAKE_COMMAND} --build "${libs}/.build/coverage" --target coverage)
+  set_tests_properties(libs_coverage_report PROPERTIES FIXTURES_REQUIRED libs_coverage
+    PASS_REGULAR_EXPRESSION "stat\\.cpp" FAIL_REGULAR_EXPRESSION "tests failed|CMake Error")
+else()
+  message(STATUS "No coverage tool for ${CMAKE_CXX_COMPILER_ID}: libs_coverage skipped")
+endif()
+
 # px versions find_package must reject: another major, and in 0.x another minor.
 foreach(request 1.0 0.0)
   add_test(NAME px_version_rejected_${request}
