@@ -50,6 +50,10 @@ publish_tag version:
     }
     set_var framework/version.cmake PX_VERSION
     set_var template/cmake/px.cmake __px_version
+    # New projects are written for this release.
+    tmp="$(mktemp)"
+    sed "s/^px_pre_project(PX_VERSION .*)$/px_pre_project(PX_VERSION ${v%.*})/" template/CMakeLists.txt > "$tmp" && cat "$tmp" > template/CMakeLists.txt
+    grep -qx "px_pre_project(PX_VERSION ${v%.*})" template/CMakeLists.txt || { echo "no 'px_pre_project(PX_VERSION ...)' line in template/CMakeLists.txt" >&2; exit 1; }
     git add -A
     git commit -m "v$v"
     git tag -a "v$v" -m "px $v"

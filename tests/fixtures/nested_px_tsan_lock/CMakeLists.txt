@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.28)
 # copy, which it nests.
 include(cmake/px.cmake)
 
-px_pre_project()
+px_pre_project(PX_VERSION 0.1)
 project(nest)
 px_post_project()
 

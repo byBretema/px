@@ -18,6 +18,12 @@ string(REGEX MATCH "[0-9][0-9.]*" template_version "${line}")
 if(NOT template_version VERSION_EQUAL PX_VERSION)
   message(FATAL_ERROR "template/cmake/px.cmake has px ${template_version}, framework/version.cmake ${PX_VERSION}: keep them equal")
 endif()
+# New projects are written for this px: the template declares its major.minor.
+string(REGEX MATCH "^[0-9]+\\.[0-9]+" px_major_minor "${PX_VERSION}")
+file(STRINGS "${repo}/template/CMakeLists.txt" line REGEX "^px_pre_project\\(")
+if(NOT line STREQUAL "px_pre_project(PX_VERSION ${px_major_minor})")
+  message(FATAL_ERROR "template/CMakeLists.txt has '${line}', not 'px_pre_project(PX_VERSION ${px_major_minor})'")
+endif()
 string(REPLACE "." "\\." px_version_regex "${PX_VERSION}")
 set(deps_dir "${CMAKE_CURRENT_SOURCE_DIR}/.deps")
 set(common -G Ninja -D CMAKE_BUILD_TYPE=Debug -D PX_FORCE_ERRORS=ON -D PX_USE_COMPILE_COMMANDS=OFF
@@ -184,6 +190,16 @@ foreach(request 1.0 0.0)
   set_tests_properties(px_version_rejected_${request} PROPERTIES
     PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version \"${request}\"")
 endforeach()
+
+# px_pre_project() must refuse a project without PX_VERSION, or written for
+# a newer px.
+add_test(NAME px_version_undeclared_refused
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/px_version_declared" -B px_version_undeclared)
+add_test(NAME px_version_declared_newer_refused
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/px_version_declared" -B px_version_declared_newer
+    "-D DECLARED=PX_VERSION;99.0")
+set_tests_properties(px_version_undeclared_refused PROPERTIES PASS_REGULAR_EXPRESSION "got ''")
+set_tests_properties(px_version_declared_newer_refused PROPERTIES PASS_REGULAR_EXPRESSION "written for a newer px")
 
 # Not on Windows: TSan, MSan, the lock repo; the template project (cpr needs
 # a system curl) and new_project (sh).

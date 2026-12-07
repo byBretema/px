@@ -8,6 +8,11 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 - **Stability**: [Project](docs/project.md#stability) lists what px keeps
   working across releases of a major from 1.0 on; anything else is
   internal.
+- **Declared px version**: `px_pre_project(PX_VERSION x.y)` names the px a
+  project was written for, and is required. px refuses a project written
+  for a newer px; later releases will gate behaviour changes on it, so a
+  project keeps the behaviour it was written for until it raises it. To
+  upgrade, add `PX_VERSION 0.2` to the call.
 - **Lock file format**: `cmake/deps.lock` gains a `format 1` line, written
   at the next configure. A px refuses a lock of a newer format instead of
   misreading it.

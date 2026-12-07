@@ -3,14 +3,30 @@
 include_guard(DIRECTORY)
 include(${CMAKE_CURRENT_LIST_DIR}/utils/logger.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/version.cmake)
+string(REGEX MATCH "^[0-9]+\\.[0-9]+" __px_major_minor "${PX_VERSION}")
 
 # Not cache: a nested px project needs its own.
 set(__base_dir ${CMAKE_CURRENT_LIST_DIR})
 
 
+# PX_VERSION x.y: the px the project was written for. Directory-scoped
+# (__px_compat), so nested px projects keep their own; behaviour changes of
+# later releases will be gated on it.
 macro(px_pre_project)
 
   __px_log_level_to_notice()
+
+  cmake_parse_arguments(__px_pre "" "PX_VERSION" "" ${ARGN})
+  if(__px_pre_UNPARSED_ARGUMENTS)
+    px_log_fatal("px_pre_project(): unknown arguments '${__px_pre_UNPARSED_ARGUMENTS}'")
+  endif()
+  if(NOT __px_pre_PX_VERSION MATCHES "^[0-9]+\\.[0-9]+$")
+    px_log_fatal("px_pre_project(PX_VERSION <major>.<minor>): the px this project was written for, e.g. ${__px_major_minor}; got '${__px_pre_PX_VERSION}'")
+  endif()
+  if(__px_pre_PX_VERSION VERSION_GREATER "${__px_major_minor}")
+    px_log_fatal("px_pre_project(PX_VERSION ${__px_pre_PX_VERSION}): written for a newer px than this one (${PX_VERSION})")
+  endif()
+  set(__px_compat ${__px_pre_PX_VERSION})
 
   if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
     message(FATAL_ERROR "In-source builds are forbidden. Use -B build")

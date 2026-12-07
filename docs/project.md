@@ -24,7 +24,7 @@ The root `CMakeLists.txt` is all the top-level CMake a project needs:
 cmake_minimum_required(VERSION 3.28)
 include(cmake/px.cmake)
 
-px_pre_project()
+px_pre_project(PX_VERSION x.y)   # the px it was written for
 project(myproj VERSION 1.0.0)
 px_post_project()
 
@@ -60,6 +60,11 @@ px is versioned (`framework/version.cmake`). A request for `0.1` accepts any
 release may break projects.
 
 ## Stability
+
+`px_pre_project(PX_VERSION x.y)` declares the px the project was written
+for: a new project gets its release's. px refuses a project without it, or
+written for a newer px. Raise it after adapting the project to a newer px's
+changes (the CHANGELOG lists them).
 
 From 1.0 on, a release keeps working with the projects of an older one of the
 same major. What that covers:

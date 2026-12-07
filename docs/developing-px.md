@@ -51,7 +51,8 @@ The libs setups build in the copy's `.build/<setup>/` and install into its
 `.install/<setup>/`, apart from the dirs its presets use.
 
 Configure-only checks: `dep_version_conflict`, `lock_format_newer_refused`,
-`px_version_rejected_*`, `tsan_with_asan_refused`, and
+`px_version_rejected_*`, `px_version_undeclared_refused`,
+`px_version_declared_newer_refused`, `tsan_with_asan_refused`, and
 `msan_refused_without_clang` (MSan needs Clang).
 
 On Windows the driver keeps the libs setups (cl: ASan without UBSan), the
@@ -77,7 +78,8 @@ then `ctest --test-dir .build/tests -j 4`.
 
 1. Add the version's section to `CHANGELOG.md` (`## X.Y.Z`).
 2. `just publish_tag X.Y.Z`: sets the version in `framework/version.cmake`
-   and the template's `cmake/px.cmake` (`__px_version`), commits everything
+   and the template's `cmake/px.cmake` (`__px_version`) and its
+   `px_pre_project(PX_VERSION X.Y)`, commits everything
    as `vX.Y.Z`, tags it and pushes the branch and the tag.
 3. CI checks that the tag matches `framework/version.cmake`. Once every job
    passes, it publishes a GitHub Release: the version's CHANGELOG section as
