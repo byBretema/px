@@ -3,6 +3,24 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.3.0
+
+API review before 1.0. To upgrade, rename in `cmake/deps.cmake` and the root
+`CMakeLists.txt`, and in your configure commands, presets and CI:
+- **Renamed** `SUBDIR` of `px_import_dependency` to `INCLUDE_DIR`: it is the
+  dep's include dir, not a dir for `add_subdirectory`.
+- **Renamed** `DEPS` of `px_setup_export` to `PACKAGES`: it takes
+  `find_package` names, not targets as `DEPS` does in `px_make_*`.
+- **Renamed** `PX_FORCE_ERRORS` to `PX_WARNINGS_AS_ERRORS` (`just
+  strict=true` is unchanged). The old name is ignored: CMake lists it as an
+  unused variable.
+- **Stricter calls**: an unknown argument to `px_make_*`,
+  `px_import_dependency`, `px_setup_export` or `px_pre_project` stops
+  configure, naming it. `px_make_*` took extra arguments as source files, so
+  a mistyped keyword failed later as a missing file; extra sources are gone
+  (a target is its directory). `px_import_dependency` takes one source:
+  `REPOSITORY`, `GITHUB`, `GITLAB` or `BITBUCKET`.
+
 ## 0.2.0
 
 - **Stability**: [Project](docs/project.md#stability) lists what px keeps

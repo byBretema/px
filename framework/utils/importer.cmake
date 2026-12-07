@@ -1,10 +1,10 @@
 #-------------------------------------------------------------------------------
-# px_import_dependency(<ns>::<target> <source> TAG <ref> SUBDIR <dir> [...])
+# px_import_dependency(<ns>::<target> <source> TAG <ref> INCLUDE_DIR <dir> [...])
 #
 #   <source>         REPOSITORY <url> | GITHUB <org/repo> | GITLAB <org/repo>
 #                    | BITBUCKET <org/repo>
 #   TAG              tag, branch or commit
-#   SUBDIR           include dir, relative to the repo root
+#   INCLUDE_DIR      include dir, relative to the repo root
 #   OPTIONS          KEY=VALUE cache entries for the dep's own CMake
 #   DEFINES          macros for px targets using the dep; the dep's own build
 #                    never sees them (ABI switches go in OPTIONS)
@@ -12,7 +12,7 @@
 #   BUILD_TYPE       overrides PX_DEPS_BUILD_TYPE
 #   COMPILERS        minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   PACKAGE          find_package name, when it isn't <ns>
-#   INSTALL_HEADERS  px installs the SUBDIR headers instead of the dep's own
+#   INSTALL_HEADERS  px installs the INCLUDE_DIR headers instead of the dep's own
 #                    install rules (header-only deps without usable ones)
 #
 # Installing: deps' install rules are often off as a subproject; turn them on
@@ -61,8 +61,12 @@ endif()
 
 function(px_import_dependency qualified)
   cmake_parse_arguments(ARG "INSTALL_HEADERS"
-    "REPOSITORY;GITHUB;GITLAB;BITBUCKET;TAG;SUBDIR;PATCH;BUILD_TYPE;PACKAGE"
+    "REPOSITORY;GITHUB;GITLAB;BITBUCKET;TAG;INCLUDE_DIR;PATCH;BUILD_TYPE;PACKAGE"
     "OPTIONS;DEFINES;COMPILERS" ${ARGN})
+  if(ARG_UNPARSED_ARGUMENTS)
+    list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
+    px_log_fatal("px_import_dependency(${qualified}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
+  endif()
 
   string(REPLACE "::" ";" parts "${qualified}")
   list(LENGTH parts len)
@@ -76,16 +80,25 @@ function(px_import_dependency qualified)
   endif()
 
   set(url "${ARG_REPOSITORY}")
+  set(sources "")
+  if(ARG_REPOSITORY)
+    set(sources REPOSITORY)
+  endif()
   foreach(host github.com gitlab.com bitbucket.org)
     string(REGEX REPLACE "\\..*" "" key "${host}")
     string(TOUPPER "${key}" key)
     if(ARG_${key})
       set(url "https://${host}/${ARG_${key}}.git")
+      list(APPEND sources ${key})
     endif()
   endforeach()
-  foreach(required url ARG_TAG ARG_SUBDIR)
+  list(LENGTH sources len)
+  if(len GREATER 1)
+    px_log_fatal("px_import_dependency(${qualified}): one source only, got ${sources}")
+  endif()
+  foreach(required url ARG_TAG ARG_INCLUDE_DIR)
     if("${${required}}" STREQUAL "")
-      px_log_fatal("px_import_dependency(${qualified}): needs a source (REPOSITORY/GITHUB/GITLAB/BITBUCKET), TAG and SUBDIR")
+      px_log_fatal("px_import_dependency(${qualified}): needs a source (REPOSITORY/GITHUB/GITLAB/BITBUCKET), TAG and INCLUDE_DIR")
     endif()
   endforeach()
 
@@ -116,7 +129,7 @@ function(px_import_dependency qualified)
   __px_build_dep(${fetch_id} "${src}" "${build_type}")
 
   __px_add_dependency(${qualified} ${ns} ${name} ${ARG_PACKAGE}
-    "${src}" "${${fetch_id}_BINARY_DIR}" "${ARG_SUBDIR}" "${ARG_DEFINES}" "${build_type}" ${ARG_INSTALL_HEADERS})
+    "${src}" "${${fetch_id}_BINARY_DIR}" "${ARG_INCLUDE_DIR}" "${ARG_DEFINES}" "${build_type}" ${ARG_INSTALL_HEADERS})
 endfunction()
 
 
@@ -304,7 +317,7 @@ function(__px_build_dep fetch_id src build_type)
 endfunction()
 
 
-# Wrapper target (__px_dep_wrapper) for px_make_* DEPS: SUBDIR include, DEFINES and
+# Wrapper target (__px_dep_wrapper) for px_make_* DEPS: INCLUDE_DIR include, DEFINES and
 # the dep's own target, if any. PX_DEP_* tell px_setup_export how to install it.
 function(__px_add_dependency qualified ns name package src bin subdir defines build_type install_headers)
   __px_dep_wrapper(wrapper ${qualified})

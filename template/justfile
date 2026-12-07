@@ -59,7 +59,7 @@ _cache_dir := _root / '.cache'
 _deps_dir := _root / '.deps'
 
 _checks := \
-    (if strict != '' { '-D PX_FORCE_ERRORS=' + strict + ' ' } else { '' }) + \
+    (if strict != '' { '-D PX_WARNINGS_AS_ERRORS=' + strict + ' ' } else { '' }) + \
     (if asan != '' { '-D PX_ENABLE_ASAN=' + asan + ' ' } else { '' }) + \
     (if ubsan != '' { '-D PX_ENABLE_UBSAN=' + ubsan + ' ' } else { '' }) + \
     (if tsan != '' { '-D PX_ENABLE_TSAN=' + tsan + ' ' } else { '' }) + \

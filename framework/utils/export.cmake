@@ -1,14 +1,18 @@
-# px_setup_export([DEPS <find_package names>...])
+# px_setup_export([PACKAGES <find_package names>...])
 #
 # Install rules of every px_make_* target and the deps they need, and a package
-# for find_package(<PROJECT_NAME>). DEPS: system packages installed targets
-# need. Top-level project only.
+# for find_package(<PROJECT_NAME>). PACKAGES: system packages installed
+# targets need. Top-level project only.
 
 include_guard(DIRECTORY)
 
 
 function(px_setup_export)
-  cmake_parse_arguments(ARG "" "" "DEPS" ${ARGN})
+  cmake_parse_arguments(ARG "" "" "PACKAGES" ${ARGN})
+  if(ARG_UNPARSED_ARGUMENTS)
+    list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
+    px_log_fatal("px_setup_export(): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
+  endif()
   if(NOT PROJECT_IS_TOP_LEVEL)
     return()
   endif()
@@ -47,7 +51,7 @@ function(px_setup_export)
   endforeach()
 
   set(find_deps "")
-  foreach(dep IN LISTS ARG_DEPS)
+  foreach(dep IN LISTS ARG_PACKAGES)
     string(APPEND find_deps "find_dependency(${dep})\n")
   endforeach()
   __px_install_deps(${export_set} code dep_names ${targets})
@@ -174,7 +178,7 @@ function(__px_install_dep_script script build_type)
 endfunction()
 
 
-# SUBDIR may be the repo root: non-API dirs dropped. Per file, as
+# INCLUDE_DIR may be the repo root: non-API dirs dropped. Per file, as
 # install(DIRECTORY FILES_MATCHING) also creates every other dir, empty.
 function(__px_install_dep_headers root)
   __px_ext_patterns(patterns "${root}" ${__header_exts} inl ipp tcc)

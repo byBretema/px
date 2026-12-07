@@ -39,7 +39,7 @@ What every target gets without asking:
 - the project's C++ standard (23 by default; `set(PX_CXX_STANDARD 20)` before
   `px_post_project()` changes it);
 - strict warnings (`-Wall -Wextra -Wconversion ...`, `/W4` on MSVC), errors
-  with `strict=true` (`PX_FORCE_ERRORS`);
+  with `strict=true` (`PX_WARNINGS_AS_ERRORS`);
 - sanitizers with `asan=true`, `tsan=true`, ... (`PX_ENABLE_*SAN`), see
   [Configuration](configuration.md);
 - hardening (stack protector, `_FORTIFY_SOURCE`, STL assertions in Debug,

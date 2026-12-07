@@ -6,10 +6,10 @@ argument:
 
 ```cmake
 px_import_dependency(fmt::fmt
-  GITHUB    fmtlib/fmt
-  TAG       11.1.4
-  SUBDIR    include
-  PATCH     ${CMAKE_CURRENT_LIST_DIR}/patches/fmt.patch
+  GITHUB      fmtlib/fmt
+  TAG         11.1.4
+  INCLUDE_DIR include
+  PATCH       ${CMAKE_CURRENT_LIST_DIR}/patches/fmt.patch
 )
 ```
 

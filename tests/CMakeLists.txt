@@ -6,7 +6,7 @@ project(px_tests CXX)
 enable_testing()
 
 set(PX_TEST_PRESET debug CACHE STRING "Template preset template_example_project builds with")
-set(PX_TEST_CHECKS -DPX_FORCE_ERRORS=ON CACHE STRING "Configure args template_example_project also gets (checks)")
+set(PX_TEST_CHECKS -DPX_WARNINGS_AS_ERRORS=ON CACHE STRING "Configure args template_example_project also gets (checks)")
 
 cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH repo)
 set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
@@ -26,7 +26,7 @@ if(NOT line STREQUAL "px_pre_project(PX_VERSION ${px_major_minor})")
 endif()
 string(REPLACE "." "\\." px_version_regex "${PX_VERSION}")
 set(deps_dir "${CMAKE_CURRENT_SOURCE_DIR}/.deps")
-set(common -G Ninja -D CMAKE_BUILD_TYPE=Debug -D PX_FORCE_ERRORS=ON -D PX_USE_COMPILE_COMMANDS=OFF
+set(common -G Ninja -D CMAKE_BUILD_TYPE=Debug -D PX_WARNINGS_AS_ERRORS=ON -D PX_USE_COMPILE_COMMANDS=OFF
   -D "PX_DEPS_DIR=${deps_dir}" -D "PX_DIR=${repo}/framework" -D PX_DEPS_LOCK=)
 
 # Template project fixtures (with projects/) are laid over copies of the
@@ -191,6 +191,21 @@ foreach(request 1.0 0.0)
     PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version \"${request}\"")
 endforeach()
 
+# Misused px calls: unknown keywords and two dep sources stop configure.
+foreach(case_regex
+    "make_unknown|'DEP[ \n]+fmt::fmt'"
+    "import_unknown|'OPTION[ \n]+FMT_TEST=OFF'"
+    "import_two_sources|one source only"
+    "export_unknown|'DEPS[ \n]+Qt6'")
+  string(REPLACE "|" ";" case_regex "${case_regex}")
+  list(GET case_regex 0 case)
+  list(GET case_regex 1 regex)
+  add_test(NAME api_misuse_${case}
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B api_misuse_${case} -G Ninja
+      -D CASE=${case} -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+  set_tests_properties(api_misuse_${case} PROPERTIES PASS_REGULAR_EXPRESSION "${regex}")
+endforeach()
+
 # px_pre_project() must refuse a project without PX_VERSION, or written for
 # a newer px.
 add_test(NAME px_version_undeclared_refused
@@ -265,11 +280,16 @@ if(NOT WIN32)
   # With clang-tidy on (tidy=true), the template's .clang-tidy must report
   # the tidy_finding exe: an error when strict, else a warning.
   if(PX_TEST_CHECKS MATCHES "PX_USE_CLANG_TIDY=([^;]*)" AND CMAKE_MATCH_1)
+    # Touched: an up-to-date tidy_finding isn't rebuilt, so tidy wouldn't run.
+    add_test(NAME template_example_project_tidy_touch
+      COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_CURRENT_BINARY_DIR}/template_example_project/projects/tidy_finding/main.cpp")
+    set_tests_properties(template_example_project_tidy_touch PROPERTIES
+      FIXTURES_REQUIRED template_example_project_build_done FIXTURES_SETUP template_example_project_tidy_touched)
     add_test(NAME template_example_project_tidy
       COMMAND ${CMAKE_COMMAND} --build --preset ${PX_TEST_PRESET} --target tidy_finding)
     set_tests_properties(template_example_project_tidy PROPERTIES
       WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
-      FIXTURES_REQUIRED template_example_project_build_done
+      FIXTURES_REQUIRED "template_example_project_build_done;template_example_project_tidy_touched"
       PASS_REGULAR_EXPRESSION "main\\.cpp:[0-9]+:[0-9]+: [^\n]*\\[bugprone-integer-division")
   endif()
 

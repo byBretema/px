@@ -1,8 +1,8 @@
 # Targets: one per directory, its whole tree globbed.
 #
-#   px_make_exe(<name> [DEPS ...] [<extra sources>...])
-#   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY [DEPS ...] [PRIVATE_DEPS ...] [<extra sources>...])
-#   px_make_test(<name> [DEPS ...] [<extra sources>...])
+#   px_make_exe(<name> [DEPS ...])
+#   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY [DEPS ...] [PRIVATE_DEPS ...])
+#   px_make_test(<name> [DEPS ...])
 #
 # DEPS: used by public headers (libs) or at all (exes); PRIVATE_DEPS: by lib
 # sources only, and left out of a SHARED lib's installed package.
@@ -66,6 +66,10 @@ endmacro()
 function(__px_make_target target kind)
   cmake_parse_arguments(ARG "" "" "DEPS;PRIVATE_DEPS" ${ARGN})
   set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
+  if(ARG_UNPARSED_ARGUMENTS)
+    list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
+    px_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS)")
+  endif()
 
   file(GLOB_RECURSE nested CONFIGURE_DEPENDS "${dir}/*/CMakeLists.txt")
   if(nested)
@@ -75,7 +79,6 @@ function(__px_make_target target kind)
   file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${patterns})
   __px_ext_patterns(patterns "${dir}" ${__header_exts})
   file(GLOB_RECURSE headers CONFIGURE_DEPENDS ${patterns})
-  list(APPEND sources ${ARG_UNPARSED_ARGUMENTS})
 
   if(kind STREQUAL "EXE")
     set(scope PRIVATE)

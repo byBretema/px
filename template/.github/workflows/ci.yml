@@ -54,7 +54,7 @@ jobs:
 
       - name: Configure
         run: >
-          cmake --preset debug -D PX_FORCE_ERRORS=ON -D PX_ENABLE_ASAN=ON -D PX_ENABLE_UBSAN=ON
+          cmake --preset debug -D PX_WARNINGS_AS_ERRORS=ON -D PX_ENABLE_ASAN=ON -D PX_ENABLE_UBSAN=ON
           -D PX_USE_CLANG_TIDY=${{ matrix.compiler == 'clang' && 'ON' || 'OFF' }}
 
       - name: Build

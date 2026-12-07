@@ -18,6 +18,7 @@ macro(px_pre_project)
 
   cmake_parse_arguments(__px_pre "" "PX_VERSION" "" ${ARGN})
   if(__px_pre_UNPARSED_ARGUMENTS)
+    list(JOIN __px_pre_UNPARSED_ARGUMENTS " " __px_pre_UNPARSED_ARGUMENTS)
     px_log_fatal("px_pre_project(): unknown arguments '${__px_pre_UNPARSED_ARGUMENTS}'")
   endif()
   if(NOT __px_pre_PX_VERSION MATCHES "^[0-9]+\\.[0-9]+$")

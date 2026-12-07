@@ -108,7 +108,7 @@ jobs:
       - name: Test
         run: |
           cmake -S tests -B .build/tests -D PX_TEST_PRESET=debug \
-            "-DPX_TEST_CHECKS=-DPX_FORCE_ERRORS=ON;-DPX_ENABLE_ASAN=ON;-DPX_ENABLE_UBSAN=ON;-DPX_USE_CLANG_TIDY=${{ matrix.compiler == 'clang' && 'ON' || 'OFF' }}"
+            "-DPX_TEST_CHECKS=-DPX_WARNINGS_AS_ERRORS=ON;-DPX_ENABLE_ASAN=ON;-DPX_ENABLE_UBSAN=ON;-DPX_USE_CLANG_TIDY=${{ matrix.compiler == 'clang' && 'ON' || 'OFF' }}"
           ctest --test-dir .build/tests -j 4 -E '_format$' --output-on-failure
 
   # Windows, MSVC and clang-cl: the libs fixtures, Release with ASan (runtime
@@ -187,7 +187,7 @@ jobs:
       - name: Test
         run: |
           cmake -S tests -B .build/tests -G Ninja -D PX_TEST_PRESET=debug \
-            "-DPX_TEST_CHECKS=-DPX_FORCE_ERRORS=ON;-DPX_ENABLE_ASAN=ON;-DPX_ENABLE_UBSAN=ON"
+            "-DPX_TEST_CHECKS=-DPX_WARNINGS_AS_ERRORS=ON;-DPX_ENABLE_ASAN=ON;-DPX_ENABLE_UBSAN=ON"
           ctest --test-dir .build/tests -j 4 -E '_format$' --output-on-failure
 
   # A green release tag becomes a GitHub Release: its CHANGELOG section as

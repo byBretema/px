@@ -10,7 +10,7 @@ msan := 'false'
 lsan := 'false'
 tidy := 'false'
 
-_checks := '-DPX_FORCE_ERRORS=' + strict + ';-DPX_ENABLE_ASAN=' + asan + ';-DPX_ENABLE_UBSAN=' + ubsan + \
+_checks := '-DPX_WARNINGS_AS_ERRORS=' + strict + ';-DPX_ENABLE_ASAN=' + asan + ';-DPX_ENABLE_UBSAN=' + ubsan + \
     ';-DPX_ENABLE_TSAN=' + tsan + ';-DPX_ENABLE_MSAN=' + msan + ';-DPX_ENABLE_LSAN=' + lsan + \
     ';-DPX_USE_CLANG_TIDY=' + tidy
 

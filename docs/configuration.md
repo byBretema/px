@@ -10,7 +10,7 @@ Checks are options on top of any preset: sanitizers and warnings as errors.
 
 | `just` | CMake | |
 |---|---|---|
-| `strict=true` | `-D PX_FORCE_ERRORS=ON` | Warnings are errors (what CI uses). |
+| `strict=true` | `-D PX_WARNINGS_AS_ERRORS=ON` | Warnings are errors (what CI uses). |
 | `asan=true` | `-D PX_ENABLE_ASAN=ON` | Out-of-bounds access, use-after-free, leaks on Linux. |
 | `ubsan=true` | `-D PX_ENABLE_UBSAN=ON` | Undefined behaviour: overflow, bad casts, null access. |
 | `tsan=true` | `-D PX_ENABLE_TSAN=ON` | Data races. 5-15x slower. |
@@ -107,7 +107,7 @@ Options, settable with `-D` or in a preset:
 |---|---|---|
 | `PX_USE_CCACHE`, `PX_USE_MOLD`, `PX_USE_COMPILE_COMMANDS` | `ON` | Used when found. |
 | `PX_ENABLE_ASAN`, `PX_ENABLE_UBSAN`, `PX_ENABLE_TSAN`, `PX_ENABLE_MSAN`, `PX_ENABLE_LSAN` | `OFF` | Sanitizers, see above. Libs pass the sanitizer link flag on to whatever links them. |
-| `PX_FORCE_ERRORS` | `OFF` | Warnings as errors (`just strict=true`). |
+| `PX_WARNINGS_AS_ERRORS` | `OFF` | Warnings as errors (`just strict=true`). |
 | `PX_ENABLE_HARDENING` | `ON` | Hardening, see above (`just hardening=false`). |
 | `PX_ENABLE_STL_ASSERTIONS` | `OFF` | Standard library assertions beyond Debug (`just stl_checks=true`). |
 | `PX_USE_CLANG_TIDY` | `OFF` | clang-tidy on own targets while building (`just tidy=true`), see [Static analysis](#static-analysis). |

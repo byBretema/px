@@ -50,7 +50,8 @@ these setups in them, named after what they check:
 The libs setups build in the copy's `.build/<setup>/` and install into its
 `.install/<setup>/`, apart from the dirs its presets use.
 
-Configure-only checks: `dep_version_conflict`, `lock_format_newer_refused`,
+Configure-only checks: `api_misuse_*` (unknown keywords, two dep
+sources), `dep_version_conflict`, `lock_format_newer_refused`,
 `px_version_rejected_*`, `px_version_undeclared_refused`,
 `px_version_declared_newer_refused`, `tsan_with_asan_refused`, and
 `msan_refused_without_clang` (MSan needs Clang).

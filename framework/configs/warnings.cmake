@@ -1,4 +1,4 @@
-# Warnings of own targets (PX_FORCE_ERRORS: as errors). PX_EXTRA_WARNINGS,
+# Warnings of own targets (PX_WARNINGS_AS_ERRORS: as errors). PX_EXTRA_WARNINGS,
 # read when each target is made, go last, so they can also turn px's off
 # (-Wno-shadow).
 
@@ -63,7 +63,7 @@ function(__px_setup_warnings project_name)
     $<$<COMPILE_LANGUAGE:CXX>:-Wuseless-cast>
   )
 
-  if(PX_FORCE_ERRORS)
+  if(PX_WARNINGS_AS_ERRORS)
     set_target_properties(${project_name} PROPERTIES COMPILE_WARNING_AS_ERROR ON)
   endif()
 
@@ -85,7 +85,7 @@ function(__px_setup_warnings project_name)
   if(__clang_tidy)
     set(tidy "${__clang_tidy}" --extra-arg=-Wno-unknown-warning-option
       --extra-arg=-Wno-unused-command-line-argument)
-    if(PX_FORCE_ERRORS)
+    if(PX_WARNINGS_AS_ERRORS)
       list(APPEND tidy --warnings-as-errors=*)
     endif()
     set_target_properties(${project_name} PROPERTIES CXX_CLANG_TIDY "${tidy}" C_CLANG_TIDY "${tidy}")
