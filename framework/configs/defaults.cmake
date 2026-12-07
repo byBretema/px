@@ -22,9 +22,6 @@ endif()
 
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-# Also gives header-only libs compile_commands entries (clangd flags).
-set(CMAKE_VERIFY_INTERFACE_HEADER_SETS ON)
-
 # Relocatable installs. Windows needs none: DLLs install next to exes.
 if(NOT DEFINED CMAKE_INSTALL_RPATH)
   if(APPLE)

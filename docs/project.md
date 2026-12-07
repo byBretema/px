@@ -75,8 +75,9 @@ same major. What that covers:
   `px_log_ln`), with their keywords;
 - options and variables: the `PX_*` ones in [Configuration](configuration.md),
   plus `PX_CXX_STANDARD` and `PX_EXTRA_WARNINGS`;
-- names px generates: `<project>::<name>` libs, exe names, `<NAME>_API` and
-  `<name>_export.hpp`, the `coverage` target;
+- names px generates: `<project>::<name>` libs, exe names, the
+  `<project>/<name>/` include prefix, `<PROJECT>_<NAME>_API` and
+  `<project>/<name>/export.hpp`, the `coverage` and `verify_headers` targets;
 - files: the project layout above, `cmake/deps.cmake`, `cmake/deps.lock`,
   `cmake/patches/`;
 - `just` recipes and their variables.

@@ -35,9 +35,7 @@ function(px_make_lib name kind)
   __px_coverage_reported(${target})
   add_library(${PROJECT_NAME}::${name} ALIAS ${target})
   set_target_properties(${target} PROPERTIES EXPORT_NAME ${name})
-  if(NOT kind STREQUAL "HEADER_ONLY")
-    __px_export_header(${target} ${name} ${kind})
-  endif()
+  __px_lib_headers(${target} ${name} ${kind})
   __px_register_export(${target})
 endfunction()
 
@@ -62,7 +60,6 @@ endmacro()
 # Internals
 #-------------------------------------------------------------------------------
 
-# A lib's dir is the include root of its public headers.
 function(__px_make_target target kind)
   cmake_parse_arguments(ARG "" "" "DEPS;PRIVATE_DEPS" ${ARGN})
   set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -102,7 +99,7 @@ function(__px_make_target target kind)
     endif()
   endif()
   if(NOT kind STREQUAL "EXE")
-    target_sources(${target} ${scope} FILE_SET HEADERS BASE_DIRS "${dir}" FILES ${headers})
+    set_property(TARGET ${target} PROPERTY __px_headers ${headers})
   endif()
 
   target_compile_features(${target} ${scope} ${__cxx_std})
@@ -111,7 +108,7 @@ function(__px_make_target target kind)
     return()
   endif()
   __px_link_deps(${target} PRIVATE ${ARG_PRIVATE_DEPS})
-  target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/vendor")
+  target_include_directories(${target} PRIVATE "${dir}" "${PROJECT_SOURCE_DIR}/vendor")
   __px_setup_warnings(${target})
   __px_setup_sanitizers(${target})
   __px_setup_hardening(${target})
@@ -138,17 +135,73 @@ function(__px_link_deps target scope)
 endfunction()
 
 
-# <NAME>_API from <name>_export.hpp marks what a lib exports: symbols are
-# hidden by default, and MSVC DLLs export nothing unmarked. Empty for STATIC.
-function(__px_export_header target name kind)
-  include(GenerateExportHeader)
-  string(TOUPPER "${name}" upper)
-  set(dir "${CMAKE_CURRENT_BINARY_DIR}/px_export")
-  set(file "${dir}/${name}_export.hpp")
-  generate_export_header(${target} BASE_NAME ${upper} EXPORT_MACRO_NAME ${upper}_API EXPORT_FILE_NAME "${file}")
-  target_sources(${target} PUBLIC FILE_SET HEADERS BASE_DIRS "${dir}" FILES "${file}")
-  if(kind STREQUAL "STATIC")
-    target_compile_definitions(${target} PUBLIC ${upper}_STATIC_DEFINE)
+# A lib's headers are included as "<project>/<lib>/<path in its dir>", unique
+# across projects as installed (include/<project>/<lib>/). One-line stubs under
+# <bin>/px_include forward to the sources, so the tree needs no such dirs and a
+# target sees only the libs it links. Compiled libs also get export.hpp there:
+# <PROJECT>_<LIB>_API marks what they export (symbols are hidden by default,
+# and MSVC DLLs export nothing unmarked); empty for STATIC.
+function(__px_lib_headers target name kind)
+  set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
+  set(root "${CMAKE_CURRENT_BINARY_DIR}/px_include")
+  set(prefix "${PROJECT_NAME}/${name}")
+  get_target_property(headers ${target} __px_headers)
+
+  set(outputs "")
+  foreach(header IN LISTS headers)
+    file(RELATIVE_PATH rel "${dir}" "${header}")
+    if(rel STREQUAL "export.hpp" AND NOT kind STREQUAL "HEADER_ONLY")
+      px_log_fatal("${header}: export.hpp is the name of the lib's generated export header")
+    endif()
+    list(APPEND outputs "${root}/${prefix}/${rel}")
+    file(CONFIGURE OUTPUT "${root}/${prefix}/${rel}" CONTENT "#include \"${header}\"\n" @ONLY)
+  endforeach()
+
+  if(NOT kind STREQUAL "HEADER_ONLY")
+    include(GenerateExportHeader)
+    string(MAKE_C_IDENTIFIER "${PROJECT_NAME}_${name}" id)
+    string(TOUPPER "${id}" id)
+    set(export_header "${root}/${prefix}/export.hpp")
+    generate_export_header(${target} BASE_NAME ${id} EXPORT_MACRO_NAME ${id}_API EXPORT_FILE_NAME "${export_header}")
+    list(APPEND outputs "${export_header}")
+    set_property(TARGET ${target} PROPERTY __px_export_header "${export_header}")
+    if(kind STREQUAL "STATIC")
+      target_compile_definitions(${target} PUBLIC ${id}_STATIC_DEFINE)
+    endif()
+  endif()
+
+  # A deleted header's stub would still be found, pointing nowhere.
+  file(GLOB_RECURSE stale "${root}/*")
+  if(outputs)
+    list(REMOVE_ITEM stale ${outputs})
+  endif()
+  if(stale)
+    file(REMOVE ${stale})
+  endif()
+
+  set(scope PUBLIC)
+  if(kind STREQUAL "HEADER_ONLY")
+    set(scope INTERFACE)
+  endif()
+  target_include_directories(${target} ${scope} "$<BUILD_INTERFACE:${root}>")
+  set_property(TARGET ${target} PROPERTY __px_include_prefix "${prefix}")
+
+  # Each public header compiled on its own (target verify_headers); also gives
+  # header-only libs compile_commands entries (clangd flags).
+  set(checks "")
+  foreach(output IN LISTS outputs)
+    file(RELATIVE_PATH rel "${root}" "${output}")
+    set(check "${CMAKE_CURRENT_BINARY_DIR}/px_verify/${rel}.cpp")
+    file(CONFIGURE OUTPUT "${check}" CONTENT "#include \"${rel}\"\n" @ONLY)
+    list(APPEND checks "${check}")
+  endforeach()
+  if(checks)
+    add_library(${target}_verify_headers OBJECT EXCLUDE_FROM_ALL ${checks})
+    target_link_libraries(${target}_verify_headers PRIVATE ${target})
+    if(NOT TARGET verify_headers)
+      add_custom_target(verify_headers)
+    endif()
+    add_dependencies(verify_headers ${target}_verify_headers)
   endif()
 endfunction()
 

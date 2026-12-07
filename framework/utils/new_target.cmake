@@ -19,6 +19,15 @@ if(EXISTS "${dir}")
   message(FATAL_ERROR "already exists: ${dir}")
 endif()
 
+# Libs are included as "<project>/<lib>/...", the project as named in project().
+file(READ "${root}/CMakeLists.txt" root_list)
+if(NOT root_list MATCHES "(^|\n)[ \t]*project\\([ \t\n]*([^ \t\n)]+)")
+  message(FATAL_ERROR "no project(<name>) in ${root}/CMakeLists.txt")
+endif()
+set(prefix "${CMAKE_MATCH_2}/${NAME}")
+string(MAKE_C_IDENTIFIER "${CMAKE_MATCH_2}_${NAME}" id)
+string(TOUPPER "${id}" id)
+
 if(TYPE STREQUAL "EXE")
   file(WRITE "${dir}/CMakeLists.txt" "px_make_exe(${NAME})\n")
   file(WRITE "${dir}/main.cpp" "int main() {\n    return 0;\n}\n")
@@ -27,8 +36,8 @@ else()
   if(TYPE STREQUAL "HEADER_ONLY")
     file(WRITE "${dir}/${NAME}.hpp" "#pragma once\n\nnamespace ${NAME} {\n}\n")
   else()
-    # <NAME>_API marks what the lib exports (px_make_lib generates the header).
-    file(WRITE "${dir}/${NAME}.hpp" "#pragma once\n\n#include \"${NAME}_export.hpp\"\n\nnamespace ${NAME} {\n}\n")
+    # ${id}_API marks what the lib exports (px_make_lib generates the header).
+    file(WRITE "${dir}/${NAME}.hpp" "#pragma once\n\n#include \"${prefix}/export.hpp\"\n\nnamespace ${NAME} {\n}\n")
     file(WRITE "${dir}/${NAME}.cpp" "#include \"${NAME}.hpp\"\n")
   endif()
 endif()

@@ -1,8 +1,8 @@
 #pragma once
-#include "stat_export.hpp"
+#include "lib/stat/export.hpp"
 
 #include <string>
 
 namespace st {
-STAT_API std::string make(int x);
+LIB_STAT_API std::string make(int x);
 }

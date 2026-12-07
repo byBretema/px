@@ -78,7 +78,8 @@ px_make_lib(util STATIC DEPS glm::glm PRIVATE_DEPS fmt::fmt)
 ```
 
 A target sees only the deps it lists. Libraries are linked as
-`<project>::<name>`, and export only what is marked `<NAME>_API`.
+`<project>::<name>`, their headers included as `"<project>/<name>/..."`, and
+export only what is marked `<PROJECT>_<NAME>_API`.
 
 ## Docs
 

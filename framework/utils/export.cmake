@@ -37,17 +37,18 @@ function(px_setup_export)
       set(name ${target})
     endif()
     list(APPEND names ${name})
-    set(header_set "")
-    get_target_property(sets ${target} INTERFACE_HEADER_SETS)
-    if(sets)
-      set(header_set FILE_SET HEADERS DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${ns}/${name})
+    set(includes "")
+    get_target_property(prefix ${target} __px_include_prefix)
+    if(prefix)
+      set(includes INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+      __px_install_headers(${target} ${prefix})
     endif()
     install(TARGETS ${target}
       EXPORT ${export_set}
       RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
       LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
       ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-      ${header_set})
+      ${includes})
   endforeach()
 
   set(find_deps "")
@@ -98,6 +99,22 @@ function(__px_register_export name)
 endfunction()
 
 
+# The sources the lib's stubs forward to, at the paths the stubs have.
+function(__px_install_headers target prefix)
+  get_target_property(dir ${target} SOURCE_DIR)
+  get_target_property(headers ${target} __px_headers)
+  foreach(header IN LISTS headers)
+    file(RELATIVE_PATH rel "${dir}" "${header}")
+    get_filename_component(sub "${rel}" DIRECTORY)
+    install(FILES "${header}" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix}/${sub})
+  endforeach()
+  get_target_property(export_header ${target} __px_export_header)
+  if(export_header)
+    install(FILES "${export_header}" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix})
+  endif()
+endfunction()
+
+
 # Each dep through its own install rules, run from its build dir (patches,
 # OPTIONS and build type kept), or px-installed headers.
 function(__px_install_deps export_set out_find out_names)
@@ -106,11 +123,11 @@ function(__px_install_deps export_set out_find out_names)
   set(names "")
   set(done "")
   foreach(wrapper IN LISTS interface runtime)
-    get_target_property(name ${wrapper} PX_DEP_NAME)
-    get_target_property(real ${wrapper} PX_DEP_REAL)
-    get_target_property(script ${wrapper} PX_DEP_INSTALL_SCRIPT)
-    get_target_property(build_type ${wrapper} PX_DEP_BUILD_TYPE)
-    get_target_property(headers ${wrapper} PX_DEP_HEADERS)
+    get_target_property(name ${wrapper} __px_dep_name)
+    get_target_property(real ${wrapper} __px_dep_real)
+    get_target_property(script ${wrapper} __px_dep_install_script)
+    get_target_property(build_type ${wrapper} __px_dep_build_type)
+    get_target_property(headers ${wrapper} __px_dep_headers)
     list(APPEND names ${name})
     set(public OFF)
     if(wrapper IN_LIST interface)
@@ -210,9 +227,9 @@ endfunction()
 # dep the consumer already loaded wins anyway; another version would link
 # mismatched, so stop.
 function(__px_find_dependency_code out wrapper)
-  get_target_property(package ${wrapper} PX_DEP_PACKAGE)
-  get_target_property(version ${wrapper} PX_DEP_VERSION)
-  get_target_property(type ${wrapper} PX_DEP_TYPE)
+  get_target_property(package ${wrapper} __px_dep_package)
+  get_target_property(version ${wrapper} __px_dep_version)
+  get_target_property(type ${wrapper} __px_dep_type)
   if(NOT version)
     set(version "")
   endif()

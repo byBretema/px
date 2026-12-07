@@ -17,11 +17,11 @@ paths:
 ## Targets
 - `snake_case`; tests `test_` prefix, plain names, top level only.
 - Libs: real target `<PROJECT_NAME>_<name>`, `EXPORT_NAME <name>`, alias `<PROJECT_NAME>::<name>`. Exes: plain at top level, prefixed when nested.
-- Sources and headers globbed over the whole target dir (extensions only in `utils/sources.cmake`); never listed by hand. All `px_make_*` go through `__px_make_target`. Lib headers: `FILE_SET HEADERS` with the dir as include root, installed to `include/<ns>/<name>/`.
+- Sources and headers globbed over the whole target dir (extensions only in `utils/sources.cmake`); never listed by hand. All `px_make_*` go through `__px_make_target`. Lib headers: included as `<ns>/<name>/<rel>` through one-line stubs in `<bin>/px_include` (`BUILD_INTERFACE`, per lib: a target sees only what it links); installed as real files to `include/<ns>/<name>/`, `include/` the interface dir. No FILE_SET: an exported target must install its interface file sets, which would ship the stubs. `verify_headers` (EXCLUDE_FROM_ALL) compiles each on its own.
 - Standard: `PX_CXX_STANDARD` (project, default 23) as a `cxx_std_<n>` compile feature (`PUBLIC` on libs); `CMAKE_CXX_STANDARD` can only raise it. Dep version floors: `px_import_dependency(... COMPILERS GNU=13 ...)`, not central. Visibility hidden, PIC on, LTO on Release/RelWithDebInfo when supported, never on STATIC libs (installed LTO archives need the same compiler's LTO). Sanitizer compile flags `PRIVATE`; `-fsanitize` link flag `PUBLIC` on libs (their objects need the runtime).
 - Warning flags `PRIVATE`, never leaked to consumers.
 - Deps per target (`DEPS`, `PRIVATE_DEPS`), through the px wrapper `__px_dep_<ns>_<target>` (INCLUDE_DIR include, DEFINES; exportable). No catch-all dep target.
-- Compiled libs: `generate_export_header` per lib (`<name>_export.hpp` in a FILE_SET base dir under the binary dir, `<NAME>_API`; STATIC gets `<NAME>_STATIC_DEFINE` PUBLIC, so the macro is empty).
+- Compiled libs: `generate_export_header` per lib (`<ns>/<name>/export.hpp` in the stub dir, `<NS>_<NAME>_API`: unique across projects, as Qt's `Q_CORE_EXPORT`; STATIC gets `<NS>_<NAME>_STATIC_DEFINE` PUBLIC, so the macro is empty).
 - SHARED libs hide static deps' symbols: `--exclude-libs,ALL`; macOS `-load_hidden` per archive (deferred, walks the link closure).
 
 ## Dependencies
@@ -38,5 +38,5 @@ paths:
 
 ## Cross-directory state
 - Normal vars are directory-scoped: use them for per-project state (`__base_dir`) so nested px projects keep their own.
-- Global properties for cross-subdir lists: `__px_export_<project>`, `__px_fetched_<fetch_id>` (stamp), `__px_dep_of_<real target>`. Per-dep install data: `PX_DEP_*` properties on the wrapper.
+- Global properties for cross-subdir lists: `__px_export_<project>`, `__px_fetched_<fetch_id>` (stamp), `__px_dep_of_<real target>`. Per-dep install data: `__px_dep_*` properties on the wrapper.
 - Target names and functions are global: guard shared targets (`if(TARGET __px_dep_...) return()`).

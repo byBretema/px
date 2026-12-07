@@ -5,7 +5,7 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
 ## 0.3.0
 
-API review before 1.0. To upgrade, rename in `cmake/deps.cmake` and the root
+API review before 1.0. To upgrade, rename in your sources, `cmake/deps.cmake`, the root
 `CMakeLists.txt`, and in your configure commands, presets and CI:
 - **Renamed** `SUBDIR` of `px_import_dependency` to `INCLUDE_DIR`: it is the
   dep's include dir, not a dir for `add_subdirectory`.
@@ -20,6 +20,19 @@ API review before 1.0. To upgrade, rename in `cmake/deps.cmake` and the root
   a mistyped keyword failed later as a missing file; extra sources are gone
   (a target is its directory). `px_import_dependency` takes one source:
   `REPOSITORY`, `GITHUB`, `GITLAB` or `BITBUCKET`.
+- **Prefixed lib headers**: a lib's headers are included as
+  `"<project>/<lib>/<path>"` (`"myproj/util/geo/vec.hpp"`), in the build as
+  when installed, so same-named headers of two libs or projects no longer
+  shadow each other. The directory layout doesn't change: px forwards the
+  paths to your files. Update includes of other libs' headers; relative
+  includes inside a lib keep working. Installed consumers put `include/` on
+  their path (it was `include/<project>/<lib>/`).
+- **Renamed** the export macro `<LIB>_API` to `<PROJECT>_<LIB>_API` and its
+  header `<lib>_export.hpp` to `<project>/<lib>/export.hpp`: a lib name used
+  by two projects no longer clashes. A lib can't have its own `export.hpp` at
+  its root.
+- **Renamed** the target `all_verify_interface_header_sets` to
+  `verify_headers`.
 
 ## 0.2.0
 

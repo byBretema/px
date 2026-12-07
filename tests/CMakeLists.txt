@@ -260,7 +260,7 @@ if(NOT WIN32)
       COMMAND ${CMAKE_COMMAND} --fresh --preset ${PX_TEST_PRESET} ${PX_TEST_CHECKS} -D "PX_DIR=${repo}/framework")
     # Each public header must also compile on its own.
     add_test(NAME ${name}_build
-      COMMAND ${CMAKE_COMMAND} --build --preset ${PX_TEST_PRESET} --target all all_verify_interface_header_sets)
+      COMMAND ${CMAKE_COMMAND} --build --preset ${PX_TEST_PRESET} --target all verify_headers)
     add_test(NAME ${name}_test COMMAND ${CMAKE_CTEST_COMMAND} --preset ${PX_TEST_PRESET} --output-on-failure)
     add_test(NAME ${name}_format COMMAND ${CMAKE_COMMAND} -D CHECK=ON -P "${repo}/framework/utils/format.cmake")
     list(TRANSFORM steps PREPEND ${name}_ OUTPUT_VARIABLE step_tests)

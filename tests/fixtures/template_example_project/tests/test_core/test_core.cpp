@@ -1,6 +1,6 @@
 #include <cstdlib>
 
-#include "logger.hpp"
+#include "myproj/core/logger.hpp"
 
 // Not assert(): NDEBUG compiles it out, so Release tests would check nothing.
 #define CHECK(expr)                                                       \

@@ -318,7 +318,7 @@ endfunction()
 
 
 # Wrapper target (__px_dep_wrapper) for px_make_* DEPS: INCLUDE_DIR include, DEFINES and
-# the dep's own target, if any. PX_DEP_* tell px_setup_export how to install it.
+# the dep's own target, if any. __px_dep_* properties tell px_setup_export how to install it.
 function(__px_add_dependency qualified ns name package src bin subdir defines build_type install_headers)
   __px_dep_wrapper(wrapper ${qualified})
   if(TARGET ${wrapper})
@@ -339,8 +339,8 @@ function(__px_add_dependency qualified ns name package src bin subdir defines bu
   add_library(${wrapper} INTERFACE)
   set_target_properties(${wrapper} PROPERTIES
     EXPORT_NAME ${export_name}
-    PX_DEP_NAME ${qualified}
-    PX_DEP_HEADERS "${headers}")
+    __px_dep_name ${qualified}
+    __px_dep_headers "${headers}")
   # SYSTEM: FetchContent's SYSTEM doesn't cover a target in our directory.
   target_include_directories(${wrapper} SYSTEM INTERFACE "$<BUILD_INTERFACE:${headers}>")
   target_compile_definitions(${wrapper} INTERFACE ${defines})
@@ -354,12 +354,12 @@ function(__px_add_dependency qualified ns name package src bin subdir defines bu
     __px_package_version(version "${bin}" ${package})
     get_target_property(type ${real} TYPE)
     set_target_properties(${wrapper} PROPERTIES
-      PX_DEP_REAL ${real}
-      PX_DEP_PACKAGE "${package}"
-      PX_DEP_VERSION "${version}"
-      PX_DEP_TYPE ${type}
-      PX_DEP_INSTALL_SCRIPT "${bin}/cmake_install.cmake"
-      PX_DEP_BUILD_TYPE "${build_type}")
+      __px_dep_real ${real}
+      __px_dep_package "${package}"
+      __px_dep_version "${version}"
+      __px_dep_type ${type}
+      __px_dep_install_script "${bin}/cmake_install.cmake"
+      __px_dep_build_type "${build_type}")
     set_property(GLOBAL PROPERTY __px_dep_of_${real} ${wrapper})
   else()
     if(real)

@@ -22,14 +22,20 @@ px_make_test(test_util DEPS myproj::util)
 - A target sees only what it lists: no dep reaches a target by accident.
 - Link your own libraries as `<project>::<name>` (`myproj::util`), never by
   plain name.
-- A compiled library exports only what is marked with `<NAME>_API`, from the
-  generated `<name>_export.hpp` (`UTIL_API int add(int, int);`). Symbols are
+- A compiled library exports only what is marked with `<PROJECT>_<NAME>_API`,
+  from the generated `<project>/<name>/export.hpp`
+  (`MYPROJ_UTIL_API int add(int, int);`). Symbols are
   hidden by default, and an unmarked function of a SHARED lib can't be linked
   by its users. In a STATIC lib the macro is empty, so switching the type
   needs no code change. `just add_lib` writes the include for you.
-- A library's directory is its include root: `projects/util/geo/vec.hpp` is
-  included as `#include "geo/vec.hpp"` and installed as
-  `include/myproj/util/geo/vec.hpp`.
+- A library's headers are included as `<project>/<name>/<path in its
+  directory>`: `projects/util/geo/vec.hpp` is `#include "myproj/util/geo/vec.hpp"`,
+  and is installed as `include/myproj/util/geo/vec.hpp`. The prefix is unique
+  across projects, so two libraries' `types.hpp` never shadow each other. px
+  forwards these paths to your files (one-line stubs in the build dir), so the
+  directory needs no `myproj/util/` levels, and a target can include only the
+  libraries it links. Inside a library, relative includes (`"vec.hpp"`) work
+  too. `verify_headers` builds each public header on its own.
 - New directories must be added to `projects/CMakeLists.txt`
   (`add_subdirectory(<name>)`); `just add_exe` and `just add_lib` do it for
   you.
