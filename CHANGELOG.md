@@ -8,6 +8,9 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 - **Stability**: [Project](docs/project.md#stability) lists what px keeps
   working across releases of a major from 1.0 on; anything else is
   internal.
+- **Lock file format**: `cmake/deps.lock` gains a `format 1` line, written
+  at the next configure. A px refuses a lock of a newer format instead of
+  misreading it.
 - **Renamed**: the API starts with `px_`, so it can't clash with another
   project's functions: `px_pre_project`, `px_post_project`, `px_make_exe`,
   `px_make_lib`, `px_make_test`, `px_setup_testing`, `px_setup_export`,

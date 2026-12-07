@@ -50,9 +50,9 @@ these setups in them, named after what they check:
 The libs setups build in the copy's `.build/<setup>/` and install into its
 `.install/<setup>/`, apart from the dirs its presets use.
 
-Configure-only checks: `dep_version_conflict`, `px_version_rejected_*`,
-`tsan_with_asan_refused`, and `msan_refused_without_clang` (MSan needs
-Clang).
+Configure-only checks: `dep_version_conflict`, `lock_format_newer_refused`,
+`px_version_rejected_*`, `tsan_with_asan_refused`, and
+`msan_refused_without_clang` (MSan needs Clang).
 
 On Windows the driver keeps the libs setups (cl: ASan without UBSan), the
 configure-only `dep_version_conflict` and `px_version_rejected_*`, and adds

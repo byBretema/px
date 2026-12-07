@@ -144,6 +144,14 @@ set_tests_properties(dep_version_conflict PROPERTIES
   FIXTURES_REQUIRED libs_release_lto_asan_installed
   PASS_REGULAR_EXPRESSION "lib was built with fmt 11\\.1\\.4, but fmt 10\\.0\\.0 is already loaded")
 
+# A deps.lock of a newer format: configure must stop, not misread it.
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/lock_format_newer.lock" "format 2\n")
+add_test(NAME lock_format_newer_refused
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${libs}" -B "${libs}/.build/lock_format_newer" ${common}
+    -D "PX_DEPS_LOCK=${CMAKE_CURRENT_BINARY_DIR}/lock_format_newer.lock")
+set_tests_properties(lock_format_newer_refused PROPERTIES FIXTURES_REQUIRED prepared
+  PASS_REGULAR_EXPRESSION "'format 2'")
+
 # Coverage (PX_ENABLE_COVERAGE) of libs_with_deps' tests, in its copy's
 # .build/coverage, with the compiler's tool (configs/coverage.cmake): only
 # where it's installed (CI installs it). The summary must name a lib source.

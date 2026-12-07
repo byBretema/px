@@ -44,8 +44,12 @@ checkout fetches that commit, so a moved tag or a branch `TAG` doesn't change
 the build.
 
 ```
+format 1
 fmt::fmt https://github.com/fmtlib/fmt.git@11.1.4 123913715afeb8a437e6388b4473fcc4753e1c9a
 ```
+
+`format` is the file's layout: a px refuses a lock of a newer format than it
+reads, instead of misreading it.
 
 - Changing a dep's URL or `TAG` resolves it again and rewrites its line;
   removed deps drop out.

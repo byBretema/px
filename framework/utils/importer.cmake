@@ -44,6 +44,12 @@ if(NOT __lock_set)
   set(__lock_lines "")
   if(PX_DEPS_LOCK AND EXISTS "${PX_DEPS_LOCK}")
     file(STRINGS "${PX_DEPS_LOCK}" __lock_lines REGEX "^[^#]")
+    # No format line: written before formats (0.1.x), the same as 1.
+    list(FILTER __lock_lines EXCLUDE REGEX "^format ")
+    file(STRINGS "${PX_DEPS_LOCK}" __lock_format REGEX "^format ")
+    if(__lock_format AND NOT __lock_format STREQUAL "format 1")
+      px_log_fatal("${PX_DEPS_LOCK}: '${__lock_format}' is from a newer px, which this one (${PX_VERSION}) can't read")
+    endif()
   endif()
   set_property(GLOBAL PROPERTY __px_lock "${__lock_lines}")
   set_property(GLOBAL PROPERTY __px_lock_out "")
@@ -246,6 +252,7 @@ function(__px_write_lock file)
   string(CONCAT content
     "# The commit each dep's URL@TAG resolved to, written by px: commit it.\n"
     "# Delete a line to resolve that TAG again.\n"
+    "format 1\n"
     "${lines}\n")
   set(old "")
   if(EXISTS "${file}")
