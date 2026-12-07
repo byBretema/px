@@ -68,10 +68,11 @@ changes (the CHANGELOG lists them).
 
 From 1.0 on, a release keeps working with the projects of an older one of the
 same major. What that covers:
-- functions: `px_pre_project`, `px_post_project`, `px_make_exe`, `px_make_lib`,
-  `px_make_test`, `px_setup_testing`, `px_setup_export`, `px_import_dependency`, and the
-  logging ones (`px_log_header`, `px_log_status`, `px_log_warning`, `px_log_error`,
-  `px_log_fatal`, `px_log_ln`), with their keywords;
+- functions: `px_pre_project`, `px_post_project`, `px_make_exe`,
+  `px_make_lib`, `px_make_test`, `px_setup_testing`, `px_setup_export`,
+  `px_import_dependency`, and the logging ones (`px_log_header`,
+  `px_log_status`, `px_log_warning`, `px_log_error`, `px_log_fatal`,
+  `px_log_ln`), with their keywords;
 - options and variables: the `PX_*` ones in [Configuration](configuration.md),
   plus `PX_CXX_STANDARD` and `PX_EXTRA_WARNINGS`;
 - names px generates: `<project>::<name>` libs, exe names, `<NAME>_API` and
@@ -79,6 +80,13 @@ same major. What that covers:
 - files: the project layout above, `cmake/deps.cmake`, `cmake/deps.lock`,
   `cmake/patches/`;
 - `just` recipes and their variables.
+
+Within a major, these only grow: a release may add a function, keyword,
+option or recipe, but never removes or renames one, nor changes what it
+does. What a later major will remove is deprecated first: it keeps working
+through the rest of the major and warns (`message(DEPRECATION)`: an error
+with `-Werror=deprecated`, hidden with `-Wno-deprecated`), naming what
+replaces it.
 
 Anything else is internal and may change in any release: names starting
 with `_` (CMake functions, variables, properties, `just` recipes), and the

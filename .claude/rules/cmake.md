@@ -11,6 +11,7 @@ paths:
 - `function()` by default; `macro()` only when the caller's scope must change (`px_pre_project`, `px_post_project`, `px_setup_testing`, logger).
 - Internal functions/macros: `__px_` prefix (`__px_make_target`): function names are global, so they must not clash with a parent project's or CMake's own `__*`. Internal vars: `__` prefix (`__base_dir`). Locals: `snake_case`. Out vars via `PARENT_SCOPE`.
 - Options and user-facing cache vars: `PX_` prefix (global cache, must not clash with a parent project's). `PX_USE_*` tooling, `PX_ENABLE_*` sanitizers, `PX_FORCE_*` behaviour. Framework defaults a project may override are only set `if(NOT DEFINED ...)`/`if(NOT <var>)`.
+- Public surface (`docs/project.md` "Stability"): from 1.0 on, within a major only add (functions, keywords, `PX_*` options, recipes); never remove, rename or change what one does. Retiring one: keep it working through the major with `message(DEPRECATION "<old>: use <new>")`, remove it in the next major. Behaviour changes are gated on the project's `__px_compat` (`px_pre_project(PX_VERSION x.y)`). Before 1.0 (0.x) a minor may break: say so in the CHANGELOG.
 - `include_guard(DIRECTORY)` in every `framework/` module; `GNUInstallDirs` for install paths.
 
 ## Targets
