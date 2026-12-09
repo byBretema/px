@@ -17,11 +17,11 @@ tsan := ''
 msan := '' # Clang only
 lsan := ''
 hardening := '' # on by default
-stl_checks := '' # STL assertions beyond Debug
+stl_assertions := '' # beyond Debug
 tidy := '' # clang-tidy while building (.clang-tidy)
 
 build_flags := '' # --clean-first
-cpu_usage := '80'
+cores_percent := '80'
 
 # --- Default ---
 
@@ -36,7 +36,7 @@ _print_list title items:
 
 _num_of_jobs:
     @cores="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"; \
-    echo $(( (cores * {{ cpu_usage }} + 99) / 100 ))
+    echo $(( (cores * {{ cores_percent }} + 99) / 100 ))
 
 # px's framework dir: PX_DIR, else the one the last configure loaded
 # (configuring first if needed: px may still have to be fetched).
@@ -64,7 +64,7 @@ _checks := \
     (if msan != '' { '-D PX_ENABLE_MSAN=' + msan + ' ' } else { '' }) + \
     (if lsan != '' { '-D PX_ENABLE_LSAN=' + lsan + ' ' } else { '' }) + \
     (if hardening != '' { '-D PX_ENABLE_HARDENING=' + hardening + ' ' } else { '' }) + \
-    (if stl_checks != '' { '-D PX_ENABLE_STL_ASSERTIONS=' + stl_checks + ' ' } else { '' }) + \
+    (if stl_assertions != '' { '-D PX_ENABLE_STL_ASSERTIONS=' + stl_assertions + ' ' } else { '' }) + \
     (if tidy != '' { '-D PX_USE_CLANG_TIDY=' + tidy + ' ' } else { '' })
 
 _exes := `shopt -s nullglob; for d in projects/*/; do grep -qs 'px_make_exe(' "$d/CMakeLists.txt" && basename "$d"; done; true`
@@ -77,10 +77,10 @@ export NINJA_STATUS := "[%p] "
 
 # --- List ---
 
-#  all += presets
-list *target:
+# Projects, tests, checks and recipes; `list all` adds presets
+list what="":
     @echo
-    @just _list_{{ target }}
+    @just _list_{{ what }}
     @just -l -u
 
 _list_:
@@ -88,7 +88,7 @@ _list_:
     @just _print_list "Libraries" "{{ _libs }}"
     @just _print_list "Available tests" "{{ _tests }}"
     @echo "Checks (e.g. just asan=true ubsan=true build; =false turns one off):"
-    @echo "    strict asan ubsan tsan msan lsan hardening stl_checks tidy"
+    @echo "    strict asan ubsan tsan msan lsan hardening stl_assertions tidy"
     @echo
 
 _list_all:
@@ -120,7 +120,7 @@ _config when="needed":
 
 # --- Per target ---
 
-# list... / empty == all
+# Builds the given targets, or all
 [no-exit-message]
 build *targets: _config
     #!/usr/bin/env bash
@@ -134,6 +134,7 @@ build *targets: _config
     [[ -n "{{ targets }}"     ]] && cmake_args+=(--target {{ targets }})
     cmake --build --preset {{ preset }} -j "$(just _num_of_jobs)" "${cmake_args[@]}"
 
+# Builds and runs an executable with args
 [no-exit-message]
 run target *args: (build target)
     #!/usr/bin/env bash
@@ -149,7 +150,7 @@ run target *args: (build target)
     fi
     "$bin" {{ args }}
 
-# list... / empty == all
+# Builds and runs the given tests, or all
 test *tests: (build tests)
     #!/usr/bin/env bash
     set -euo pipefail; echo
@@ -163,13 +164,13 @@ test *tests: (build tests)
     fi
     ctest "${args[@]}" | grep -v "^    Start"
 
-# Test coverage of projects/: summary, and an HTML report in
-# .build/coverage/coverage/html/. Its own Debug build dir (checks apply);
-# the active preset's stays as it is.
+# Coverage of projects/ by the tests: summary + HTML report
 [no-exit-message]
 coverage:
     #!/usr/bin/env bash
     set -eu
+    # Its own Debug build dir (checks apply), the active preset's left as it
+    # is; report in .build/coverage/coverage/html/.
     dir="{{ _build_dir }}/coverage"
     cmake -S "{{ _root }}" --preset debug -B "$dir" -D PX_ACTIVE_PRESET= -D PX_ENABLE_COVERAGE=ON {{ _checks }} {{ config_flags }}
     cmake --build "$dir" -j "$(just _num_of_jobs)" --target coverage
@@ -182,9 +183,9 @@ package: (build "package")
 
 # --- Cleanup ---
 
-# all / build / deps
-clean target="build":
-    @just _clean_{{ target }}
+# Removes build outputs: build (default), deps or all
+clean what="build":
+    @just _clean_{{ what }}
 
 _clean_build:
     @rm -rf "{{ _build_dir }}"
@@ -225,9 +226,10 @@ crash_dumps target state="on":
 
 # --- Scaffolding ---
 
+# New executable in projects/<name>/
 add_exe name:
     @cmake -D "NAME={{ name }}" -D TYPE=EXE -P "$(just _px)/utils/new_target.cmake"
 
-# SHARED / STATIC / HEADER_ONLY
+# New lib in projects/<name>/: SHARED, STATIC or HEADER_ONLY
 add_lib name type="SHARED":
     @cmake -D "NAME={{ name }}" -D "TYPE={{ type }}" -P "$(just _px)/utils/new_target.cmake"

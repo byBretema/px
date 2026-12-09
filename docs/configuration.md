@@ -17,7 +17,7 @@ Checks are options on top of any preset: sanitizers and warnings as errors.
 | `msan=true` | `-D PX_ENABLE_MSAN=ON` | Reads of uninitialized memory. Clang only. |
 | `lsan=true` | `-D PX_ENABLE_LSAN=ON` | Leaks only, cheap. |
 | `hardening=false` | `-D PX_ENABLE_HARDENING=OFF` | Hardening is on by default, see below. |
-| `stl_checks=true` | `-D PX_ENABLE_STL_ASSERTIONS=ON` | Standard library bounds checks in every config, not only Debug. |
+| `stl_assertions=true` | `-D PX_ENABLE_STL_ASSERTIONS=ON` | Standard library bounds checks in every config, not only Debug. |
 | `tidy=true` | `-D PX_USE_CLANG_TIDY=ON` | clang-tidy while building, see [Static analysis](#static-analysis). |
 
 ```sh
@@ -81,7 +81,7 @@ detected`), instead of running on with corrupted memory. It costs about
 - standard library assertions (`_GLIBCXX_ASSERTIONS`, libc++'s fast
   hardening mode) in Debug: bounds checks on `operator[]`, `front()`, ...
   They also abort on bugs that seemed to work, so they are opt-in for
-  other builds (`stl_checks=true`);
+  other builds (`stl_assertions=true`);
 - nothing on MSVC: `/GS`, `/DYNAMICBASE` and `/NXCOMPAT` are its defaults.
 
 When an exe crashes, the OS keeps a record of it:
@@ -109,7 +109,7 @@ Options, settable with `-D` or in a preset:
 | `PX_ENABLE_ASAN`, `PX_ENABLE_UBSAN`, `PX_ENABLE_TSAN`, `PX_ENABLE_MSAN`, `PX_ENABLE_LSAN` | `OFF` | Sanitizers, see above. Libs pass the sanitizer link flag on to whatever links them. |
 | `PX_WARNINGS_AS_ERRORS` | `OFF` | Warnings as errors (`just strict=true`). |
 | `PX_ENABLE_HARDENING` | `ON` | Hardening, see above (`just hardening=false`). |
-| `PX_ENABLE_STL_ASSERTIONS` | `OFF` | Standard library assertions beyond Debug (`just stl_checks=true`). |
+| `PX_ENABLE_STL_ASSERTIONS` | `OFF` | Standard library assertions beyond Debug (`just stl_assertions=true`). |
 | `PX_USE_CLANG_TIDY` | `OFF` | clang-tidy on own targets while building (`just tidy=true`), see [Static analysis](#static-analysis). |
 | `PX_ENABLE_COVERAGE` | `OFF` | Coverage instrumentation and the `coverage` target (`just coverage`), see [Coverage](#coverage). |
 | `PX_USE_LTO` | `ON` | LTO in Release and RelWithDebInfo, when supported. |

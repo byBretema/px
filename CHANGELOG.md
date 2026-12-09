@@ -3,6 +3,16 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.4.0
+
+Template `justfile` review before 1.0; copy the new `justfile` into your
+project:
+- **Renamed** the check `stl_checks` to `stl_assertions`, after its option
+  `PX_ENABLE_STL_ASSERTIONS`.
+- **Renamed** `cpu_usage` to `cores_percent`: the share of cores used as
+  build jobs (default 80).
+- `just --list` describes every recipe in one line.
+
 ## 0.3.0
 
 API review before 1.0. To upgrade, rename in your sources, `cmake/deps.cmake`, the root

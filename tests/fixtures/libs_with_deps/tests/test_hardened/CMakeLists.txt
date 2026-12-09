@@ -1,7 +1,7 @@
 px_make_test(test_hardened)
 # Where px must harden, worked out here apart from px's own logic: on Linux,
 # fortify in optimized builds without sanitizers, STL assertions in Debug (or
-# with stl_checks). Elsewhere the test is skipped.
+# with stl_assertions). Elsewhere the test is skipped.
 set(on 0)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND PX_ENABLE_HARDENING)
   set(on 1)
