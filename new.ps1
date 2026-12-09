@@ -1,5 +1,5 @@
-# Makes the current dir a px project, named after it, with new.cmake from the
-# same px release:
+# Makes a px project in <name>/, or in the current dir, named after its dir,
+# with new.cmake from the same px release:
 #   mkdir hello; cd hello; irm https://github.com/byBretema/px/releases/latest/download/new.ps1 | iex
 # Options (`-h` lists them), through a script block:
 #   & ([scriptblock]::Create((irm https://github.com/byBretema/px/releases/latest/download/new.ps1))) [<name>] [-f|--force] [-t|--tag <version>] [--repo <url>]
@@ -12,8 +12,9 @@
   $url = 'https://github.com/byBretema/px/releases/latest/download/new.cmake'
 
   $usage = @'
-px new project, in the current dir: [<name>] [options]
-  <name>             project name and lib namespace (default: the dir's name)
+px new project: [<name>] [options]
+  <name>             made in <name>/, which also names it and its lib
+                     namespace (default: the current dir, by its name)
   -f, --force        go on in a dir that isn't empty, replacing files named
                      like the template's
   -t, --tag <ver>    px release to start from: 0.2.0 or v0.2.0 (default:
@@ -50,6 +51,11 @@ px new project, in the current dir: [<name>] [options]
     }
   }
 
+  if ($name) {
+    New-Item -ItemType Directory -Force $name | Out-Null
+    Set-Location $name
+  }
+
   # new.cmake refuses a non-empty dir without FORCE; ask here, as CMake can't.
   if (-not $force -and (Get-ChildItem -Force | Where-Object Name -ne '.git')) {
     try {
@@ -66,7 +72,6 @@ px new project, in the current dir: [<name>] [options]
   }
 
   $cmakeArgs = @()
-  if ($name) { $cmakeArgs += '-D', "NAME=$name" }
   if ($force) { $cmakeArgs += '-D', 'FORCE=ON' }
   if ($tag) { $cmakeArgs += '-D', "PX_GIT_TAG=$tag" }
   if ($repo) { $cmakeArgs += '-D', "PX_GIT_REPOSITORY=$repo" }

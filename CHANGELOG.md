@@ -14,7 +14,8 @@ project:
 - `just --list` describes every recipe in one line.
 - **Changed** `new.sh` / `new.ps1` arguments: options instead of CMake `-D`
   flags: `[<name>] [-f|--force] [-t|--tag <version>] [--repo <url>]`
-  (`| sh -s -- foo --tag 0.3.0`; the `v` is optional).
+  (`| sh -s -- foo --tag 0.3.0`; the `v` is optional). A name makes the
+  project in `<name>/`; without one, the current dir as before.
 
 ## 0.3.0
 

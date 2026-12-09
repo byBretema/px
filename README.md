@@ -26,21 +26,21 @@ Linux is the primary platform (CI: Ubuntu 24.04, GCC and Clang); Windows
 
 ## Start a project
 
-In a new dir, which becomes the project and names it:
+In `hello/`, which names it:
 
 ```sh
-mkdir hello && cd hello && curl -fsSL https://github.com/byBretema/px/releases/latest/download/new.sh | sh
+curl -fsSL https://github.com/byBretema/px/releases/latest/download/new.sh | sh -s -- hello
 ```
 
 ```powershell
-mkdir hello; cd hello; irm https://github.com/byBretema/px/releases/latest/download/new.ps1 | iex
+& ([scriptblock]::Create((irm https://github.com/byBretema/px/releases/latest/download/new.ps1))) hello
 ```
 
 This checks for CMake and git, copies the latest release's template and
 makes it a git repo (unless it's inside one). A dir that isn't empty is
-asked about first. Options go after `| sh -s --`: a name apart from the
-dir's, `--force` (no question), `--tag 0.2.0` (another release), `--repo
-<url>`; `-h` lists them. Both scripts run `new.cmake`, which also runs alone:
+asked about first. Without a name, the current dir becomes the project.
+Other options: `--force` (no question), `--tag 0.2.0` (another release),
+`--repo <url>`; `-h` lists them. Both scripts run `new.cmake`, which also runs alone:
 `cmake -P new.cmake`.
 Copying `template/` by hand and renaming `myproj` in its `CMakeLists.txt`
 works too. Then, in it:

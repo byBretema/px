@@ -1,6 +1,6 @@
 #!/bin/sh
-# Makes the current dir a px project, named after it, with new.cmake from the
-# same px release:
+# Makes a px project in <name>/, or in the current dir, named after its dir,
+# with new.cmake from the same px release:
 #     mkdir hello && cd hello && curl -fsSL https://github.com/byBretema/px/releases/latest/download/new.sh | sh
 # Options after `sh -s --` (`-h` lists them):
 #     ... | sh -s -- [<name>] [-f|--force] [-t|--tag <version>] [--repo <url>]
@@ -12,8 +12,9 @@ url=https://github.com/byBretema/px/releases/latest/download/new.cmake
 
 usage() {
     cat <<'EOF'
-px new project, in the current dir: [<name>] [options]
-  <name>             project name and lib namespace (default: the dir's name)
+px new project: [<name>] [options]
+  <name>             made in <name>/, which also names it and its lib
+                     namespace (default: the current dir, by its name)
   -f, --force        go on in a dir that isn't empty, replacing files named
                      like the template's
   -t, --tag <ver>    px release to start from: 0.2.0 or v0.2.0 (default:
@@ -53,6 +54,11 @@ for tool in cmake git curl; do
     fi
 done
 
+if [ -n "$name" ]; then
+    mkdir -p "$name"
+    cd "$name"
+fi
+
 # new.cmake refuses a non-empty dir without FORCE; ask here, as CMake can't.
 # Read from the terminal: stdin is this script, piped in.
 if [ -z "$force" ] && [ -n "$(ls -A | grep -vx .git || true)" ]; then
@@ -71,7 +77,6 @@ if [ -z "$force" ] && [ -n "$(ls -A | grep -vx .git || true)" ]; then
 fi
 
 set --
-[ -z "$name" ] || set -- "$@" -D "NAME=$name"
 [ -z "$force" ] || set -- "$@" -D FORCE=ON
 [ -z "$tag" ] || set -- "$@" -D "PX_GIT_TAG=$tag"
 [ -z "$repo" ] || set -- "$@" -D "PX_GIT_REPOSITORY=$repo"
