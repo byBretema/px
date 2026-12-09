@@ -38,9 +38,9 @@ mkdir hello; cd hello; irm https://github.com/byBretema/px/releases/latest/downl
 
 This checks for CMake and git, copies the latest release's template and
 makes it a git repo (unless it's inside one). A dir that isn't empty is
-asked about first. Arguments go to CMake (`| sh -s -- -D NAME=<name>` names
-the project apart from its dir; `-D PX_GIT_TAG=v<version>` picks another
-release); both scripts run `new.cmake`, which also runs alone:
+asked about first. Options go after `| sh -s --`: a name apart from the
+dir's, `--force` (no question), `--tag 0.2.0` (another release), `--repo
+<url>`; `-h` lists them. Both scripts run `new.cmake`, which also runs alone:
 `cmake -P new.cmake`.
 Copying `template/` by hand and renaming `myproj` in its `CMakeLists.txt`
 works too. Then, in it:

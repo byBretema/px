@@ -12,6 +12,9 @@ project:
 - **Renamed** `cpu_usage` to `cores_percent`: the share of cores used as
   build jobs (default 80).
 - `just --list` describes every recipe in one line.
+- **Changed** `new.sh` / `new.ps1` arguments: options instead of CMake `-D`
+  flags: `[<name>] [-f|--force] [-t|--tag <version>] [--repo <url>]`
+  (`| sh -s -- foo --tag 0.3.0`; the `v` is optional).
 
 ## 0.3.0
 
