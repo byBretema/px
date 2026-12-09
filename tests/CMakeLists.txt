@@ -191,13 +191,14 @@ foreach(request 1.0 0.0)
     PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version \"${request}\"")
 endforeach()
 
-# Misused px calls: unknown keywords and two dep sources stop configure.
+# Misused px calls stop configure. Messages wrap at any space (long paths
+# on Windows), so regexes match spaces as [ \n]+.
 foreach(case_regex
     "make_unknown|'DEP[ \n]+fmt::fmt'"
     "import_unknown|'OPTION[ \n]+FMT_TEST=OFF'"
-    "import_two_sources|one source only"
+    "import_two_sources|one[ \n]+source[ \n]+only"
     "export_unknown|'DEPS[ \n]+Qt6'"
-    "export_header|export.hpp is the name")
+    "export_header|export\\.hpp[ \n]+is[ \n]+the[ \n]+name")
   string(REPLACE "|" ";" case_regex "${case_regex}")
   list(GET case_regex 0 case)
   list(GET case_regex 1 regex)
