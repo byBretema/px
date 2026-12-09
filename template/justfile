@@ -32,9 +32,7 @@ default:
 # --- Functions ---
 
 _print_list title items:
-    @echo "{{ title }}:"
-    @if [[ -n "{{ items }}" ]]; then echo "    {{ replace(items, "\n", "\n    ") }}"; fi
-    @echo
+    @if [[ -n "{{ items }}" ]]; then echo "{{ title }}:"; echo "    {{ replace(items, "\n", "\n    ") }}"; echo; fi
 
 _num_of_jobs:
     @cores="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"; \
@@ -69,7 +67,8 @@ _checks := \
     (if stl_checks != '' { '-D PX_ENABLE_STL_ASSERTIONS=' + stl_checks + ' ' } else { '' }) + \
     (if tidy != '' { '-D PX_USE_CLANG_TIDY=' + tidy + ' ' } else { '' })
 
-_projects := `shopt -s nullglob; for d in projects/*/; do [ -f "$d/CMakeLists.txt" ] && basename "$d"; done`
+_exes := `shopt -s nullglob; for d in projects/*/; do grep -qs 'px_make_exe(' "$d/CMakeLists.txt" && basename "$d"; done; true`
+_libs := `shopt -s nullglob; for d in projects/*/; do grep -qs 'px_make_lib(' "$d/CMakeLists.txt" && basename "$d"; done; true`
 _tests := `   shopt -s nullglob; for d in tests/*/;    do [ -f "$d/CMakeLists.txt" ] && basename "$d"; done`
 
 # --- Env ---
@@ -85,7 +84,8 @@ list *target:
     @just -l -u
 
 _list_:
-    @just _print_list "Available projects" "{{ _projects }}"
+    @just _print_list "Executables (just run <name>)" "{{ _exes }}"
+    @just _print_list "Libraries" "{{ _libs }}"
     @just _print_list "Available tests" "{{ _tests }}"
     @echo "Checks (e.g. just asan=true ubsan=true build; =false turns one off):"
     @echo "    strict asan ubsan tsan msan lsan hardening stl_checks tidy"

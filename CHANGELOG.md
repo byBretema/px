@@ -33,6 +33,9 @@ API review before 1.0. To upgrade, rename in your sources, `cmake/deps.cmake`, t
   its root.
 - **Renamed** the target `all_verify_interface_header_sets` to
   `verify_headers`.
+- `just list` shows executables (what `just run` takes) apart from
+  libraries. Projects made from the template get it by copying
+  `justfile`.
 
 ## 0.2.0
 

@@ -44,14 +44,17 @@ these setups in them, named after what they check:
   target must report their sources (`test_libs` runs them). Only where the
   compiler's tool is installed (CI installs it);
 - `new_project_*`: a project made by `new.cmake` from a local git repo of
-  this checkout, whose first configure fetches px at its latest tag, then
-  builds.
+  this checkout, plus a lib and an exe from `add_lib`/`add_exe`; its first
+  configure fetches px at its latest tag, then it builds, headers checked;
+- `header_visibility_*`: a template project (`just prepare header_visibility`)
+  where an exe that doesn't link a lib can't include its headers, and a
+  deleted header's stub is gone after the next configure.
 
 The libs setups build in the copy's `.build/<setup>/` and install into its
 `.install/<setup>/`, apart from the dirs its presets use.
 
 Configure-only checks: `api_misuse_*` (unknown keywords, two dep
-sources), `dep_version_conflict`, `lock_format_newer_refused`,
+sources, a lib's own `export.hpp`), `dep_version_conflict`, `lock_format_newer_refused`,
 `px_version_rejected_*`, `px_version_undeclared_refused`,
 `px_version_declared_newer_refused`, `tsan_with_asan_refused`, and
 `msan_refused_without_clang` (MSan needs Clang).

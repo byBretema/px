@@ -196,7 +196,8 @@ foreach(case_regex
     "make_unknown|'DEP[ \n]+fmt::fmt'"
     "import_unknown|'OPTION[ \n]+FMT_TEST=OFF'"
     "import_two_sources|one source only"
-    "export_unknown|'DEPS[ \n]+Qt6'")
+    "export_unknown|'DEPS[ \n]+Qt6'"
+    "export_header|export.hpp is the name")
   string(REPLACE "|" ";" case_regex "${case_regex}")
   list(GET case_regex 0 case)
   list(GET case_regex 1 regex)
@@ -205,6 +206,27 @@ foreach(case_regex
       -D CASE=${case} -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
   set_tests_properties(api_misuse_${case} PROPERTIES PASS_REGULAR_EXPRESSION "${regex}")
 endforeach()
+
+# Lib headers, in the header_visibility copy's .build/test: a target finds
+# only those of the libs it links (_unlinked fails on the include), and a
+# deleted header's stub is removed (_stale_gone).
+set(visibility "${CMAKE_CURRENT_BINARY_DIR}/header_visibility")
+set(visibility_bin "${visibility}/.build/test")
+add_fixture(header_visibility SOURCE "${visibility}" BIN "${visibility_bin}" AFTER prepared)
+add_test(NAME header_visibility_unlinked COMMAND ${CMAKE_COMMAND} --build "${visibility_bin}" --target unlinked)
+add_test(NAME header_visibility_stale COMMAND ${CMAKE_COMMAND} -E rm "${visibility}/projects/a/old.hpp")
+add_test(NAME header_visibility_stale_reconfigure COMMAND ${CMAKE_COMMAND} "${visibility_bin}")
+add_test(NAME header_visibility_stale_gone
+  COMMAND ${CMAKE_COMMAND} -E cat "${visibility_bin}/projects/a/px_include/myproj/a/old.hpp")
+set_tests_properties(header_visibility_unlinked PROPERTIES
+  FIXTURES_REQUIRED header_visibility PASS_REGULAR_EXPRESSION "myproj/a/a\\.hpp")
+set_tests_properties(header_visibility_stale PROPERTIES
+  FIXTURES_REQUIRED header_visibility FIXTURES_SETUP header_visibility_deleted
+  DEPENDS header_visibility_unlinked)
+set_tests_properties(header_visibility_stale_reconfigure PROPERTIES
+  FIXTURES_REQUIRED header_visibility_deleted FIXTURES_SETUP header_visibility_reconfigured)
+set_tests_properties(header_visibility_stale_gone PROPERTIES
+  FIXTURES_REQUIRED header_visibility_reconfigured WILL_FAIL TRUE)
 
 # px_pre_project() must refuse a project without PX_VERSION, or written for
 # a newer px.
@@ -312,15 +334,22 @@ if(NOT WIN32)
   set_tests_properties(new_project_create new_project_not_empty PROPERTIES WORKING_DIRECTORY "${new_project_dir}")
   set_tests_properties(new_project_not_empty PROPERTIES FIXTURES_REQUIRED new_project_created
     PASS_REGULAR_EXPRESSION "isn't empty: -D FORCE=ON")
+  # just add_lib / add_exe's script: the lib's header includes
+  # "newproj/util/export.hpp".
+  add_test(NAME new_project_add_lib
+    COMMAND sh -c "\"$0\" -D NAME=util -D TYPE=SHARED -P \"$1\" && \"$0\" -D NAME=app -D TYPE=EXE -P \"$1\""
+      ${CMAKE_COMMAND} "${repo}/framework/utils/new_target.cmake")
+  set_tests_properties(new_project_add_lib PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
+    FIXTURES_REQUIRED new_project_created FIXTURES_SETUP new_project_lib_added)
   add_test(NAME new_project_configure
     COMMAND ${CMAKE_COMMAND} --fresh -S "${new_project_dir}" -B "${new_project_dir}/.build" -G Ninja -D "PX_GIT_REPOSITORY=${px_repo}")
   set_tests_properties(new_project_clean PROPERTIES FIXTURES_SETUP new_project_cleaned)
   set_tests_properties(new_project_create PROPERTIES
     FIXTURES_REQUIRED "new_project_px_repo_done;new_project_cleaned" FIXTURES_SETUP new_project_created)
-  add_test(NAME new_project_build COMMAND ${CMAKE_COMMAND} --build "${new_project_dir}/.build")
+  add_test(NAME new_project_build COMMAND ${CMAKE_COMMAND} --build "${new_project_dir}/.build" --target all verify_headers)
   set_tests_properties(new_project_build PROPERTIES FIXTURES_REQUIRED new_project_configured ENVIRONMENT_MODIFICATION PX_DIR=unset:)
   set_tests_properties(new_project_configure PROPERTIES
-    FIXTURES_REQUIRED new_project_created FIXTURES_SETUP new_project_configured
+    FIXTURES_REQUIRED "new_project_created;new_project_lib_added" FIXTURES_SETUP new_project_configured
     ENVIRONMENT_MODIFICATION PX_DIR=unset:
     PASS_REGULAR_EXPRESSION "px +-> ${px_version_regex} \\([^)]*/\\.deps/px-v${px_version_regex}/framework\\)\n[^\n]*Project +-> newproj\n"
     FAIL_REGULAR_EXPRESSION "CMake Error")
