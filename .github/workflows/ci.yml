@@ -200,10 +200,12 @@ jobs:
   # A green release tag becomes a GitHub Release: its CHANGELOG section as
   # notes, and install.sh / install.ps1 pinned to the tag, so
   # releases/latest/download/install.* always installs a tested release.
+  # Not gated on macOS: hosted macOS runners are often unavailable for long
+  # enough that GitHub cancels the job (its result still shows on the run).
   release:
     name: release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [version, format, build, windows, macos]
+    needs: [version, format, build, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

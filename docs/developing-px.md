@@ -101,5 +101,6 @@ then `ctest --test-dir .build/tests -j 4`.
    `px_pre_project(PX_VERSION X.Y)`, commits everything
    as `vX.Y.Z`, tags it and pushes the branch and the tag.
 3. CI checks that the tag matches `framework/version.cmake`. Once every job
-   passes, it publishes a GitHub Release: the version's CHANGELOG section as
+   but macOS passes (hosted macOS runners are often unavailable; check its
+   result on the run), it publishes a GitHub Release: the version's CHANGELOG section as
    notes, and `install.sh`, `install.ps1`, pinned to the tag (what the README's one-liners download).
