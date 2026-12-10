@@ -360,6 +360,10 @@ if(NOT WIN32)
     add_test(NAME new_project_not_empty COMMAND ${px_cli} init)
     set_tests_properties(new_project_not_empty PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
       FIXTURES_REQUIRED new_project_created PASS_REGULAR_EXPRESSION "isn't empty: --force")
+    # Inside px's own checkout: its origin isn't the project's to set.
+    add_test(NAME new_project_set_remote_refused COMMAND ${px_cli} set-remote https://example.com/newproj.git)
+    set_tests_properties(new_project_set_remote_refused PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
+      FIXTURES_REQUIRED new_project_created PASS_REGULAR_EXPRESSION "part of the repo at")
     # px new's script: the lib's header includes
     # "newproj/util/export.hpp".
     add_test(NAME new_project_add_lib

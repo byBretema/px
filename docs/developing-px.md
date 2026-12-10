@@ -49,7 +49,8 @@ these setups in them, named after what they check:
   editable into `.build/tests/px_cli/` with uv; `px list` in the
   `libs_with_deps` copy;
 - `new_project_*`: a project made by `px init newproj` (this checkout's
-  template), its refusal of a dir that isn't empty, plus a lib and an exe
+  template), its refusal of a dir that isn't empty, `px set-remote`'s
+  refusal inside px's own repo, plus a lib and an exe
   from `new_target.cmake`; its first configure fetches px at its tag from a
   local git repo of this checkout, then it builds, headers checked;
 - `template_compat`: a project from the latest released template of this

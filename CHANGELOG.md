@@ -3,6 +3,13 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.5.1
+
+- **New** `px set-remote <url>`: sets the project repo's `origin` (added, or
+  its URL replaced); refused when the project is inside another repo.
+- An unknown command names the closest one (`px initi`: did you mean
+  `px init`?) instead of listing them all.
+
 ## 0.5.0
 
 `px`, a command installed once (`install.sh` / `install.ps1`, through uv),

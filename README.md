@@ -45,6 +45,7 @@ Or with uv directly: `uv tool install "git+https://github.com/byBretema/px@v<ver
 ```sh
 px init hello           # in hello/, which names it (no name: the current dir)
 cd hello
+px set-remote git@github.com:me/hello.git   # its git origin (added or replaced)
 px new hello            # projects/hello/: an executable
 px run hello            # configure, build, run (args after --)
 px new util --lib       # projects/util/: a shared lib (or --static, --header)

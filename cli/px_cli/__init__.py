@@ -3,6 +3,7 @@ with it; the rest drive a project's CMake build. Those only trigger: the logic
 lives in px's CMake code and presets, so plain `cmake --preset` works without it."""
 
 import argparse
+import difflib
 import json
 import math
 import os
@@ -303,6 +304,19 @@ def cmd_upgrade(p, args, rest):
     print(f"px: once the project builds with it, set px_pre_project(PX_VERSION {major_minor}) in CMakeLists.txt.")
 
 
+def cmd_set_remote(p, args, rest):
+    git_exe = git()
+    # Only the project's own repo, not a monorepo's around it.
+    top = subprocess.run([git_exe, "-C", p.root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode:
+        die(f"{p.root} isn't a git repo: `git init` first")
+    if Path(top.stdout.strip()).resolve() != p.root:
+        die(f"the project is part of the repo at {top.stdout.strip()}: set that repo's remote with git")
+    has_origin = subprocess.run([git_exe, "-C", p.root, "remote", "get-url", "origin"], capture_output=True)
+    call([git_exe, "-C", p.root, "remote", "set-url" if has_origin.returncode == 0 else "add", "origin", args.url])
+    print(f"px: origin is {args.url}")
+
+
 def cmd_format(p, args, rest):
     p.script("format.cmake", *(["CHECK=ON"] if args.check else []))
 
@@ -441,6 +455,7 @@ def parser():
     group.add_argument("--all", action="store_true", help="build outputs and deps")
 
     add("upgrade", cmd_upgrade, "update the project's cmake/px/ to this px's release (newer px: px self update)")
+    add("set-remote", cmd_set_remote, "set the project's git remote origin (added, or replaced)").add_argument("url")
     add("format", cmd_format, "clang-format over projects/ and tests/").add_argument(
         "--check", action="store_true", help="fail on unformatted files instead (what CI runs)")
 
@@ -455,7 +470,7 @@ def parser():
     s = self_sub.add_parser("update", help="install the latest px release, or the given one",
                             description="Install the latest px release, or the given one, with uv.")
     s.add_argument("version", nargs="?", help="0.5.0 or v0.5.0 (default: the latest)")
-    return top
+    return top, sub.choices
 
 
 def main():
@@ -465,7 +480,14 @@ def main():
     if "--" in argv:
         i = argv.index("--")
         argv, rest = argv[:i], argv[i + 1:]
-    args = parser().parse_args(argv)
+    top, commands = parser()
+    # An unknown command: the closest one, not argparse's list of all.
+    command = next((a for a in argv if not a.startswith("-")), None)
+    if command and command not in commands:
+        close = difflib.get_close_matches(command, commands, n=1)
+        hint = f"did you mean `px {close[0]}`? " if close else ""
+        die(f"no command '{command}': {hint}(px -h lists them)")
+    args = top.parse_args(argv)
     if rest and args.command != "run":
         die(f"`--` args are for `px run` only, got them for `px {args.command}`")
     os.environ.setdefault("NINJA_STATUS", "[%p] ")
@@ -477,8 +499,9 @@ def main():
             cmd_self_update(args)
             return
         p = Project(args)
-        # upgrade moves the project to this px's release: never another px's.
-        if args.command != "upgrade":
+        # upgrade moves the project to this px's release: never another px's;
+        # set-remote doesn't depend on the release.
+        if args.command not in ("upgrade", "set-remote"):
             p.delegate(sys.argv[1:])
         args.func(p, args, rest)
     except KeyboardInterrupt:
