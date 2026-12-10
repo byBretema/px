@@ -5,26 +5,42 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
 ## 0.5.0
 
-px's parts of the template move to `cmake/px/`, which `just upgrade` replaces
-with a release's: px upgrades then bring their recipes, presets and loader
-fixes along. Your `justfile` and `CMakePresets.json` keep only what you add.
-To move a 0.4 project (one time; later, `just upgrade` does it):
-1. copy the 0.5.0 template's `cmake/px/` into `cmake/`, and delete
+`px`, a command installed once (`install.sh` / `install.ps1`, through uv),
+replaces the template's `justfile`: the same commands on every platform,
+with flags (`px build --release --asan`). px's parts of the template move
+to `cmake/px/`, which `px upgrade` replaces with the installed px's, so px
+upgrades bring their presets and loader fixes along. To move a 0.4 project (one
+time; later, `px upgrade` does it):
+1. install `px` (README);
+2. copy the 0.5.0 template's `cmake/px/` into `cmake/`, and delete
    `cmake/px.cmake`;
-2. in `CMakeLists.txt`, `include(cmake/px.cmake)` becomes
+3. in `CMakeLists.txt`, `include(cmake/px.cmake)` becomes
    `include(cmake/px/px.cmake)`;
-3. replace `justfile` and `CMakePresets.json` with the template's, then add
-   back recipes or presets of your own below the `import` / `include`.
+4. replace `CMakePresets.json` with the template's, then add back presets of
+   your own below its `include`;
+5. delete `justfile` (or keep recipes of your own in it).
 
-- **New** `just upgrade [version]`: replaces `cmake/px/` with the latest
-  release of the project's major, or the given one; prints the CHANGELOG
-  sections in between and lists your template files the release has
-  otherwise.
-- `just` 1.27 or newer: older ones run imported recipes in `cmake/px/`
-  (Ubuntu 24.04's apt has 1.21: install from just.systems or cargo).
-- `just build` with no targets works with macOS's bash 3.2.
-- `just add_lib` writes its header clang-formatted (`namespace <name> {}`),
-  so `just format_check` passes on a new lib.
+- **New** `px`: `init [<name>]` (was `new.sh` / `new.ps1`), `new <name>
+  [--lib|--static|--header]` (was `add_exe` / `add_lib`), `list`, `config`,
+  `build`, `run <name> [-- <args>]`, `test`, `coverage`, `install`,
+  `package`, `clean [--deps|--all]`, `format [--check]`, `crash <name>
+  [--debug|--dumps on|off]`, `upgrade`, `self update`. Checks are flags (`--asan`,
+  `--no-asan`; was `asan=true`), presets too (`--release`, `--profile`,
+  `--preset <name>`; was `preset=`), and `-j` takes a count or a percent
+  (was `cores_percent`). `px -h` and `px <command> -h` list them. In a
+  project on another px release (another major, or minor in 0.x) it runs
+  that release's through `uvx`.
+- **New** `px upgrade`: replaces `cmake/px/` with the installed px's
+  release; prints the CHANGELOG sections in between and lists your template
+  files the release has otherwise. `px self update [<version>]` installs
+  the latest px release first, or the given one.
+- `px init` and `px upgrade` copy the template shipped inside `px`: no
+  download. The release's `new.cmake`, `new.sh` and `new.ps1` are gone:
+  `install.sh` / `install.ps1` install `px`, then `px init` makes projects.
+  Without `px`, copy `template/` and rename `myproj` in its
+  `CMakeLists.txt`.
+- A new lib's header is clang-formatted (`namespace <name> {}`), so
+  `px format --check` passes on it.
 
 ## 0.4.0
 

@@ -206,7 +206,7 @@ function(__px_lib_headers target name kind)
 endfunction()
 
 
-# For `just run`. Multi-config: the config `cmake --build` builds by default.
+# For `px run`. Multi-config: the config `cmake --build` builds by default.
 function(__px_write_exe_path name)
   set(condition 1)
   if(__multi_config)

@@ -1,8 +1,8 @@
 # cmake -D OUT=<dir> [-D "NAMES=<name>;..."] -P prepare.cmake
 # Lays each template project fixture (tests/fixtures/<name>/ with a projects/
 # dir) over a copy of the template, into OUT/<name>/: a project as a user
-# would have it, where the template's `just` works. Its .env points `just` at
-# this checkout's px. NAMES empty or ALL: every one. nested_px_tsan_lock also
+# would have it, where px (the CLI) works. Its .env points px at this
+# checkout's framework. NAMES empty or ALL: every one. nested_px_tsan_lock also
 # brings the libs_with_deps copy it nests, and its lock repo.
 # Run again, it refreshes the copies: changed files only, removed ones go.
 cmake_minimum_required(VERSION 3.28)

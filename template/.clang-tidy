@@ -1,5 +1,5 @@
 ---
-# clang-tidy over own targets while building: `just tidy=true build`
+# clang-tidy over own targets while building: `px build --tidy`
 # (PX_USE_CLANG_TIDY). With strict=true its findings are errors.
 # Checks: https://clang.llvm.org/extra/clang-tidy/checks/list.html
 # One line off: `// NOLINT(<check>)`; the next: `// NOLINTNEXTLINE(<check>)`.

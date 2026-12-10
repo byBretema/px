@@ -26,7 +26,7 @@ test *names:
     @ctest --test-dir "{{ _build }}" -j 4 --output-on-failure {{ if names == "" { "" } else { '-R "^(' + replace(names, ' ', '|') + ')(_|$)"' } }}
 
 # Template project fixtures (all, or the named ones) as copies of the template
-# in .build/tests/<name>/, where the template's just works (just tsan=true test)
+# in .build/tests/<name>/, where px works (px test --tsan)
 prepare *names:
     @cmake -D "OUT={{ _build }}" -D "NAMES={{ replace(names, ' ', ';') }}" -P tests/prepare.cmake
 
@@ -50,6 +50,9 @@ publish_tag version:
     }
     set_var framework/version.cmake PX_VERSION
     set_var template/cmake/px/px.cmake __px_version
+    tmp="$(mktemp)"
+    sed "s/^version = \".*\"$/version = \"$v\"/" pyproject.toml > "$tmp" && cat "$tmp" > pyproject.toml
+    grep -qx "version = \"$v\"" pyproject.toml || { echo "no 'version = \"...\"' line in pyproject.toml" >&2; exit 1; }
     # New projects are written for this release.
     tmp="$(mktemp)"
     sed "s/^px_pre_project(PX_VERSION .*)$/px_pre_project(PX_VERSION ${v%.*})/" template/CMakeLists.txt > "$tmp" && cat "$tmp" > template/CMakeLists.txt

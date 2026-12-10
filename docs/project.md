@@ -4,10 +4,9 @@
 
 ```
 CMakeLists.txt        project name, version, and the px calls (see below)
-justfile              shortcuts: px's (imported), then yours
 CMakePresets.json     build presets: px's (included), then yours
-cmake/px/             owned by px, replaced by `just upgrade`: px.cmake loads
-                      px (below), px.just the recipes, presets.json the presets
+cmake/px/             owned by px, replaced by `px upgrade`: px.cmake loads
+                      px (below), presets.json the presets
 cmake/deps.cmake      the third-party dependencies, one block each
 cmake/deps.lock       the commit each one resolved to (written by configure)
 cmake/patches/        local changes to dependencies
@@ -46,7 +45,8 @@ the name of the installed package (`find_package(myproj)`).
 The template loads px through `cmake/px/px.cmake`, before `project()`, from the
 first of:
 1. `PX_DIR`: a px `framework/` dir (cache variable, or the `PX_DIR`
-   environment variable for both CMake and `just`);
+   environment variable for both CMake and `px`; `px` also reads it from a
+   `.env` file in the project's root);
 2. an installed px, found by `find_package(px <version>)`, `<version>` being
    `__px_version` in `cmake/px/px.cmake` (the release of its `cmake/px/`);
 3. `PX_GIT_TAG` (default `v<version>`) of `PX_GIT_REPOSITORY`, fetched once into
@@ -56,15 +56,17 @@ first of:
 ## Upgrading px
 
 ```sh
-just upgrade            # the latest release of the project's major
-just upgrade 1.4.0      # that release (another major too)
+px self update          # the latest px release (or: px self update 1.4.0)
+px upgrade              # the project to the installed px's release
 ```
 
-It replaces `cmake/px/` with the release's (so the project then loads that
-px) and prints the CHANGELOG sections in between. Your files stay as they
+`px upgrade` replaces `cmake/px/` with the installed px's (so the project
+then loads that px) and prints the CHANGELOG sections in between. It never
+moves a project back: an older `px` refuses. For another release than the
+installed one: `uvx --from "git+https://github.com/byBretema/px@v<version>" px upgrade`.
+Without `px`: copy that release's `template/cmake/px/` over yours. Your files stay as they
 are; it lists those the release's template has otherwise (`.clang-format`,
-`.clang-tidy`, `.gitignore`, the CI workflow, `justfile`,
-`CMakePresets.json`), to compare if you like. Once the project builds with
+`.clang-tidy`, `.gitignore`, the CI workflow, `CMakePresets.json`), to compare if you like. Once the project builds with
 it, raise `px_pre_project(PX_VERSION x.y)`.
 
 A copy kept inside this repo needs `PX_DIR=<repo>/framework`, or it fetches
@@ -95,29 +97,29 @@ same major. What that covers:
   `<project>/<name>/export.hpp`, the `coverage` and `verify_headers` targets;
 - files: the project layout above, `cmake/deps.cmake`, `cmake/deps.lock`,
   `cmake/patches/`;
-- `just` recipes and their variables, the presets `debug`, `profile` and
-  `release`, and the options of `new.sh` / `new.ps1`;
+- `px` commands and their options, the presets `debug`, `profile` and
+  `release`, and the options of `install.sh` / `install.ps1`; any `px` of
+  the major works with any of its projects;
 - how a project's own files reach `cmake/px/`: `include(cmake/px/px.cmake)`,
-  the `justfile`'s `import 'cmake/px/px.just'`, the `CMakePresets.json`'s
-  `include`, and `just upgrade`;
+  the `CMakePresets.json`'s `include`, and `px upgrade`;
 - an older `cmake/px/` of the same major keeps working with a newer px
-  (installed, or `PX_DIR`), until `just upgrade`.
+  (installed, or `PX_DIR`), until `px upgrade`.
 
 Within a major, these only grow: a release may add a function, keyword,
-option or recipe, but never removes or renames one, nor changes what it
+option or command, but never removes or renames one, nor changes what it
 does. What a later major will remove is deprecated first: it keeps working
 through the rest of the major and warns (`message(DEPRECATION)`: an error
 with `-Werror=deprecated`, hidden with `-Wno-deprecated`), naming what
 replaces it.
 
 Anything else is internal and may change in any release: names starting
-with `_` (CMake functions, variables, properties, `just` recipes), and the
+with `_` (CMake functions, variables, properties), and the
 files px keeps for itself (`.deps/*.stamp`).
 
 ## Cleaning
 
 ```sh
-just clean          # builds, installs, ccache, compile_commands.json
-just clean deps     # fetched dependency sources
-just clean all      # both
+px clean            # builds, installs, ccache, compile_commands.json
+px clean --deps     # fetched dependency sources
+px clean --all      # both
 ```

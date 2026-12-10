@@ -11,12 +11,17 @@ set(PX_TEST_CHECKS -DPX_WARNINGS_AS_ERRORS=ON CACHE STRING "Configure args templ
 cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH repo)
 set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
-# The template's bootstrap fetches tag v<its version>: it must be px's own.
+# The template's bootstrap fetches tag v<its version>, and the CLI makes
+# projects from its own: both must be px's own.
 include("${repo}/framework/version.cmake")
 file(STRINGS "${repo}/template/cmake/px/px.cmake" line REGEX "^set\\(__px_version ")
 string(REGEX MATCH "[0-9][0-9.]*" template_version "${line}")
 if(NOT template_version VERSION_EQUAL PX_VERSION)
   message(FATAL_ERROR "template/cmake/px/px.cmake has px ${template_version}, framework/version.cmake ${PX_VERSION}: keep them equal")
+endif()
+file(STRINGS "${repo}/pyproject.toml" line REGEX "^version = ")
+if(NOT line STREQUAL "version = \"${PX_VERSION}\"")
+  message(FATAL_ERROR "pyproject.toml has '${line}', framework/version.cmake ${PX_VERSION}: keep them equal")
 endif()
 # New projects are written for this px: the template declares its major.minor.
 string(REGEX MATCH "^[0-9]+\\.[0-9]+" px_major_minor "${PX_VERSION}")
@@ -31,12 +36,31 @@ set(common -G Ninja -D CMAKE_BUILD_TYPE=Debug -D PX_WARNINGS_AS_ERRORS=ON -D PX_
 
 # Template project fixtures (with projects/) are laid over copies of the
 # template first, into <this build dir>/<name> (prepare.cmake); `just prepare`
-# makes the same copies, for the template's `just` in them.
+# makes the same copies, for px (the CLI) in them.
 add_test(NAME prepare COMMAND ${CMAKE_COMMAND} -D "OUT=${CMAKE_CURRENT_BINARY_DIR}"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/prepare.cmake")
 set_tests_properties(prepare PROPERTIES FIXTURES_SETUP prepared)
 set(libs "${CMAKE_CURRENT_BINARY_DIR}/libs_with_deps")
 set(nested "${CMAKE_CURRENT_BINARY_DIR}/nested_px_tsan_lock")
+
+# px's CLI (cli/, pyproject.toml), installed editable into a venv of its own; then, in the
+# libs_with_deps copy (its .env: PX_DIR), `px list` finds its targets.
+find_program(uv_exe uv)
+if(uv_exe)
+  set(px_venv "${CMAKE_CURRENT_BINARY_DIR}/px_cli")
+  if(WIN32)
+    set(px_cli "${px_venv}/Scripts/px.exe")
+  else()
+    set(px_cli "${px_venv}/bin/px")
+  endif()
+  add_test(NAME px_cli_venv COMMAND ${uv_exe} venv -q --allow-existing "${px_venv}")
+  add_test(NAME px_cli_install COMMAND ${uv_exe} pip install -q --python "${px_venv}" -e "${repo}")
+  add_test(NAME px_cli_list COMMAND ${px_cli} list)
+  set_tests_properties(px_cli_venv PROPERTIES FIXTURES_SETUP px_cli_venv_done)
+  set_tests_properties(px_cli_install PROPERTIES FIXTURES_REQUIRED px_cli_venv_done FIXTURES_SETUP px_cli)
+  set_tests_properties(px_cli_list PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
+    PASS_REGULAR_EXPRESSION "Executables[^\n]*\n +tool\n")
+endif()
 
 # <name>_configure and <name>_build tests of SOURCE into BIN (default
 # <this build dir>/<name>); the build sets up fixture <name>.
@@ -316,56 +340,54 @@ if(NOT WIN32)
       PASS_REGULAR_EXPRESSION "main\\.cpp:[0-9]+:[0-9]+: [^\n]*\\[bugprone-integer-division")
   endif()
 
-  # A git repo of this checkout's framework/ and template/, which new.cmake and
-  # the template's bootstrap fetch px from.
+  # A git repo of this checkout's framework/ and template/, which the
+  # template's bootstrap fetches px from.
   set(px_repo "${CMAKE_CURRENT_BINARY_DIR}/px_repo")
   add_test(NAME new_project_px_repo
     COMMAND ${CMAKE_COMMAND} -D "OUT=${px_repo}" -D "REPO=${repo}" -P "${CMAKE_CURRENT_SOURCE_DIR}/px_repo.cmake")
   set_tests_properties(new_project_px_repo PROPERTIES FIXTURES_SETUP new_project_px_repo_done)
 
-  # new.cmake run in an empty dir, from the local px repo: its latest tag, the
-  # project named after the dir, and a first configure (no PX_DIR) whose
-  # bootstrap fetches px at that tag, then a build.
-  set(new_project_dir "${CMAKE_CURRENT_BINARY_DIR}/newproj")
-  add_test(NAME new_project_clean
-    COMMAND sh -c "\"$0\" -E rm -rf \"$1\" && \"$0\" -E make_directory \"$1\"" ${CMAKE_COMMAND} "${new_project_dir}")
-  add_test(NAME new_project_create COMMAND ${CMAKE_COMMAND} -D "PX_GIT_REPOSITORY=${px_repo}" -P "${repo}/new.cmake")
-  # Again, now that the dir isn't empty: refused without FORCE.
-  add_test(NAME new_project_not_empty COMMAND ${CMAKE_COMMAND} -D "PX_GIT_REPOSITORY=${px_repo}" -P "${repo}/new.cmake")
-  set_tests_properties(new_project_create new_project_not_empty PROPERTIES WORKING_DIRECTORY "${new_project_dir}")
-  set_tests_properties(new_project_not_empty PROPERTIES FIXTURES_REQUIRED new_project_created
-    PASS_REGULAR_EXPRESSION "isn't empty: -D FORCE=ON")
-  # just add_lib / add_exe's script: the lib's header includes
-  # "newproj/util/export.hpp".
-  add_test(NAME new_project_add_lib
-    COMMAND sh -c "\"$0\" -D NAME=util -D TYPE=SHARED -P \"$1\" && \"$0\" -D NAME=app -D TYPE=EXE -P \"$1\""
-      ${CMAKE_COMMAND} "${repo}/framework/utils/new_target.cmake")
-  set_tests_properties(new_project_add_lib PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
-    FIXTURES_REQUIRED new_project_created FIXTURES_SETUP new_project_lib_added)
-  add_test(NAME new_project_configure
-    COMMAND ${CMAKE_COMMAND} --fresh -S "${new_project_dir}" -B "${new_project_dir}/.build" -G Ninja -D "PX_GIT_REPOSITORY=${px_repo}")
-  set_tests_properties(new_project_clean PROPERTIES FIXTURES_SETUP new_project_cleaned)
-  set_tests_properties(new_project_create PROPERTIES
-    FIXTURES_REQUIRED "new_project_px_repo_done;new_project_cleaned" FIXTURES_SETUP new_project_created)
-  add_test(NAME new_project_build COMMAND ${CMAKE_COMMAND} --build "${new_project_dir}/.build" --target all verify_headers)
-  set_tests_properties(new_project_build PROPERTIES FIXTURES_REQUIRED new_project_configured ENVIRONMENT_MODIFICATION PX_DIR=unset:)
-  set_tests_properties(new_project_configure PROPERTIES
-    FIXTURES_REQUIRED "new_project_created;new_project_lib_added" FIXTURES_SETUP new_project_configured
-    ENVIRONMENT_MODIFICATION PX_DIR=unset:
-    PASS_REGULAR_EXPRESSION "px +-> ${px_version_regex} \\([^)]*/\\.deps/px-v${px_version_regex}/framework\\)\n[^\n]*Project +-> newproj\n"
-    FAIL_REGULAR_EXPRESSION "CMake Error")
+  if(uv_exe)
+    # `px init <name>` (the checkout's template) into <name>/, named after it;
+    # px new's script adds libs, then a first configure (no PX_DIR) whose
+    # bootstrap fetches px from the local px repo at its tag, and a build.
+    set(new_project_dir "${CMAKE_CURRENT_BINARY_DIR}/newproj")
+    add_test(NAME new_project_clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${new_project_dir}")
+    add_test(NAME new_project_create COMMAND ${px_cli} init newproj)
+    set_tests_properties(new_project_create PROPERTIES PASS_REGULAR_EXPRESSION
+      "Created newproj \\(px v${px_version_regex}\\) in [^\n]*/newproj\\.")
+    # Again, now that the dir isn't empty and there's no terminal to ask on: refused.
+    add_test(NAME new_project_not_empty COMMAND ${px_cli} init)
+    set_tests_properties(new_project_not_empty PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
+      FIXTURES_REQUIRED new_project_created PASS_REGULAR_EXPRESSION "isn't empty: --force")
+    # px new's script: the lib's header includes
+    # "newproj/util/export.hpp".
+    add_test(NAME new_project_add_lib
+      COMMAND sh -c "\"$0\" -D NAME=util -D TYPE=SHARED -P \"$1\" && \"$0\" -D NAME=app -D TYPE=EXE -P \"$1\""
+        ${CMAKE_COMMAND} "${repo}/framework/utils/new_target.cmake")
+    set_tests_properties(new_project_add_lib PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
+      FIXTURES_REQUIRED new_project_created FIXTURES_SETUP new_project_lib_added)
+    add_test(NAME new_project_configure
+      COMMAND ${CMAKE_COMMAND} --fresh -S "${new_project_dir}" -B "${new_project_dir}/.build" -G Ninja -D "PX_GIT_REPOSITORY=${px_repo}")
+    set_tests_properties(new_project_clean PROPERTIES FIXTURES_SETUP new_project_cleaned)
+    set_tests_properties(new_project_create PROPERTIES
+      FIXTURES_REQUIRED "px_cli;new_project_cleaned" FIXTURES_SETUP new_project_created)
+    add_test(NAME new_project_build COMMAND ${CMAKE_COMMAND} --build "${new_project_dir}/.build" --target all verify_headers)
+    set_tests_properties(new_project_build PROPERTIES FIXTURES_REQUIRED new_project_configured ENVIRONMENT_MODIFICATION PX_DIR=unset:)
+    set_tests_properties(new_project_configure PROPERTIES
+      FIXTURES_REQUIRED "new_project_px_repo_done;new_project_created;new_project_lib_added" FIXTURES_SETUP new_project_configured
+      ENVIRONMENT_MODIFICATION PX_DIR=unset:
+      PASS_REGULAR_EXPRESSION "px +-> ${px_version_regex} \\([^)]*/\\.deps/px-v${px_version_regex}/framework\\)\n[^\n]*Project +-> newproj\n"
+      FAIL_REGULAR_EXPRESSION "CMake Error")
 
-  # A project from the latest released template of this major (minor in 0.x),
-  # upgraded by its own `just upgrade` to this checkout, then used through its
-  # justfile: what the Stability promise covers.
-  find_program(just_exe just)
-  if(just_exe)
+    # A project from the latest released template of this major (minor in
+    # 0.x), upgraded by `px upgrade` to this checkout, then used through px:
+    # what the Stability promise covers.
     add_test(NAME template_compat COMMAND ${CMAKE_COMMAND} -D "OUT=${CMAKE_CURRENT_BINARY_DIR}"
-      -D "REPO=${repo}" -D "PX_REPO=${px_repo}" -D "DEPS=${deps_dir}"
+      -D "REPO=${repo}" -D "DEPS=${deps_dir}" -D "PX=${px_cli}"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/template_compat.cmake")
-    set_tests_properties(template_compat PROPERTIES
-      FIXTURES_REQUIRED new_project_px_repo_done FIXTURES_SETUP template_compat_done)
-    add_test(NAME template_compat_format COMMAND just format_check)
+    set_tests_properties(template_compat PROPERTIES FIXTURES_REQUIRED px_cli FIXTURES_SETUP template_compat_done)
+    add_test(NAME template_compat_format COMMAND ${px_cli} format --check)
     set_tests_properties(template_compat_format PROPERTIES FIXTURES_REQUIRED template_compat_done
       WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/compat" ENVIRONMENT_MODIFICATION "PX_DIR=set:${repo}/framework")
   endif()

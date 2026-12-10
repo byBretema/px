@@ -10,7 +10,7 @@ CMake project.
 ```
 framework/    px itself
 template/     the skeleton a new project starts from
-new.cmake     makes a new project from a release's template (via new.sh, new.ps1)
+cli/          px, the command line (pyproject.toml; installed by install.sh, install.ps1)
 tests/        px's own tests (CI)
 docs/         the details
 ```
@@ -18,44 +18,51 @@ docs/         the details
 ## Requirements
 
 - CMake 3.28+, Ninja, git, a C++23 compiler.
-- Optional: [just](https://github.com/casey/just) 1.27+, ccache, mold, clang-format, clang-tidy, a coverage
-  tool ([Coverage](docs/configuration.md#coverage)).
+- Optional: [uv](https://docs.astral.sh/uv/) (installs the `px` command), ccache, mold, clang-format,
+  clang-tidy, a coverage tool ([Coverage](docs/configuration.md#coverage)).
 
 Linux is the primary platform (CI: Ubuntu 24.04, GCC and Clang); Windows
 (CI: MSVC and clang-cl, a subset) and macOS (CI: AppleClang) are supported.
 
-## Start a project
+## Install px
 
-In `hello/`, which names it:
+The `px` command, through [uv](https://docs.astral.sh/uv/) (installed first
+if it's missing):
 
 ```sh
-curl -fsSL https://github.com/byBretema/px/releases/latest/download/new.sh | sh -s -- hello
+curl -fsSL https://github.com/byBretema/px/releases/latest/download/install.sh | sh
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://github.com/byBretema/px/releases/latest/download/new.ps1))) hello
+irm https://github.com/byBretema/px/releases/latest/download/install.ps1 | iex
 ```
 
-This checks for CMake and git, copies the latest release's template and
-makes it a git repo (unless it's inside one). A dir that isn't empty is
-asked about first. Without a name, the current dir becomes the project.
-Other options: `--force` (no question), `--tag 0.2.0` (another release),
-`--repo <url>`; `-h` lists them. Both scripts run `new.cmake`, which also runs alone:
-`cmake -P new.cmake`.
-Copying `template/` by hand and renaming `myproj` in its `CMakeLists.txt`
-works too. Then, in it:
+Or with uv directly: `uv tool install "git+https://github.com/byBretema/px@v<version>"`.
+`px self update` moves it to the latest release.
+
+## Start a project
 
 ```sh
-just add_exe hello      # projects/hello/
-just run hello          # configure, build, run
-just add_lib util       # projects/util/ (SHARED; or STATIC, HEADER_ONLY)
-just test               # build and run tests/
-just --list             # everything else
+px init hello           # in hello/, which names it (no name: the current dir)
+cd hello
+px new hello            # projects/hello/: an executable
+px run hello            # configure, build, run (args after --)
+px new util --lib       # projects/util/: a shared lib (or --static, --header)
+px test                 # build and run tests/
+px build --release --asan   # checks and presets are flags (px build -h)
+px -h                   # everything else
 ```
 
-`just` only triggers plain CMake: `cmake --preset debug`,
+`px init` copies the template shipped with `px` (no download) and makes it
+a git repo (unless it's inside one); a dir that isn't empty is asked about
+first (`--force` skips the question). Without `px`: copy `template/` and
+rename `myproj` in its `CMakeLists.txt`.
+
+Past `px init`, `px` only triggers plain CMake: `cmake --preset debug`,
 `cmake --build --preset debug`, `ctest --preset debug`, or all three as
-`cmake --workflow --preset debug`.
+`cmake --workflow --preset debug`. In a project on another px release than
+the installed `px` (another major, or minor in 0.x), `px` runs that
+release's through `uvx`.
 
 The first configure fetches px (the release it was made from) into `.deps/`, unless px is
 installed or `PX_DIR` points at a px `framework/` dir. A template copy inside

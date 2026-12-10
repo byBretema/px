@@ -1,0 +1,485 @@
+"""px's command line: `px init` and `px upgrade` copy the template shipped
+with it; the rest drive a project's CMake build. Those only trigger: the logic
+lives in px's CMake code and presets, so plain `cmake --preset` works without it."""
+
+import argparse
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+from importlib.metadata import distribution
+from pathlib import Path
+from typing import NoReturn
+
+VERSION = distribution("px-cli").version
+UPSTREAM = "https://github.com/byBretema/px.git"
+# template/ and CHANGELOG.md, copied into the package when it's built
+# (pyproject.toml); an editable install uses the checkout's.
+HERE = Path(__file__).parent
+SHIPPED = HERE if (HERE / "template").is_dir() else HERE.parents[1]
+TEMPLATE = SHIPPED / "template"
+
+# Flag -> cache option. Given ones reconfigure; the build dir's cache keeps
+# them until given again. CMake rejects bad combinations.
+CHECKS = {
+    "strict": ("PX_WARNINGS_AS_ERRORS", "warnings as errors"),
+    "asan": ("PX_ENABLE_ASAN", "AddressSanitizer"),
+    "ubsan": ("PX_ENABLE_UBSAN", "UndefinedBehaviorSanitizer"),
+    "tsan": ("PX_ENABLE_TSAN", "ThreadSanitizer"),
+    "msan": ("PX_ENABLE_MSAN", "MemorySanitizer (Clang only)"),
+    "lsan": ("PX_ENABLE_LSAN", "LeakSanitizer"),
+    "hardening": ("PX_ENABLE_HARDENING", "hardening (on by default)"),
+    "stl_assertions": ("PX_ENABLE_STL_ASSERTIONS", "STL assertions beyond Debug"),
+    "tidy": ("PX_USE_CLANG_TIDY", "clang-tidy while building (.clang-tidy)"),
+}
+
+
+def die(msg) -> NoReturn:
+    print(f"px: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def banner(title):
+    print(f"\n{'- ' * 16}[ {title} ]{' -' * 16}\n", flush=True)
+
+
+def call(cmd, cwd=None):
+    """Runs cmd on this terminal; exits with its code if it fails."""
+    rc = subprocess.run([str(c) for c in cmd], cwd=cwd).returncode
+    if rc:
+        sys.exit(rc)
+
+
+def compat(version):
+    """The part of a version a project needs the same: major, and minor in 0.x."""
+    parts = [int(p) for p in re.findall(r"\d+", version)[:2]]
+    return tuple(parts) if parts[0] == 0 else (parts[0],)
+
+
+def numbers(version):
+    return tuple(int(p) for p in version.split("."))
+
+
+def pinned(loader):
+    """The px release a cmake/px/px.cmake is for."""
+    m = re.search(r"\nset\(__px_version (\d+\.\d+\.\d+)\)", loader)
+    return m.group(1) if m else None
+
+
+def git():
+    return shutil.which("git") or die("git not found: px needs it")
+
+
+class Project:
+    def __init__(self, args):
+        self.args = args
+        here = Path.cwd().resolve()
+        root = next((d for d in [here, *here.parents] if (d / "cmake/px/px.cmake").is_file()), None)
+        if not root:
+            die("not in a px project: `px init` creates one")
+        self.root = root
+        self.loader = (root / "cmake/px/px.cmake").read_text()
+        self.load_env()
+
+    # Like a .env next to the CMakeLists (PX_DIR, CC, CXX...); the environment wins.
+    def load_env(self):
+        env = self.root / ".env"
+        if not env.is_file():
+            return
+        for line in env.read_text().splitlines():
+            m = re.match(r"\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$", line)
+            if m and not line.lstrip().startswith("#"):
+                value = m.group(2)
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+                    value = value[1:-1]
+                os.environ.setdefault(m.group(1), value)
+
+    # The px release this project is on; another major (minor in 0.x) runs
+    # that release's px through uvx, as its commands may differ.
+    def delegate(self, argv):
+        version = pinned(self.loader)
+        if not version or os.environ.get("PX_DIR") or os.environ.get("PX_CLI_DELEGATED"):
+            return
+        if compat(version) == compat(VERSION) or compat(version) < (0, 5):
+            return
+        uvx = shutil.which("uvx")
+        if not uvx:
+            print(f"px: this project is on px {version}, this px is {VERSION}; uvx (uv) runs the matching one",
+                  file=sys.stderr)
+            return
+        repo = os.environ.get("PX_GIT_REPOSITORY")
+        if not repo:
+            m = re.search(r"\n  set\(PX_GIT_REPOSITORY ([^)\n]+)\)", self.loader)
+            repo = m.group(1) if m else UPSTREAM
+        os.environ["PX_CLI_DELEGATED"] = "1"
+        cmd = [uvx, "--from", f"git+{repo}@v{version}", "px", *argv]
+        sys.exit(subprocess.run(cmd).returncode)
+
+    @property
+    def active(self):
+        """.build/active_preset: preset, build dir, px dir (written at configure)."""
+        try:
+            return (self.root / ".build/active_preset").read_text().splitlines() + ["", "", ""]
+        except OSError:
+            return ["", "", ""]
+
+    @property
+    def preset(self):
+        return getattr(self.args, "preset", None) or self.active[0] or "debug"
+
+    def checks(self):
+        out = []
+        for name, (option, _) in CHECKS.items():
+            value = getattr(self.args, name, None)
+            if value is not None:
+                out += ["-D", f"{option}={'ON' if value else 'OFF'}"]
+        return out
+
+    def fresh(self):
+        return ["--fresh"] if getattr(self.args, "fresh", False) else []
+
+    def jobs(self):
+        spec = getattr(self.args, "jobs", None) or os.environ.get("PX_JOBS") or "80%"
+        if not re.fullmatch(r"[1-9]\d*%?", spec):
+            die(f"-j: a count or a percent of the cores (4, 80%), got '{spec}'")
+        if spec.endswith("%"):
+            return str(max(1, math.ceil((os.cpu_count() or 4) * int(spec[:-1]) / 100)))
+        return spec
+
+    def configure(self, always=False):
+        """Only on first use, a preset switch, --fresh or checks unless always:
+        otherwise `cmake --build` re-runs CMake by itself when CMake files change."""
+        preset, build_dir = self.active[:2]
+        if (not always and self.preset == preset and build_dir and (Path(build_dir) / "CMakeCache.txt").is_file()
+                and not self.checks() and not self.fresh()):
+            return
+        banner("CONFIG")
+        call(["cmake", "-S", self.root, "--preset", self.preset, *self.checks(), *self.fresh()], cwd=self.root)
+
+    def px_dir(self):
+        """px's framework dir: PX_DIR, else the one the last configure loaded
+        (configuring first if needed: px may still have to be fetched)."""
+        if os.environ.get("PX_DIR"):
+            return Path(os.environ["PX_DIR"])
+        self.configure()
+        return Path(self.active[2])
+
+    def script(self, name, *defs):
+        call(["cmake", *[a for d in defs for a in ("-D", d)], "-P", self.px_dir() / "utils" / name], cwd=self.root)
+
+    def build(self, targets=()):
+        self.configure()
+        banner("BUILD")
+        cmd = ["cmake", "--build", "--preset", self.preset, "-j", self.jobs()]
+        if getattr(self.args, "clean_first", False):
+            cmd.append("--clean-first")
+        if targets:
+            cmd += ["--target", *targets]
+        call(cmd, cwd=self.root)
+
+    def names(self, pattern):
+        """Dirs under projects/ whose CMakeLists.txt holds pattern."""
+        out = []
+        for cml in sorted((self.root / "projects").glob("*/CMakeLists.txt")):
+            if pattern in cml.read_text(errors="replace"):
+                out.append(cml.parent.name)
+        return out
+
+
+# --- Commands ---
+
+
+def cmd_list(p, args, rest):
+    def section(title, items):
+        if items:
+            print(f"{title}:\n" + "".join(f"    {i}\n" for i in items))
+
+    section("Executables (px run <name>)", p.names("px_make_exe("))
+    section("Libraries", p.names("px_make_lib("))
+    section("Tests (px test <name>)", sorted(d.parent.name for d in (p.root / "tests").glob("*/CMakeLists.txt")))
+    out = subprocess.run(["cmake", "--list-presets"], cwd=p.root, capture_output=True, text=True).stdout
+    presets = re.findall(r'^\s+"([^"]+)"', out, re.M)
+    section("Presets (* active; --preset <name>)", [("* " if n == p.preset else "  ") + n for n in presets])
+    section("Checks (e.g. px build --asan --ubsan; --no-<check> turns one off)",
+            [" ".join("--" + c.replace("_", "-") for c in CHECKS)])
+
+
+def cmd_config(p, args, rest):
+    p.configure(always=True)
+
+
+def cmd_build(p, args, rest):
+    p.build(args.targets)
+
+
+def cmd_run(p, args, rest):
+    p.build([args.target])
+    # Path written by CMake (px_make_exe/px_make_test).
+    exe_file = Path(p.active[1]) / "exe" / args.target
+    if not exe_file.is_file():
+        die(f"no executable found for target '{args.target}'")
+    banner("RUN")
+    rc = subprocess.run([exe_file.read_text().strip(), *rest]).returncode
+    # Killed by a signal (POSIX: -<signal>): the shell's 128 + <signal>.
+    sys.exit(128 - rc if rc < 0 else rc)
+
+
+def cmd_test(p, args, rest):
+    p.build(args.tests)
+    print()
+    cmd = ["ctest", "--preset", p.preset]
+    if args.tests:
+        cmd += ["-R", f"^({'|'.join(args.tests)})$"]
+    proc = subprocess.Popen(cmd, cwd=p.root, stdout=subprocess.PIPE, text=True, errors="replace")
+    assert proc.stdout
+    for line in proc.stdout:
+        if not line.startswith("    Start"):
+            print(line, end="", flush=True)
+    sys.exit(proc.wait())
+
+
+def cmd_coverage(p, args, rest):
+    # Its own Debug build dir (checks apply), the active preset's left as it
+    # is; report in .build/coverage/coverage/html/.
+    build_dir = p.root / ".build/coverage"
+    call(["cmake", "-S", p.root, "--preset", "debug", "-B", build_dir, "-D", "PX_ACTIVE_PRESET=",
+          "-D", "PX_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root)
+    call(["cmake", "--build", build_dir, "-j", p.jobs(), "--target", "coverage"], cwd=p.root)
+
+
+def cmd_install(p, args, rest):
+    p.build(["install"])
+
+
+def cmd_package(p, args, rest):
+    p.build(["package"])
+
+
+def cmd_clean(p, args, rest):
+    paths = []
+    if not args.deps or args.all:
+        paths += [".build", ".install", ".cache", "compile_commands.json"]
+    if args.deps or args.all:
+        paths.append(".deps")
+    for rel in paths:
+        path = p.root / rel
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        elif path.exists() or path.is_symlink():
+            path.unlink()
+
+
+def cmd_upgrade(p, args, rest):
+    current = pinned(p.loader) or die("cmake/px/px.cmake has no 'set(__px_version x.y.z)' line")
+    if numbers(current) == numbers(VERSION):
+        print(f"px: cmake/px/ is already px {VERSION}")
+        return
+    if numbers(current) > numbers(VERSION):
+        die(f"cmake/px/ is px {current}, newer than this px ({VERSION}): `px self update` first")
+    shutil.rmtree(p.root / "cmake/px")
+    shutil.copytree(TEMPLATE / "cmake/px", p.root / "cmake/px")
+
+    # The release notes after the current version, up to this one.
+    log = SHIPPED / "CHANGELOG.md"
+    for section in re.split(r"(?m)^(?=## )", log.read_text(encoding="utf-8") if log.is_file() else ""):
+        m = re.match(r"## (\d+\.\d+\.\d+)", section)
+        if m and numbers(current) < numbers(m.group(1)) <= numbers(VERSION):
+            print(section.rstrip() + "\n")
+
+    print(f"px: cmake/px/ upgraded from px {current} to {VERSION}.")
+    if compat(current) != compat(VERSION):
+        print("px: a release that may break the project: the notes above say what to change.")
+    # The project's own copies of template files: left as they are.
+    differ = [f for f in (".clang-format", ".clang-tidy", ".gitignore", ".github/workflows/ci.yml", "CMakePresets.json")
+              if (p.root / f).is_file() and (TEMPLATE / f).is_file()
+              and (p.root / f).read_bytes() != (TEMPLATE / f).read_bytes()]
+    if differ:
+        print(f"px: yours, unchanged, differ from px {VERSION}'s template (compare if you like):"
+              + "".join(f"\n    {f}" for f in differ))
+    major_minor = ".".join(VERSION.split(".")[:2])
+    print(f"px: once the project builds with it, set px_pre_project(PX_VERSION {major_minor}) in CMakeLists.txt.")
+
+
+def cmd_format(p, args, rest):
+    p.script("format.cmake", *(["CHECK=ON"] if args.check else []))
+
+
+def cmd_crash(p, args, rest):
+    defs = [f"NAME={args.target}"]
+    if args.debug:
+        defs.append("MODE=debug")
+    elif args.dumps:
+        defs += ["MODE=dumps", f"STATE={args.dumps}"]
+    p.script("crash.cmake", *defs)
+
+
+def cmd_new(p, args, rest):
+    kind = "SHARED" if args.lib else "STATIC" if args.static else "HEADER_ONLY" if args.header else "EXE"
+    p.script("new_target.cmake", f"NAME={args.name}", f"TYPE={kind}")
+
+
+def cmd_init(args):
+    dest = Path(args.name or ".").resolve()
+    name = dest.name
+    # Also the namespace of the project's libs (<name>::<lib>).
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", name):
+        die(f"the project's name (its dir's): a letter, then letters, digits, '_' or '-'; got '{name}'")
+    if not args.force and dest.is_dir() and any(e.name != ".git" for e in dest.iterdir()):
+        if not sys.stdin.isatty():
+            die(f"{dest} isn't empty: --force to go on, replacing files named like the template's")
+        answer = input(f"px: {dest} isn't empty; files named like the template's will be replaced. Continue? [y/N] ")
+        if not answer.lower().startswith("y"):
+            die("aborted")
+    git_exe = git()
+
+    dest.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(TEMPLATE, dest, dirs_exist_ok=True)
+    # newline="": kept as shipped.
+    with open(dest / "CMakeLists.txt", encoding="utf-8", newline="") as f:
+        root = f.read()
+    with open(dest / "CMakeLists.txt", "w", encoding="utf-8", newline="") as f:
+        f.write(re.sub(r"project\(myproj( |\))", rf"project({name}\1", root))
+
+    # Not inside an existing repo (a monorepo's projects/): it already tracks the dir.
+    inside = subprocess.run([git_exe, "-C", dest, "rev-parse", "--is-inside-work-tree"], capture_output=True)
+    if inside.returncode:
+        call([git_exe, "init", "-q", dest])
+    print(f"Created {name} (px v{VERSION}) in {dest}. Next:")
+    if args.name:
+        print(f"  cd {args.name}")
+    print(f"  px new {name}\n  px run {name}")
+
+
+def cmd_self_update(args):
+    uv = shutil.which("uv") or die("uv not found: px is installed and updated with uv (https://docs.astral.sh/uv/)")
+    # PEP 610's record of where uv installed px from: a git repo at a tag.
+    try:
+        origin = json.loads(distribution("px-cli").read_text("direct_url.json") or "{}")
+    except ValueError:
+        origin = {}
+    if "vcs_info" not in origin:
+        die("this px isn't installed from a git repo (an editable or a path install): update it from there")
+    repo = origin["url"]
+
+    tag = args.version
+    if tag and tag[0].isdigit():
+        tag = "v" + tag
+    if not tag:
+        refs = subprocess.run([git(), "ls-remote", "--tags", "--refs", repo, "v*"], capture_output=True, text=True,
+                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        versions = re.findall(r"refs/tags/v(\d+\.\d+\.\d+)$", refs.stdout, re.M)
+        if refs.returncode or not versions:
+            die(f"no v<major>.<minor>.<patch> tag found in {repo}")
+        tag = "v" + max(versions, key=numbers)
+    if tag == f"v{VERSION}":
+        print(f"px: already px {VERSION}")
+        return
+    cmd = [uv, "tool", "install", "--force", f"git+{repo}@{tag}"]
+    if subprocess.run(cmd).returncode:
+        # Windows can refuse to replace the px.exe that is running this.
+        die("update failed; to retry by hand: " + " ".join(f'"{c}"' if " " in c else c for c in cmd))
+
+
+# --- Arguments ---
+
+
+def parser():
+    top = argparse.ArgumentParser(prog="px", description="px projects: make them, build, run and test them.")
+    top.add_argument("--version", action="version", version=f"px {VERSION}")
+    sub = top.add_subparsers(dest="command", required=True, metavar="<command>")
+
+    preset = argparse.ArgumentParser(add_help=False)
+    group = preset.add_mutually_exclusive_group()
+    group.add_argument("--release", dest="preset", action="store_const", const="release", help="release preset")
+    group.add_argument("--profile", dest="preset", action="store_const", const="profile",
+                       help="profile preset (optimized, with debug info)")
+    group.add_argument("--preset", help="any preset (default: the last configured one, else debug)")
+
+    checks = argparse.ArgumentParser(add_help=False)
+    for name, (_, what) in CHECKS.items():
+        checks.add_argument("--" + name.replace("_", "-"), action=argparse.BooleanOptionalAction, help=what)
+    checks.add_argument("--fresh", action="store_true", help="reconfigure from scratch")
+    checks.add_argument("-j", "--jobs", help="parallel jobs: a count or a percent of the cores (default 80%%, or PX_JOBS)")
+
+    build = argparse.ArgumentParser(add_help=False, parents=[preset, checks])
+    build.add_argument("--clean-first", action="store_true", help="clean the targets before building them")
+
+    def add(name, func, help, parents=(), **kw):
+        s = sub.add_parser(name, help=help, description=help, parents=list(parents), **kw)
+        s.set_defaults(func=func)
+        return s
+
+    s = sub.add_parser("init", help="new project in <name>/, or in the current dir",
+                       description="New px project in <name>/, or in the current dir, named after its dir.")
+    s.add_argument("name", nargs="?", help="made in <name>/, which also names it and its lib namespace")
+    s.add_argument("-f", "--force", action="store_true",
+                   help="go on in a dir that isn't empty, replacing files named like the template's")
+    s.set_defaults(func=None)
+
+    s = add("new", cmd_new, "new target in projects/<name>/: an executable unless a lib kind is given")
+    s.add_argument("name")
+    kind = s.add_mutually_exclusive_group()
+    kind.add_argument("--lib", action="store_true", help="shared library")
+    kind.add_argument("--static", action="store_true", help="static library")
+    kind.add_argument("--header", action="store_true", help="header-only library")
+
+    add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
+    add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, checks])
+    add("build", cmd_build, "build the given targets, or all", [build]).add_argument("targets", nargs="*")
+    add("run", cmd_run, "build and run an executable: px run <name> [-- <args>]", [build]).add_argument("target")
+    add("test", cmd_test, "build and run the given tests, or all", [build]).add_argument("tests", nargs="*")
+    add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [checks])
+    add("install", cmd_install, "install tree into the preset's installDir (.install/<preset>/)", [build])
+    add("package", cmd_package, "CPack archive of the install tree (<build>/packages/)", [build])
+
+    s = add("clean", cmd_clean, "remove build outputs (default), the fetched deps, or all")
+    group = s.add_mutually_exclusive_group()
+    group.add_argument("--deps", action="store_true", help="the fetched deps (.deps/) only")
+    group.add_argument("--all", action="store_true", help="build outputs and deps")
+
+    add("upgrade", cmd_upgrade, "update the project's cmake/px/ to this px's release (newer px: px self update)")
+    add("format", cmd_format, "clang-format over projects/ and tests/").add_argument(
+        "--check", action="store_true", help="fail on unformatted files instead (what CI runs)")
+
+    s = add("crash", cmd_crash, "the target's last crash as the OS recorded it: cause and stack")
+    s.add_argument("target")
+    mode = s.add_mutually_exclusive_group()
+    mode.add_argument("--debug", action="store_true", help="open it in a debugger (Linux, Windows with dumps on)")
+    mode.add_argument("--dumps", choices=["on", "off"], help="Windows: WER full dumps of the target (admin shell)")
+
+    s = sub.add_parser("self", help="px itself: self update", description="px itself.")
+    self_sub = s.add_subparsers(dest="self_command", required=True, metavar="<command>")
+    s = self_sub.add_parser("update", help="install the latest px release, or the given one",
+                            description="Install the latest px release, or the given one, with uv.")
+    s.add_argument("version", nargs="?", help="0.5.0 or v0.5.0 (default: the latest)")
+    return top
+
+
+def main():
+    argv = sys.argv[1:]
+    # After `--`: the program's args (px run app -- <args>).
+    rest = []
+    if "--" in argv:
+        i = argv.index("--")
+        argv, rest = argv[:i], argv[i + 1:]
+    args = parser().parse_args(argv)
+    if rest and args.command != "run":
+        die(f"`--` args are for `px run` only, got them for `px {args.command}`")
+    os.environ.setdefault("NINJA_STATUS", "[%p] ")
+    try:
+        if args.command == "init":
+            cmd_init(args)
+            return
+        if args.command == "self":
+            cmd_self_update(args)
+            return
+        p = Project(args)
+        # upgrade moves the project to this px's release: never another px's.
+        if args.command != "upgrade":
+            p.delegate(sys.argv[1:])
+        args.func(p, args, rest)
+    except KeyboardInterrupt:
+        sys.exit(130)

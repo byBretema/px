@@ -1,0 +1,27 @@
+# px, the command line (cli/px_cli). Here, not in cli/, so the package can
+# ship template/ and CHANGELOG.md (px init, px upgrade):
+#   uv tool install "git+https://github.com/byBretema/px@v<version>"
+[project]
+name = "px-cli"
+# = framework/version.cmake's PX_VERSION (`just publish_tag` sets both).
+version = "0.4.0"
+description = "px's command line: makes px projects and drives their CMake builds"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+px = "px_cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["cli/px_cli"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"template" = "px_cli/template"
+"CHANGELOG.md" = "px_cli/CHANGELOG.md"
+
+[tool.hatch.build.targets.sdist]
+only-include = ["cli", "template", "CHANGELOG.md"]

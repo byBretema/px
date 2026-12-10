@@ -57,7 +57,7 @@ if(CHECK)
     WORKING_DIRECTORY "${root}"
     RESULT_VARIABLE rc)
   if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "unformatted files (above): run `just format`")
+    message(FATAL_ERROR "unformatted files (above): run `px format`")
   endif()
   message(STATUS "format check passed: ${count} files (clang-format ${version})")
   return()

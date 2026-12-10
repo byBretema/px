@@ -1,6 +1,0 @@
-# px's recipes (`just --list`), replaced by `just upgrade`; add your own below.
-import 'cmake/px/px.just'
-
-[private]
-default:
-    @just list

@@ -3,28 +3,32 @@
 ## Presets and checks
 
 Presets are the build types: `debug`, `profile` (RelWithDebInfo) and
-`release`. Select one with `just preset=<name> build`; `just` then remembers
-the last configured preset. The build goes to `.build/<preset>/`.
+`release`. Select one with `px build --release` (`--profile`,
+`--preset <name>`); `px` then remembers the last configured preset. The build goes to `.build/<preset>/`.
 
 Checks are options on top of any preset: sanitizers and warnings as errors.
 
-| `just` | CMake | |
+| `px` | CMake | |
 |---|---|---|
-| `strict=true` | `-D PX_WARNINGS_AS_ERRORS=ON` | Warnings are errors (what CI uses). |
-| `asan=true` | `-D PX_ENABLE_ASAN=ON` | Out-of-bounds access, use-after-free, leaks on Linux. |
-| `ubsan=true` | `-D PX_ENABLE_UBSAN=ON` | Undefined behaviour: overflow, bad casts, null access. |
-| `tsan=true` | `-D PX_ENABLE_TSAN=ON` | Data races. 5-15x slower. |
-| `msan=true` | `-D PX_ENABLE_MSAN=ON` | Reads of uninitialized memory. Clang only. |
-| `lsan=true` | `-D PX_ENABLE_LSAN=ON` | Leaks only, cheap. |
-| `hardening=false` | `-D PX_ENABLE_HARDENING=OFF` | Hardening is on by default, see below. |
-| `stl_assertions=true` | `-D PX_ENABLE_STL_ASSERTIONS=ON` | Standard library bounds checks in every config, not only Debug. |
-| `tidy=true` | `-D PX_USE_CLANG_TIDY=ON` | clang-tidy while building, see [Static analysis](#static-analysis). |
+| `--strict` | `-D PX_WARNINGS_AS_ERRORS=ON` | Warnings are errors (what CI uses). |
+| `--asan` | `-D PX_ENABLE_ASAN=ON` | Out-of-bounds access, use-after-free, leaks on Linux. |
+| `--ubsan` | `-D PX_ENABLE_UBSAN=ON` | Undefined behaviour: overflow, bad casts, null access. |
+| `--tsan` | `-D PX_ENABLE_TSAN=ON` | Data races. 5-15x slower. |
+| `--msan` | `-D PX_ENABLE_MSAN=ON` | Reads of uninitialized memory. Clang only. |
+| `--lsan` | `-D PX_ENABLE_LSAN=ON` | Leaks only, cheap. |
+| `--no-hardening` | `-D PX_ENABLE_HARDENING=OFF` | Hardening is on by default, see below. |
+| `--stl-assertions` | `-D PX_ENABLE_STL_ASSERTIONS=ON` | Standard library bounds checks in every config, not only Debug. |
+| `--tidy` | `-D PX_USE_CLANG_TIDY=ON` | clang-tidy while building, see [Static analysis](#static-analysis). |
 
 ```sh
-just asan=true ubsan=true build    # = cmake --preset debug -D PX_ENABLE_ASAN=ON -D PX_ENABLE_UBSAN=ON
-just build                         # same checks: the build dir keeps them
-just asan=false build              # ASan off, UBSan still on
+px build --asan --ubsan    # = cmake --preset debug -D PX_ENABLE_ASAN=ON -D PX_ENABLE_UBSAN=ON
+px build                   # same checks: the build dir keeps them
+px build --no-asan         # ASan off, UBSan still on
 ```
+
+`config`, `build`, `run`, `test`, `install`, `package` and `coverage` take
+them, plus `--fresh` (reconfigure from scratch) and `-j` (jobs: a count, or
+a percent of the cores; default `80%`, or `PX_JOBS`).
 
 As with any `-D`, a check stays in the build dir's cache until set again
 (`--fresh` clears them all). The configure log prints the active ones
@@ -44,7 +48,7 @@ editor or in a personal `CMakeUserPresets.json` (ignored by git):
 ```
 
 It builds into `.build/debug-asan/`, so switching to it and back rebuilds
-nothing. `just preset=debug-asan build` works with it too.
+nothing. `px build --preset debug-asan` works with it too.
 
 Sanitizers instrument the project's own targets, not its deps:
 - TSan (data races) can't be combined with ASan, MSan or LSan, and misses
@@ -87,9 +91,9 @@ detected`), instead of running on with corrupted memory. It costs about
 When an exe crashes, the OS keeps a record of it:
 
 ```sh
-just crash app          # cause and stack of app's last crash
-just crash_debug app    # that crash in a debugger
-just crash_dumps app    # Windows, admin shell: keep full dumps (off: `app off`)
+px crash app                # cause and stack of app's last crash
+px crash app --debug        # that crash in a debugger
+px crash app --dumps on     # Windows, admin shell: keep full dumps (off: `--dumps off`)
 ```
 
 - Linux: systemd-coredump (`coredumpctl info` / `debug`, gdb). Without it,
@@ -107,11 +111,11 @@ Options, settable with `-D` or in a preset:
 |---|---|---|
 | `PX_USE_CCACHE`, `PX_USE_MOLD`, `PX_USE_COMPILE_COMMANDS` | `ON` | Used when found. |
 | `PX_ENABLE_ASAN`, `PX_ENABLE_UBSAN`, `PX_ENABLE_TSAN`, `PX_ENABLE_MSAN`, `PX_ENABLE_LSAN` | `OFF` | Sanitizers, see above. Libs pass the sanitizer link flag on to whatever links them. |
-| `PX_WARNINGS_AS_ERRORS` | `OFF` | Warnings as errors (`just strict=true`). |
-| `PX_ENABLE_HARDENING` | `ON` | Hardening, see above (`just hardening=false`). |
-| `PX_ENABLE_STL_ASSERTIONS` | `OFF` | Standard library assertions beyond Debug (`just stl_assertions=true`). |
-| `PX_USE_CLANG_TIDY` | `OFF` | clang-tidy on own targets while building (`just tidy=true`), see [Static analysis](#static-analysis). |
-| `PX_ENABLE_COVERAGE` | `OFF` | Coverage instrumentation and the `coverage` target (`just coverage`), see [Coverage](#coverage). |
+| `PX_WARNINGS_AS_ERRORS` | `OFF` | Warnings as errors (`px build --strict`). |
+| `PX_ENABLE_HARDENING` | `ON` | Hardening, see above (`px build --no-hardening`). |
+| `PX_ENABLE_STL_ASSERTIONS` | `OFF` | Standard library assertions beyond Debug (`px build --stl-assertions`). |
+| `PX_USE_CLANG_TIDY` | `OFF` | clang-tidy on own targets while building (`px build --tidy`), see [Static analysis](#static-analysis). |
+| `PX_ENABLE_COVERAGE` | `OFF` | Coverage instrumentation and the `coverage` target (`px coverage`), see [Coverage](#coverage). |
 | `PX_USE_LTO` | `ON` | LTO in Release and RelWithDebInfo, when supported. |
 | `PX_DEPS_DIR` | `.deps/` | Where dependency sources live (or `$PX_DEPS_DIR`). |
 | `PX_DEPS_BUILD_TYPE` | `Release` | Build type of dependencies. On Windows they keep the project's CRT (`/MDd` in Debug): MSVC can't link objects of two CRTs. |
@@ -130,7 +134,7 @@ Multi-Config, Visual Studio, Xcode):
   prefix overwrite each other's files;
 - `compile_commands.json` (Ninja only) lists each file once per config;
   clangd uses the first;
-- `just run` runs the config `cmake --build` builds by default
+- `px run` runs the config `cmake --build` builds by default
   (`CMAKE_DEFAULT_BUILD_TYPE`, else the first configured).
 
 ## Customizing
@@ -154,8 +158,8 @@ Everything is set from your project, never by editing px:
 ## Formatting
 
 ```sh
-just format         # clang-format over projects/ and tests/
-just format_check   # fails on unformatted files (CI)
+px format           # clang-format over projects/ and tests/
+px format --check   # fails on unformatted files (CI)
 ```
 
 Style lives in `.clang-format`. Its `# clang-format-version: <version>` line
@@ -166,8 +170,8 @@ differently. A different version warns, and an older major version fails.
 ## Static analysis
 
 ```sh
-just tidy=true build                # clang-tidy on each own file as it compiles
-just tidy=true strict=true build    # its findings are errors (CI, Clang build)
+px build --tidy             # clang-tidy on each own file as it compiles
+px build --tidy --strict    # its findings are errors (CI, Clang build)
 ```
 
 Checks live in `.clang-tidy`: bug-prone patterns, the Clang static analyzer,
@@ -181,7 +185,7 @@ It runs on every compile of an own file, so builds get slower while it is on.
 ## Coverage
 
 ```sh
-just coverage    # the tests in .build/coverage/ (Debug), then a summary and an HTML report
+px coverage      # the tests in .build/coverage/ (Debug), then a summary and an HTML report
 ```
 
 It shows which lines of the exes and libs (`px_make_exe`, `px_make_lib`) the tests
@@ -193,9 +197,9 @@ ran. Each compiler gets its own tool, found at configure:
 - MSVC: [OpenCppCoverage](https://github.com/OpenCppCoverage/OpenCppCoverage)
   (`choco install opencppcoverage`).
 
-The HTML report is `.build/coverage/coverage/html/index.html`. `just coverage`
+The HTML report is `.build/coverage/coverage/html/index.html`. `px coverage`
 builds in its own dir, so the preset's build stays as it is; checks apply
-there too (`just asan=true coverage`). Plain CMake: `-D PX_ENABLE_COVERAGE=ON`
+there too (`px coverage --asan`). Plain CMake: `-D PX_ENABLE_COVERAGE=ON`
 on any build dir of a project with `px_setup_testing()`, then
 `cmake --build <dir> --target coverage`. With Clang, an exe no test runs is
 missing from the report instead of shown at 0%.

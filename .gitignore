@@ -6,6 +6,7 @@
 .deps/
 .cache/
 compile_commands.json
+__pycache__/
 
 # Personal Claude Code settings.
 .claude/settings.local.json

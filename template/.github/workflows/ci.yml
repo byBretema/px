@@ -2,7 +2,7 @@ name: CI
 
 # Debug build with ASan, UBSan and warnings as errors (clang-tidy too with
 # Clang), tests, format check. Plain CMake presets, the same as
-# `just strict=true asan=true ubsan=true tidy=true test`.
+# `px test --strict --asan --ubsan --tidy`.
 on:
   push:
     branches: [main]

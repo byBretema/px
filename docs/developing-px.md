@@ -5,8 +5,8 @@
 The fixtures under `tests/fixtures/` with a `projects/` dir are template
 projects: `libs_with_deps`, `nested_px_tsan_lock` and
 `template_example_project`. Each is laid over a copy of the template in
-`.build/tests/<name>/` (`tests/prepare.cmake`), whose `.env` points the
-template's `just` at this checkout's px. Their deliberate bugs are tests in
+`.build/tests/<name>/` (`tests/prepare.cmake`), whose `.env` points
+`px` at this checkout's framework. Their deliberate bugs are tests in
 their `tests/`, each expecting its report only with the check that finds it:
 - `test_leak`: LSan (ASan or LSan, Linux);
 - `test_hardened`: hardening aborts a buffer overflow in optimized builds
@@ -15,12 +15,14 @@ their `tests/`, each expecting its report only with the check that finds it:
 - `test_uninit`: MSan;
 - `test_race` (`nested_px_tsan_lock`): TSan.
 
-To work in one, as in any project made from the template:
+To work in one, as in any project made from the template, with this
+checkout's `px` (`uv tool install -e .` once: it follows the checkout,
+template included):
 
 ```sh
 just prepare ALL                           # or: just prepare libs_with_deps
 cd .build/tests/nested_px_tsan_lock
-just tsan=true test test_race
+px test test_race --tsan
 ```
 
 The test driver (`tests/CMakeLists.txt`) prepares the copies too, and builds
@@ -43,16 +45,21 @@ these setups in them, named after what they check:
 - `libs_coverage`: the libs with `PX_ENABLE_COVERAGE`, whose `coverage`
   target must report their sources (`test_libs` runs them). Only where the
   compiler's tool is installed (CI installs it);
-- `new_project_*`: a project made by `new.cmake` from a local git repo of
-  this checkout, plus a lib and an exe from `add_lib`/`add_exe`; its first
-  configure fetches px at its latest tag, then it builds, headers checked;
+- `px_cli_*`: this checkout's `px` (`cli/`, `pyproject.toml`), installed
+  editable into `.build/tests/px_cli/` with uv; `px list` in the
+  `libs_with_deps` copy;
+- `new_project_*`: a project made by `px init newproj` (this checkout's
+  template), its refusal of a dir that isn't empty, plus a lib and an exe
+  from `new_target.cmake`; its first configure fetches px at its tag from a
+  local git repo of this checkout, then it builds, headers checked;
 - `template_compat`: a project from the latest released template of this
-  px's major (minor in 0.x), made by `new.cmake`, upgraded by its own `just
-  upgrade` to this checkout (the local repo `new_project_*` uses), then
-  driven by its `justfile` (add a lib and an exe, build, run, strict build,
-  test, list; `template_compat_format`: format check). Before the first such release with `cmake/px/`,
-  the project comes from this checkout with `cmake/px/` marked older. Not
-  without `just`;
+  px's major (minor in 0.x), upgraded by `px upgrade` to this checkout, then
+  driven by `px` (a lib and an exe from `px new`, build, run, strict build,
+  test, list; `template_compat_format`: format check). Before the first
+  such release with `cmake/px/`, the project comes from `px init` with
+  `cmake/px/` marked older;
+- the `px_cli_*`, `new_project_*` and `template_compat*` tests need uv (CI
+  installs it); the others need neither uv nor `just`;
 - `header_visibility_*`: a template project (`just prepare header_visibility`)
   where an exe that doesn't link a lib can't include its headers, and a
   deleted header's stub is gone after the next configure.
@@ -88,11 +95,10 @@ then `ctest --test-dir .build/tests -j 4`.
 ## Releasing
 
 1. Add the version's section to `CHANGELOG.md` (`## X.Y.Z`).
-2. `just publish_tag X.Y.Z`: sets the version in `framework/version.cmake`
-   and the template's `cmake/px/px.cmake` (`__px_version`) and its
+2. `just publish_tag X.Y.Z`: sets the version in `framework/version.cmake`,
+   `pyproject.toml`, the template's `cmake/px/px.cmake` (`__px_version`) and its
    `px_pre_project(PX_VERSION X.Y)`, commits everything
    as `vX.Y.Z`, tags it and pushes the branch and the tag.
 3. CI checks that the tag matches `framework/version.cmake`. Once every job
    passes, it publishes a GitHub Release: the version's CHANGELOG section as
-   notes, and `new.cmake` and its wrappers `new.sh`, `new.ps1`, pinned to the
-   tag (what the README's one-liners download).
+   notes, and `install.sh`, `install.ps1`, pinned to the tag (what the README's one-liners download).

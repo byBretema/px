@@ -1,11 +1,11 @@
-# cmake -D OUT=<dir> -D REPO=<px checkout> -D PX_REPO=<px_repo.cmake's repo>
-#       -D DEPS=<deps dir> -P template_compat.cmake
+# cmake -D OUT=<dir> -D REPO=<px checkout> -D DEPS=<deps dir> -D PX=<px CLI>
+#       -P template_compat.cmake
 # A project made from the latest released template this px must keep working
-# with (same major; same minor while 0.x), upgraded by its own `just upgrade`
-# to this checkout (PX_REPO, tagged v<PX_VERSION>), then driven by its own
-# justfile against the checkout's framework/: what a project upgrading px
-# runs into. Before the first such release (with cmake/px/), the project
-# comes from PX_REPO, its cmake/px/ marked older so the upgrade still runs.
+# with (same major; same minor while 0.x), upgraded by `px upgrade` (the
+# checkout's CLI, so the checkout's template) and then driven by it against
+# the checkout's framework/: what a project upgrading px runs into. Before
+# the first such release (with cmake/px/), the project comes from `px init`,
+# its cmake/px/ marked older so the upgrade still runs.
 cmake_minimum_required(VERSION 3.28)
 
 include("${REPO}/framework/version.cmake")
@@ -36,18 +36,21 @@ endfunction()
 
 set(dir "${OUT}/compat")
 set(made_from "")
+file(REMOVE_RECURSE "${dir}")
 if(latest)
-  file(REMOVE_RECURSE "${dir}")
-  file(MAKE_DIRECTORY "${dir}")
-  run(${CMAKE_COMMAND} -D PX_GIT_TAG=v${latest} -P "${REPO}/new.cmake")
-  if(EXISTS "${dir}/cmake/px/px.cmake")
+  set(release "${OUT}/compat_release")
+  file(REMOVE_RECURSE "${release}")
+  execute_process(COMMAND ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0
+      git clone -q --depth 1 --branch v${latest} "${upstream}" "${release}"
+    COMMAND_ERROR_IS_FATAL ANY)
+  if(EXISTS "${release}/template/cmake/px/px.cmake")
+    file(COPY "${release}/template/" DESTINATION "${dir}")
     set(made_from v${latest})
   endif()
+  file(REMOVE_RECURSE "${release}")
 endif()
 if(NOT made_from)
-  file(REMOVE_RECURSE "${dir}")
-  file(MAKE_DIRECTORY "${dir}")
-  run(${CMAKE_COMMAND} -D "PX_GIT_REPOSITORY=${PX_REPO}" -P "${REPO}/new.cmake")
+  execute_process(COMMAND "${PX}" init compat WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
   file(READ "${dir}/cmake/px/px.cmake" loader)
   string(REGEX REPLACE "\nset\\(__px_version [^)]*\\)" "\nset(__px_version ${major}.0.0)" loader "${loader}")
   file(WRITE "${dir}/cmake/px/px.cmake" "${loader}")
@@ -57,14 +60,13 @@ message("template_compat: project from the template of ${made_from}")
 
 set(ENV{PX_DIR} "${REPO}/framework")
 set(ENV{PX_DEPS_DIR} "${DEPS}")
-set(ENV{PX_GIT_REPOSITORY} "${PX_REPO}")
-run(just upgrade ${PX_VERSION})
+run("${PX}" upgrade)
 file(STRINGS "${dir}/cmake/px/px.cmake" line REGEX "^set\\(__px_version ")
 if(NOT line STREQUAL "set(__px_version ${PX_VERSION})")
-  message(FATAL_ERROR "just upgrade left cmake/px/px.cmake at '${line}', not ${PX_VERSION}")
+  message(FATAL_ERROR "px upgrade left cmake/px/px.cmake at '${line}', not ${PX_VERSION}")
 endif()
-# format_check: template_compat_format, as CI's compiler jobs lack the pinned clang-format.
-foreach(args "add_lib util STATIC" "add_exe app" "build" "run app" "strict=true build" "test" "list all")
+# The format check: template_compat_format, as CI's compiler jobs lack the pinned clang-format.
+foreach(args "new util --static" "new app" "build" "run app" "build --strict" "test" "list")
   separate_arguments(args)
-  run(just ${args})
+  run("${PX}" ${args})
 endforeach()

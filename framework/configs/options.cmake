@@ -30,7 +30,7 @@ endif()
 
 set_property(CACHE PX_DEPS_BUILD_TYPE PROPERTY STRINGS Debug Release RelWithDebInfo MinSizeRel)
 
-# Checks requested (-D, or just's strict=/asan=/...). They stay in the cache
+# Checks requested (-D, or px's --strict/--asan/...). They stay in the cache
 # until set again; sanitizers.cmake rejects bad combinations.
 set(__checks "")
 foreach(__check ASAN UBSAN TSAN MSAN LSAN)

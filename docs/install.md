@@ -1,8 +1,8 @@
 # Install and package
 
 ```sh
-just preset=release install      # into .install/release/
-just preset=release package      # .tar.gz (.zip on Windows) in .build/release/packages/
+px install --release      # into .install/release/
+px package --release      # .tar.gz (.zip on Windows) in .build/release/packages/
 ```
 
 The install tree has your exes, libraries, public headers and a CMake package.

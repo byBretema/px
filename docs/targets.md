@@ -27,7 +27,7 @@ px_make_test(test_util DEPS myproj::util)
   (`MYPROJ_UTIL_API int add(int, int);`). Symbols are
   hidden by default, and an unmarked function of a SHARED lib can't be linked
   by its users. In a STATIC lib the macro is empty, so switching the type
-  needs no code change. `just add_lib` writes the include for you.
+  needs no code change. `px new <name> --lib` writes the include for you.
 - A library's headers are included as `<project>/<name>/<path in its
   directory>`: `projects/util/geo/vec.hpp` is `#include "myproj/util/geo/vec.hpp"`,
   and is installed as `include/myproj/util/geo/vec.hpp`. The prefix is unique
@@ -37,7 +37,7 @@ px_make_test(test_util DEPS myproj::util)
   libraries it links. Inside a library, relative includes (`"vec.hpp"`) work
   too. `verify_headers` builds each public header on its own.
 - New directories must be added to `projects/CMakeLists.txt`
-  (`add_subdirectory(<name>)`); `just add_exe` and `just add_lib` do it for
+  (`add_subdirectory(<name>)`); `px new` does it for
   you.
 
 What every target gets without asking:

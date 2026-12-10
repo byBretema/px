@@ -1,4 +1,4 @@
-# Loads px, before project(). Owned by px: `just upgrade` replaces cmake/px/.
+# Loads px, before project(). Owned by px: `px upgrade` replaces cmake/px/.
 # In order:
 #   1. PX_DIR (cache or env): a px checkout's framework/ dir, for px work;
 #   2. an installed px (find_package);
