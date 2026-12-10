@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 from importlib.metadata import distribution
 from pathlib import Path
 from typing import NoReturn
@@ -381,6 +382,25 @@ def cmd_self_update(args):
     tag = args.version
     if tag and tag[0].isdigit():
         tag = "v" + tag
+    # A GitHub repo: its latest release, which CI publishes only once every
+    # job passed (its tag comes first); elsewhere, the highest tag.
+    github = re.fullmatch(r"https://github\.com/([^/]+)/([^/]+?)(?:\.git)?/?", repo)
+    if not tag and github:
+        url = f"https://github.com/{github[1]}/{github[2]}/releases/latest"
+        try:
+            # Redirects to .../releases/tag/<tag>, or to .../releases without one.
+            with urllib.request.urlopen(url, timeout=30) as page:
+                landed = page.geturl()
+        except OSError as e:
+            die(f"cannot read {url}: {e}")
+        m = re.search(r"/releases/tag/(v\d+\.\d+\.\d+)$", landed)
+        if not m:
+            die(f"no release in {url}: `px self update <version>` installs a tag")
+        tag = m.group(1)
+        # A tag installed by name may be ahead of the release.
+        if numbers(tag[1:]) < numbers(VERSION):
+            print(f"px: px {VERSION} is newer than the latest release ({tag})")
+            return
     if not tag:
         refs = subprocess.run([git(), "ls-remote", "--tags", "--refs", repo, "v*"], capture_output=True, text=True,
                               env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
@@ -469,7 +489,7 @@ def parser():
     self_sub = s.add_subparsers(dest="self_command", required=True, metavar="<command>")
     s = self_sub.add_parser("update", help="install the latest px release, or the given one",
                             description="Install the latest px release, or the given one, with uv.")
-    s.add_argument("version", nargs="?", help="0.5.0 or v0.5.0 (default: the latest)")
+    s.add_argument("version", nargs="?", help="0.5.0 or v0.5.0 (default: the latest release)")
     return top, sub.choices
 
 

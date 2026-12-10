@@ -3,6 +3,13 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.5.2
+
+- `px self update` installs the latest GitHub Release, which CI publishes
+  only once every job passed, instead of the highest tag (pushed before
+  CI runs). A repo outside GitHub still gets its highest tag; a version
+  given by name installs that tag.
+
 ## 0.5.1
 
 - **New** `px set-remote <url>`: sets the project repo's `origin` (added, or
