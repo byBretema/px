@@ -125,10 +125,11 @@ build *targets: _config
     echo "- - - - - - - - - - - - - - - - - [ BUILD ] - - - - - - - - - - - - - - - - -"
     echo
 
+    # ${a[@]+...}: an empty array is unbound under set -u in bash 3.2 (macOS).
     cmake_args=()
     [[ -n "{{ build_flags }}" ]] && cmake_args+=({{ build_flags }})
     [[ -n "{{ targets }}"     ]] && cmake_args+=(--target {{ targets }})
-    cmake --build --preset {{ preset }} -j "$(just _num_of_jobs)" "${cmake_args[@]}"
+    cmake --build --preset {{ preset }} -j "$(just _num_of_jobs)" ${cmake_args[@]+"${cmake_args[@]}"}
 
 # Builds and runs an executable with args
 [no-exit-message]

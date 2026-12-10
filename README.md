@@ -18,7 +18,7 @@ docs/         the details
 ## Requirements
 
 - CMake 3.28+, Ninja, git, a C++23 compiler.
-- Optional: [just](https://github.com/casey/just), ccache, mold, clang-format, clang-tidy, a coverage
+- Optional: [just](https://github.com/casey/just) 1.27+, ccache, mold, clang-format, clang-tidy, a coverage
   tool ([Coverage](docs/configuration.md#coverage)).
 
 Linux is the primary platform (CI: Ubuntu 24.04, GCC and Clang); Windows

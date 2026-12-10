@@ -20,6 +20,9 @@ To move a 0.4 project (one time; later, `just upgrade` does it):
   release of the project's major, or the given one; prints the CHANGELOG
   sections in between and lists your template files the release has
   otherwise.
+- `just` 1.27 or newer: older ones run imported recipes in `cmake/px/`
+  (Ubuntu 24.04's apt has 1.21: install from just.systems or cargo).
+- `just build` with no targets works with macOS's bash 3.2.
 - `just add_lib` writes its header clang-formatted (`namespace <name> {}`),
   so `just format_check` passes on a new lib.
 
