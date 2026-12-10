@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 # Laid over the template (tests/prepare.cmake) next to the libs_with_deps
 # copy, which it nests.
-include(cmake/px.cmake)
+include(cmake/px/px.cmake)
 
 px_pre_project(PX_VERSION 0.1)
 project(nest)

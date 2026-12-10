@@ -13,10 +13,10 @@ set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
 # The template's bootstrap fetches tag v<its version>: it must be px's own.
 include("${repo}/framework/version.cmake")
-file(STRINGS "${repo}/template/cmake/px.cmake" line REGEX "^set\\(__px_version ")
+file(STRINGS "${repo}/template/cmake/px/px.cmake" line REGEX "^set\\(__px_version ")
 string(REGEX MATCH "[0-9][0-9.]*" template_version "${line}")
 if(NOT template_version VERSION_EQUAL PX_VERSION)
-  message(FATAL_ERROR "template/cmake/px.cmake has px ${template_version}, framework/version.cmake ${PX_VERSION}: keep them equal")
+  message(FATAL_ERROR "template/cmake/px/px.cmake has px ${template_version}, framework/version.cmake ${PX_VERSION}: keep them equal")
 endif()
 # New projects are written for this px: the template declares its major.minor.
 string(REGEX MATCH "^[0-9]+\\.[0-9]+" px_major_minor "${PX_VERSION}")
@@ -355,13 +355,15 @@ if(NOT WIN32)
     PASS_REGULAR_EXPRESSION "px +-> ${px_version_regex} \\([^)]*/\\.deps/px-v${px_version_regex}/framework\\)\n[^\n]*Project +-> newproj\n"
     FAIL_REGULAR_EXPRESSION "CMake Error")
 
-  # The latest released template of this major (minor in 0.x), through its own
-  # justfile, against this checkout's px: what the Stability promise covers.
+  # A project from the latest released template of this major (minor in 0.x),
+  # upgraded by its own `just upgrade` to this checkout, then used through its
+  # justfile: what the Stability promise covers.
   find_program(just_exe just)
   if(just_exe)
     add_test(NAME template_compat COMMAND ${CMAKE_COMMAND} -D "OUT=${CMAKE_CURRENT_BINARY_DIR}"
-      -D "REPO=${repo}" -D "DEPS=${deps_dir}" -P "${CMAKE_CURRENT_SOURCE_DIR}/template_compat.cmake")
-    set_tests_properties(template_compat PROPERTIES SKIP_REGULAR_EXPRESSION "no release matches")
+      -D "REPO=${repo}" -D "PX_REPO=${px_repo}" -D "DEPS=${deps_dir}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/template_compat.cmake")
+    set_tests_properties(template_compat PROPERTIES FIXTURES_REQUIRED new_project_px_repo_done)
   endif()
 endif()
 

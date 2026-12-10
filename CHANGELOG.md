@@ -3,8 +3,23 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
-## 0.4.1
+## 0.5.0
 
+px's parts of the template move to `cmake/px/`, which `just upgrade` replaces
+with a release's: px upgrades then bring their recipes, presets and loader
+fixes along. Your `justfile` and `CMakePresets.json` keep only what you add.
+To move a 0.4 project (one time; later, `just upgrade` does it):
+1. copy the 0.5.0 template's `cmake/px/` into `cmake/`, and delete
+   `cmake/px.cmake`;
+2. in `CMakeLists.txt`, `include(cmake/px.cmake)` becomes
+   `include(cmake/px/px.cmake)`;
+3. replace `justfile` and `CMakePresets.json` with the template's, then add
+   back recipes or presets of your own below the `import` / `include`.
+
+- **New** `just upgrade [version]`: replaces `cmake/px/` with the latest
+  release of the project's major, or the given one; prints the CHANGELOG
+  sections in between and lists your template files the release has
+  otherwise.
 - `just add_lib` writes its header clang-formatted (`namespace <name> {}`),
   so `just format_check` passes on a new lib.
 

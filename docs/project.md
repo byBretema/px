@@ -4,9 +4,10 @@
 
 ```
 CMakeLists.txt        project name, version, and the px calls (see below)
-justfile              shortcuts
-CMakePresets.json     build presets
-cmake/px.cmake        loads px (below)
+justfile              shortcuts: px's (imported), then yours
+CMakePresets.json     build presets: px's (included), then yours
+cmake/px/             owned by px, replaced by `just upgrade`: px.cmake loads
+                      px (below), px.just the recipes, presets.json the presets
 cmake/deps.cmake      the third-party dependencies, one block each
 cmake/deps.lock       the commit each one resolved to (written by configure)
 cmake/patches/        local changes to dependencies
@@ -22,7 +23,7 @@ The root `CMakeLists.txt` is all the top-level CMake a project needs:
 
 ```cmake
 cmake_minimum_required(VERSION 3.28)
-include(cmake/px.cmake)
+include(cmake/px/px.cmake)
 
 px_pre_project(PX_VERSION x.y)   # the px it was written for
 project(myproj VERSION 1.0.0)
@@ -42,15 +43,29 @@ the name of the installed package (`find_package(myproj)`).
 
 ## Loading px
 
-The template loads px through `cmake/px.cmake`, before `project()`, from the
+The template loads px through `cmake/px/px.cmake`, before `project()`, from the
 first of:
 1. `PX_DIR`: a px `framework/` dir (cache variable, or the `PX_DIR`
    environment variable for both CMake and `just`);
 2. an installed px, found by `find_package(px <version>)`, `<version>` being
-   `__px_version` in `cmake/px.cmake` (the release the project was made from);
+   `__px_version` in `cmake/px/px.cmake` (the release of its `cmake/px/`);
 3. `PX_GIT_TAG` (default `v<version>`) of `PX_GIT_REPOSITORY`, fetched once into
    the deps dir as `px-<tag>`. A fetched copy is never updated, so the tag
-   must not move: change `PX_GIT_TAG` to upgrade.
+   must not move.
+
+## Upgrading px
+
+```sh
+just upgrade            # the latest release of the project's major
+just upgrade 1.4.0      # that release (another major too)
+```
+
+It replaces `cmake/px/` with the release's (so the project then loads that
+px) and prints the CHANGELOG sections in between. Your files stay as they
+are; it lists those the release's template has otherwise (`.clang-format`,
+`.clang-tidy`, `.gitignore`, the CI workflow, `justfile`,
+`CMakePresets.json`), to compare if you like. Once the project builds with
+it, raise `px_pre_project(PX_VERSION x.y)`.
 
 A copy kept inside this repo needs `PX_DIR=<repo>/framework`, or it fetches
 the tagged px instead of the local one.
@@ -82,14 +97,11 @@ same major. What that covers:
   `cmake/patches/`;
 - `just` recipes and their variables, the presets `debug`, `profile` and
   `release`, and the options of `new.sh` / `new.ps1`;
-- what a project's copies of `justfile`, `CMakePresets.json` and
-  `cmake/px.cmake` rely on, as a newer px doesn't update them: the scripts
-  `utils/format.cmake` (`CHECK`), `utils/crash.cmake` (`NAME`, `MODE`,
-  `STATE`) and `utils/new_target.cmake` (`NAME`, `TYPE`) in px's dir;
-  `PX_ACTIVE_PRESET` and the `.build/active_preset` it writes (lines:
-  preset, build dir, px dir); `<build>/exe/<name>` (the exe's path); and
-  `PX_DIR`, `PX_DEPS_DIR`, `PX_GIT_TAG`, `PX_GIT_REPOSITORY` with px fetched
-  into `<deps>/px-<tag>`.
+- how a project's own files reach `cmake/px/`: `include(cmake/px/px.cmake)`,
+  the `justfile`'s `import 'cmake/px/px.just'`, the `CMakePresets.json`'s
+  `include`, and `just upgrade`;
+- an older `cmake/px/` of the same major keeps working with a newer px
+  (installed, or `PX_DIR`), until `just upgrade`.
 
 Within a major, these only grow: a release may add a function, keyword,
 option or recipe, but never removes or renames one, nor changes what it

@@ -11,6 +11,6 @@
   top-level project.
 - **px inside px**: deps are shared, and the first import of a dependency
   wins, so both projects use the same copy. px itself is loaded once too:
-  the child's `cmake/px.cmake` gets the parent's px, and configure stops if
+  the child's `cmake/px/px.cmake` gets the parent's px, and configure stops if
   it isn't a version the child accepts. The child's executables are prefixed
   with its project name (`child_app`) so names don't collide.

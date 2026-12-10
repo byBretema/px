@@ -46,11 +46,13 @@ these setups in them, named after what they check:
 - `new_project_*`: a project made by `new.cmake` from a local git repo of
   this checkout, plus a lib and an exe from `add_lib`/`add_exe`; its first
   configure fetches px at its latest tag, then it builds, headers checked;
-- `template_compat`: the latest released template of this px's major
-  (minor in 0.x), made by `new.cmake`, driven by its own `justfile` (add a
-  lib and an exe, build, run, strict build, test, format check, list)
-  against this checkout's framework: what a project that upgrades px keeps
-  using. Skipped before the first such release, and without `just`;
+- `template_compat`: a project from the latest released template of this
+  px's major (minor in 0.x), made by `new.cmake`, upgraded by its own `just
+  upgrade` to this checkout (the local repo `new_project_*` uses), then
+  driven by its `justfile` (add a lib and an exe, build, run, strict build,
+  test, format check, list). Before the first such release with `cmake/px/`,
+  the project comes from this checkout with `cmake/px/` marked older. Not
+  without `just`;
 - `header_visibility_*`: a template project (`just prepare header_visibility`)
   where an exe that doesn't link a lib can't include its headers, and a
   deleted header's stub is gone after the next configure.
@@ -87,7 +89,7 @@ then `ctest --test-dir .build/tests -j 4`.
 
 1. Add the version's section to `CHANGELOG.md` (`## X.Y.Z`).
 2. `just publish_tag X.Y.Z`: sets the version in `framework/version.cmake`
-   and the template's `cmake/px.cmake` (`__px_version`) and its
+   and the template's `cmake/px/px.cmake` (`__px_version`) and its
    `px_pre_project(PX_VERSION X.Y)`, commits everything
    as `vX.Y.Z`, tags it and pushes the branch and the tag.
 3. CI checks that the tag matches `framework/version.cmake`. Once every job

@@ -1,0 +1,116 @@
+# cmake [-D VERSION=<x.y.z>] -P upgrade.cmake, from a px project's root
+# (`just upgrade`). Replaces cmake/px/ (owned by px: px.cmake, px.just,
+# presets.json) with a px release's, by default the latest of the project's
+# major, and prints the CHANGELOG sections in between. The project's own
+# files stay: px_pre_project(PX_VERSION) is raised by hand once the code is
+# adapted.
+cmake_minimum_required(VERSION 3.28)
+
+# In script mode the current source dir is the working dir.
+set(root "${CMAKE_CURRENT_SOURCE_DIR}")
+set(own "${root}/cmake/px")
+if(NOT EXISTS "${own}/px.cmake")
+  message(FATAL_ERROR "no cmake/px/px.cmake in ${root}: run it from a px project's root")
+endif()
+file(READ "${own}/px.cmake" loader)
+if(NOT loader MATCHES "\nset\\(__px_version ([0-9]+)\\.([0-9]+\\.[0-9]+)\\)")
+  message(FATAL_ERROR "cmake/px/px.cmake has no 'set(__px_version x.y.z)' line")
+endif()
+set(major ${CMAKE_MATCH_1})
+set(current ${CMAKE_MATCH_1}.${CMAKE_MATCH_2})
+if(DEFINED ENV{PX_GIT_REPOSITORY})
+  set(repo "$ENV{PX_GIT_REPOSITORY}")
+elseif(loader MATCHES "\n  set\\(PX_GIT_REPOSITORY ([^)\n]+)\\)")
+  set(repo "${CMAKE_MATCH_1}")
+else()
+  message(FATAL_ERROR "cmake/px/px.cmake has no PX_GIT_REPOSITORY default; set it in the environment")
+endif()
+
+find_program(git_exe git REQUIRED)
+# GIT_TERMINAL_PROMPT=0: a wrong URL would ask for credentials and hang.
+set(git ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 "${git_exe}")
+
+if(VERSION MATCHES "^[0-9]")
+  set(tag v${VERSION})
+elseif(VERSION)
+  set(tag ${VERSION})
+else()
+  execute_process(COMMAND ${git} ls-remote --tags --refs "${repo}" "v${major}.*"
+    OUTPUT_VARIABLE refs COMMAND_ERROR_IS_FATAL ANY)
+  string(REGEX MATCHALL "refs/tags/v${major}\\.[0-9]+\\.[0-9]+\n" tags "${refs}")
+  set(latest ${current})
+  foreach(t IN LISTS tags)
+    string(REGEX REPLACE "refs/tags/v|\n" "" version "${t}")
+    if(version VERSION_GREATER latest)
+      set(latest ${version})
+    endif()
+  endforeach()
+  set(tag v${latest})
+endif()
+if(tag STREQUAL "v${current}")
+  message(STATUS "cmake/px/ is already px ${current}")
+  return()
+endif()
+
+message(STATUS "Fetching px ${tag} (${repo})")
+set(tmp "${root}/.px-upgrade")
+file(REMOVE_RECURSE "${tmp}")
+execute_process(COMMAND ${git} init -q "${tmp}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND ${git} -C "${tmp}" fetch -q --depth 1 "${repo}" "${tag}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND ${git} -C "${tmp}" checkout -q FETCH_HEAD COMMAND_ERROR_IS_FATAL ANY)
+if(NOT EXISTS "${tmp}/template/cmake/px/px.cmake")
+  file(REMOVE_RECURSE "${tmp}")
+  message(FATAL_ERROR "px ${tag} has no template/cmake/px/: it predates `just upgrade`")
+endif()
+
+file(REMOVE_RECURSE "${own}")
+file(COPY "${tmp}/template/cmake/px" DESTINATION "${root}/cmake")
+
+# The release notes from the current version up to the new one.
+string(REGEX REPLACE "^v" "" new "${tag}")
+if(EXISTS "${tmp}/CHANGELOG.md" AND new MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+  file(READ "${tmp}/CHANGELOG.md" log)
+  # Sections run from one "\n## " to the next; the appended one ends the last.
+  string(APPEND log "\n## ")
+  set(notes "")
+  string(FIND "${log}" "\n## " pos)
+  while(NOT pos EQUAL -1)
+    math(EXPR pos "${pos} + 1")
+    string(SUBSTRING "${log}" ${pos} -1 log)
+    string(FIND "${log}" "\n## " pos)
+    if(pos EQUAL -1)
+      break()
+    endif()
+    string(SUBSTRING "${log}" 0 ${pos} section)
+    if(section MATCHES "^## ([0-9]+\\.[0-9]+\\.[0-9]+)" AND CMAKE_MATCH_1 VERSION_GREATER current
+        AND NOT CMAKE_MATCH_1 VERSION_GREATER new)
+      string(APPEND notes "${section}\n")
+    endif()
+  endwhile()
+  if(notes)
+    message("${notes}")
+  endif()
+endif()
+
+# The project's own copies of template files: px leaves them, but says which
+# the release's template has otherwise.
+set(differ "")
+foreach(file .clang-format .clang-tidy .gitignore .github/workflows/ci.yml justfile CMakePresets.json)
+  if(EXISTS "${root}/${file}" AND EXISTS "${tmp}/template/${file}")
+    file(SHA256 "${root}/${file}" mine)
+    file(SHA256 "${tmp}/template/${file}" theirs)
+    if(NOT mine STREQUAL theirs)
+      string(APPEND differ "\n  ${file}")
+    endif()
+  endif()
+endforeach()
+file(REMOVE_RECURSE "${tmp}")
+
+string(REGEX MATCH "^[0-9]+\\.[0-9]+" major_minor "${new}")
+message(STATUS "cmake/px/ upgraded from px ${current} to ${tag}.")
+if(differ)
+  message(STATUS "Yours, unchanged, differ from ${tag}'s template (compare if you like):${differ}")
+endif()
+if(major_minor)
+  message(STATUS "Once the project builds with it, set px_pre_project(PX_VERSION ${major_minor}) in CMakeLists.txt.")
+endif()
