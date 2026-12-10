@@ -363,7 +363,11 @@ if(NOT WIN32)
     add_test(NAME template_compat COMMAND ${CMAKE_COMMAND} -D "OUT=${CMAKE_CURRENT_BINARY_DIR}"
       -D "REPO=${repo}" -D "PX_REPO=${px_repo}" -D "DEPS=${deps_dir}"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/template_compat.cmake")
-    set_tests_properties(template_compat PROPERTIES FIXTURES_REQUIRED new_project_px_repo_done)
+    set_tests_properties(template_compat PROPERTIES
+      FIXTURES_REQUIRED new_project_px_repo_done FIXTURES_SETUP template_compat_done)
+    add_test(NAME template_compat_format COMMAND just format_check)
+    set_tests_properties(template_compat_format PROPERTIES FIXTURES_REQUIRED template_compat_done
+      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/compat" ENVIRONMENT_MODIFICATION "PX_DIR=set:${repo}/framework")
   endif()
 endif()
 

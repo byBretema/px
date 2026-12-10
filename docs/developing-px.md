@@ -50,7 +50,7 @@ these setups in them, named after what they check:
   px's major (minor in 0.x), made by `new.cmake`, upgraded by its own `just
   upgrade` to this checkout (the local repo `new_project_*` uses), then
   driven by its `justfile` (add a lib and an exe, build, run, strict build,
-  test, format check, list). Before the first such release with `cmake/px/`,
+  test, list; `template_compat_format`: format check). Before the first such release with `cmake/px/`,
   the project comes from this checkout with `cmake/px/` marked older. Not
   without `just`;
 - `header_visibility_*`: a template project (`just prepare header_visibility`)
