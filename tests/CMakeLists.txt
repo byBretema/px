@@ -354,6 +354,15 @@ if(NOT WIN32)
     ENVIRONMENT_MODIFICATION PX_DIR=unset:
     PASS_REGULAR_EXPRESSION "px +-> ${px_version_regex} \\([^)]*/\\.deps/px-v${px_version_regex}/framework\\)\n[^\n]*Project +-> newproj\n"
     FAIL_REGULAR_EXPRESSION "CMake Error")
+
+  # The latest released template of this major (minor in 0.x), through its own
+  # justfile, against this checkout's px: what the Stability promise covers.
+  find_program(just_exe just)
+  if(just_exe)
+    add_test(NAME template_compat COMMAND ${CMAKE_COMMAND} -D "OUT=${CMAKE_CURRENT_BINARY_DIR}"
+      -D "REPO=${repo}" -D "DEPS=${deps_dir}" -P "${CMAKE_CURRENT_SOURCE_DIR}/template_compat.cmake")
+    set_tests_properties(template_compat PROPERTIES SKIP_REGULAR_EXPRESSION "no release matches")
+  endif()
 endif()
 
 # One ccache for all, outside the fixture sources.

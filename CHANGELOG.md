@@ -3,6 +3,11 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.4.1
+
+- `just add_lib` writes its header clang-formatted (`namespace <name> {}`),
+  so `just format_check` passes on a new lib.
+
 ## 0.4.0
 
 Template `justfile` review before 1.0; copy the new `justfile` into your

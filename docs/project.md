@@ -80,7 +80,16 @@ same major. What that covers:
   `<project>/<name>/export.hpp`, the `coverage` and `verify_headers` targets;
 - files: the project layout above, `cmake/deps.cmake`, `cmake/deps.lock`,
   `cmake/patches/`;
-- `just` recipes and their variables.
+- `just` recipes and their variables, the presets `debug`, `profile` and
+  `release`, and the options of `new.sh` / `new.ps1`;
+- what a project's copies of `justfile`, `CMakePresets.json` and
+  `cmake/px.cmake` rely on, as a newer px doesn't update them: the scripts
+  `utils/format.cmake` (`CHECK`), `utils/crash.cmake` (`NAME`, `MODE`,
+  `STATE`) and `utils/new_target.cmake` (`NAME`, `TYPE`) in px's dir;
+  `PX_ACTIVE_PRESET` and the `.build/active_preset` it writes (lines:
+  preset, build dir, px dir); `<build>/exe/<name>` (the exe's path); and
+  `PX_DIR`, `PX_DEPS_DIR`, `PX_GIT_TAG`, `PX_GIT_REPOSITORY` with px fetched
+  into `<deps>/px-<tag>`.
 
 Within a major, these only grow: a release may add a function, keyword,
 option or recipe, but never removes or renames one, nor changes what it
@@ -91,7 +100,7 @@ replaces it.
 
 Anything else is internal and may change in any release: names starting
 with `_` (CMake functions, variables, properties, `just` recipes), and the
-files px keeps for itself (`.build/active_preset`, `.deps/*.stamp`).
+files px keeps for itself (`.deps/*.stamp`).
 
 ## Cleaning
 

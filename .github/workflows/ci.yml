@@ -76,7 +76,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build ccache mold libcurl4-openssl-dev libssl-dev libclang-rt-18-dev clang-tidy llvm-18
+          sudo apt-get install -y --no-install-recommends ninja-build just ccache mold libcurl4-openssl-dev libssl-dev libclang-rt-18-dev clang-tidy llvm-18
           pipx install gcovr
 
       # TSan aborts ("unexpected memory mapping") when ASLR entropy is above
@@ -182,7 +182,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install tools
-        run: brew install ninja
+        run: brew install ninja just
 
       - name: Test
         run: |
