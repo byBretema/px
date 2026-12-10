@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 include(cmake/px/px.cmake)
 
-px_pre_project(PX_VERSION 0.4)
+px_pre_project(PX_VERSION 0.5)
 project(myproj VERSION 0.1.0 DESCRIPTION "")
 px_post_project()
 
