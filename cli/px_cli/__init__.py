@@ -175,7 +175,8 @@ class Project:
     def script(self, name, *defs):
         call(["cmake", *[a for d in defs for a in ("-D", d)], "-P", self.px_dir() / "utils" / name], cwd=self.root)
 
-    def build(self, targets=()):
+    def build(self, targets=(), native=()):
+        """native: args for the build tool (Ninja, make), after cmake's `--`."""
         self.configure()
         banner("BUILD")
         cmd = ["cmake", "--build", "--preset", self.preset, "-j", self.jobs()]
@@ -183,7 +184,22 @@ class Project:
             cmd.append("--clean-first")
         if targets:
             cmd += ["--target", *targets]
+        native = [*self.keep_going(), *native]
+        if native:
+            cmd += ["--", *native]
         call(cmd, cwd=self.root)
+
+    def keep_going(self):
+        if not getattr(self.args, "keep_going", False):
+            return []
+        cache = Path(self.active[1]) / "CMakeCache.txt"
+        m = re.search(r"^CMAKE_GENERATOR:INTERNAL=(.*)$", cache.read_text(errors="replace"), re.M)
+        generator = m.group(1) if m else ""
+        if "Ninja" in generator:
+            return ["-k", "0"]
+        if "Makefiles" in generator:
+            return ["-k"]
+        die(f"-k: not known for the {generator or 'unknown'} generator: pass its own flag after `--`")
 
     def names(self, pattern):
         """Dirs under projects/ whose CMakeLists.txt holds pattern."""
@@ -217,7 +233,7 @@ def cmd_config(p, args, rest):
 
 
 def cmd_build(p, args, rest):
-    p.build(args.targets)
+    p.build(args.targets, rest)
 
 
 def cmd_run(p, args, rest):
@@ -235,7 +251,7 @@ def cmd_run(p, args, rest):
 def cmd_test(p, args, rest):
     p.build(args.tests)
     print()
-    cmd = ["ctest", "--preset", p.preset]
+    cmd = ["ctest", "--preset", p.preset, *rest]
     if args.tests:
         cmd += ["-R", f"^({'|'.join(args.tests)})$"]
     proc = subprocess.Popen(cmd, cwd=p.root, stdout=subprocess.PIPE, text=True, errors="replace")
@@ -348,19 +364,32 @@ def cmd_init(args):
         die(f"the project's name (its dir's, '-' made '_'): a letter, then letters, digits or '_'; got '{dest.name}'")
     if not args.force and dest.is_dir() and any(e.name != ".git" for e in dest.iterdir()):
         if not sys.stdin.isatty():
-            die(f"{dest} isn't empty: --force to go on, replacing files named like the template's")
-        answer = input(f"px: {dest} isn't empty; files named like the template's will be replaced. Continue? [y/N] ")
+            die(f"{dest} isn't empty: --force to add the template's files, keeping the ones it has")
+        answer = input(f"px: {dest} isn't empty; the template's files are added, its own kept. Continue? [y/N] ")
         if not answer.lower().startswith("y"):
             die("aborted")
     git_exe = git()
 
+    # The dir's own files win: merging them (.gitignore, a CMakeLists.txt) is the user's call.
+    kept = []
     dest.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(TEMPLATE, dest, dirs_exist_ok=True)
-    # newline="": kept as shipped.
-    with open(dest / "CMakeLists.txt", encoding="utf-8", newline="") as f:
-        root = f.read()
-    with open(dest / "CMakeLists.txt", "w", encoding="utf-8", newline="") as f:
-        f.write(re.sub(r"project\(myproj( |\))", rf"project({name}\1", root))
+    for src in sorted(TEMPLATE.rglob("*")):
+        rel = src.relative_to(TEMPLATE)
+        out = dest / rel
+        if src.is_dir():
+            out.mkdir(parents=True, exist_ok=True)
+        elif out.exists():
+            kept.append(rel.as_posix())
+        else:
+            shutil.copy2(src, out)
+    if "CMakeLists.txt" not in kept:
+        # newline="": kept as shipped.
+        with open(dest / "CMakeLists.txt", encoding="utf-8", newline="") as f:
+            root = f.read()
+        with open(dest / "CMakeLists.txt", "w", encoding="utf-8", newline="") as f:
+            f.write(re.sub(r"project\(myproj( |\))", rf"project({name}\1", root))
+    if kept:
+        print(f"px: kept the dir's own {', '.join(kept)}: merge in the template's by hand ({TEMPLATE})")
 
     # Not inside an existing repo (a monorepo's projects/): it already tracks the dir.
     inside = subprocess.run([git_exe, "-C", dest, "rev-parse", "--is-inside-work-tree"], capture_output=True)
@@ -446,6 +475,8 @@ def parser():
 
     build = argparse.ArgumentParser(add_help=False, parents=[preset, checks])
     build.add_argument("--clean-first", action="store_true", help="clean the targets before building them")
+    build.add_argument("-k", "--keep-going", action="store_true",
+                       help="build on after errors, to see them all (Ninja, Makefiles)")
 
     def add(name, func, help, parents=(), **kw):
         s = sub.add_parser(name, help=help, description=help, parents=list(parents), **kw)
@@ -456,7 +487,7 @@ def parser():
                        description="New px project in <name>/, or in the current dir, named after its dir.")
     s.add_argument("name", nargs="?", help="made in <name>/, which also names it and its lib namespace (- made _)")
     s.add_argument("-f", "--force", action="store_true",
-                   help="go on in a dir that isn't empty, replacing files named like the template's")
+                   help="go on in a dir that isn't empty: the template's files are added, its own kept")
     s.set_defaults(func=None)
 
     s = add("new", cmd_new, "new target in projects/<name>/: an executable unless a lib kind is given")
@@ -468,9 +499,11 @@ def parser():
 
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, checks])
-    add("build", cmd_build, "build the given targets, or all", [build]).add_argument("targets", nargs="*")
+    add("build", cmd_build, "build the given targets, or all: px build [<targets>] [-- <build tool args>]",
+        [build]).add_argument("targets", nargs="*")
     add("run", cmd_run, "build and run an executable: px run <name> [-- <args>]", [build]).add_argument("target")
-    add("test", cmd_test, "build and run the given tests, or all", [build]).add_argument("tests", nargs="*")
+    add("test", cmd_test, "build and run the given tests, or all: px test [<tests>] [-- <ctest args>]",
+        [build]).add_argument("tests", nargs="*")
     add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [checks])
     add("install", cmd_install, "install tree into the preset's installDir (.install/<preset>/)", [build])
     add("package", cmd_package, "CPack archive of the install tree (<build>/packages/)", [build])
@@ -501,7 +534,8 @@ def parser():
 
 def main():
     argv = sys.argv[1:]
-    # After `--`: the program's args (px run app -- <args>).
+    # After `--`: the program's (px run app -- <args>), the build tool's
+    # (px build -- -d explain) or ctest's (px test -- --output-junit x.xml).
     rest = []
     if "--" in argv:
         i = argv.index("--")
@@ -514,8 +548,8 @@ def main():
         hint = f"did you mean `px {close[0]}`? " if close else ""
         die(f"no command '{command}': {hint}(px -h lists them)")
     args = top.parse_args(argv)
-    if rest and args.command != "run":
-        die(f"`--` args are for `px run` only, got them for `px {args.command}`")
+    if rest and args.command not in ("build", "run", "test"):
+        die(f"`--` args are for `px build`, `px run` and `px test` only, got them for `px {args.command}`")
     os.environ.setdefault("NINJA_STATUS", "[%p] ")
     try:
         if args.command == "init":

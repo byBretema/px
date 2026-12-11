@@ -22,3 +22,9 @@ get_target_property(lto linked INTERPROCEDURAL_OPTIMIZATION_RELEASE)
 if(NOT lto STREQUAL "OFF")
   message(FATAL_ERROR "linked: NO_LTO left INTERPROCEDURAL_OPTIMIZATION_RELEASE ${lto}")
 endif()
+# LTO is set on or off on each own target, never through the directory
+# variables other targets (Qt's resource objects) would inherit.
+get_target_property(lto legacy INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+if(lto MATCHES "NOTFOUND$" OR DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+  message(FATAL_ERROR "legacy: LTO not set on the target (${lto}), or set for the directory")
+endif()

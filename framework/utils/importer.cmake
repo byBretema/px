@@ -8,8 +8,8 @@
 #   OPTIONS          KEY=VALUE cache entries for the dep's own CMake
 #   DEFINES          macros for px targets using the dep; the dep's own build
 #                    never sees them (ABI switches go in OPTIONS)
-#   PATCH            .patch/.diff files or CMake scripts, applied in order;
-#                    see cmake/patches/README.md
+#   PATCH            .patch/.diff files or CMake scripts (PX_DEP_SOURCE_DIR:
+#                    the checkout), applied in order; see cmake/patches/README.md
 #   BUILD_TYPE       overrides PX_DEPS_BUILD_TYPE
 #   COMPILERS        minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   PACKAGE          find_package name, when it isn't <ns>
@@ -97,11 +97,26 @@ function(px_import_dependency qualified)
   if(len GREATER 1)
     px_log_fatal("px_import_dependency(${qualified}): one source only, got ${sources}")
   endif()
-  foreach(required url ARG_TAG ARG_INCLUDE_DIR)
-    if("${${required}}" STREQUAL "")
-      px_log_fatal("px_import_dependency(${qualified}): needs a source (REPOSITORY/GITHUB/GITLAB/BITBUCKET), TAG and INCLUDE_DIR")
-    endif()
-  endforeach()
+  set(missing "")
+  if(NOT url)
+    list(APPEND missing "a source (REPOSITORY, GITHUB, GITLAB or BITBUCKET)")
+  endif()
+  if("${ARG_TAG}" STREQUAL "")
+    list(APPEND missing TAG)
+  endif()
+  if("${ARG_INCLUDE_DIR}" STREQUAL "")
+    list(APPEND missing "INCLUDE_DIR (relative to the repo root, . for the root)")
+  endif()
+  if(missing)
+    list(JOIN missing ", " missing)
+    px_log_fatal("px_import_dependency(${qualified}): needs ${missing}")
+  endif()
+  # Cache entries for the dep's own configure, which runs long before generation.
+  if(ARG_OPTIONS MATCHES "\\$<")
+    px_log_fatal("px_import_dependency(${qualified}): OPTIONS can't hold generator expressions "
+      "(they are cache entries the dep's configure reads): compute a plain variable first, e.g. "
+      "if(<cond>) set(x ON) endif(), then OPTIONS NAME=\${x}")
+  endif()
 
   __px_check_compilers(${qualified} ${ARG_COMPILERS})
   __px_set_options(${ARG_OPTIONS})
@@ -407,6 +422,10 @@ function(__px_build_dep qualified fetch_id src build_type)
     set(__px_was_${var} "$CACHE{${var}}")
   endforeach()
 
+  # Only own sources in compile_commands.json: deps' would be indexed by
+  # clangd too. Their headers still resolve through own targets' flags.
+  set(CMAKE_EXPORT_COMPILE_COMMANDS OFF)
+
   __px_log_level_to_notice()
   FetchContent_MakeAvailable(${fetch_id})
   __px_log_level_restore()
@@ -578,6 +597,7 @@ function(__px_fetch_source out qualified url ref patch fetch_id dir)
     if(patch_file MATCHES "\\.(patch|diff)$")
       __px_git("${tmp}" apply --whitespace=nowarn "${patch_file}")
     else()
+      set(PX_DEP_SOURCE_DIR "${tmp}")
       set(${fetch_id}_SOURCE_DIR "${tmp}")
       include("${patch_file}")
     endif()

@@ -223,7 +223,11 @@ foreach(case_regex
     "import_two_sources|one[ \n]+source[ \n]+only"
     "export_unknown|'DEPS[ \n]+Qt6'"
     "export_header|export\\.hpp[ \n]+is[ \n]+the[ \n]+name"
-    "source_dir_unknown|not[ \n]+imported[ \n]+with[ \n]+px_import_dependency")
+    "source_dir_unknown|not[ \n]+imported[ \n]+with[ \n]+px_import_dependency"
+    "import_missing|needs[ \n]+INCLUDE_DIR"
+    "import_genex_option|OPTIONS[ \n]+can't[ \n]+hold[ \n]+generator"
+    "no_install_needed|api_misuse_tool[ \n]+is[ \n]+NO_INSTALL,[ \n]+but[ \n]+installed"
+    "moc_header_only|Q_NAMESPACE[ \n]+in[ \n]+receiver\\.hpp")
   string(REPLACE "|" ";" case_regex "${case_regex}")
   list(GET case_regex 0 case)
   list(GET case_regex 1 regex)
@@ -280,6 +284,11 @@ add_test(NAME app_prebuilt_gui_run
   COMMAND ${CMAKE_COMMAND} -D "EXE_FILE=${app}/.build/test/exe/gui" -P "${CMAKE_CURRENT_SOURCE_DIR}/run_exe.cmake")
 add_test(NAME app_prebuilt_install COMMAND ${CMAKE_COMMAND} --install "${app}/.build/test" --prefix "${app}/.install/test")
 set_tests_properties(app_prebuilt_run app_prebuilt_gui_run app_prebuilt_install PROPERTIES FIXTURES_REQUIRED app_prebuilt)
+# Its NO_INSTALL exe: built, but not in the install tree.
+add_test(NAME app_prebuilt_no_install_built COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.build/test/bin/tool${CMAKE_EXECUTABLE_SUFFIX}")
+add_test(NAME app_prebuilt_no_install COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/tool${CMAKE_EXECUTABLE_SUFFIX}")
+set_tests_properties(app_prebuilt_no_install_built PROPERTIES FIXTURES_REQUIRED app_prebuilt)
+set_tests_properties(app_prebuilt_no_install PROPERTIES FIXTURES_REQUIRED app_prebuilt DEPENDS app_prebuilt_install WILL_FAIL TRUE)
 
 # PX_WARNINGS: a level px knows, shown in the configure log.
 add_test(NAME warnings_baseline
@@ -362,6 +371,13 @@ if(NOT WIN32)
   endfunction()
 
   add_full_project(template_example_project)
+
+  # The root compile_commands.json: own sources only, none of a dep's (fmt).
+  add_test(NAME template_example_project_compile_commands COMMAND ${CMAKE_COMMAND} -E cat compile_commands.json)
+  set_tests_properties(template_example_project_compile_commands PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
+    FIXTURES_REQUIRED template_example_project_build_done
+    PASS_REGULAR_EXPRESSION "projects[/\\\\]" FAIL_REGULAR_EXPRESSION "fmtlib_fmt-src")
 
   # With clang-tidy on (tidy=true), the template's .clang-tidy must report
   # the tidy_finding exe: an error when strict, else a warning.

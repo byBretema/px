@@ -17,10 +17,11 @@ px_import_dependency(fmt::fmt
 
 - `<name>.patch` / `<name>.diff`: a git diff, applied with `git apply` at the
   root of the dependency's checkout. Preferred for source changes.
-- `<name>.cmake`: a CMake script, `include()`d with `${<fetch_id>_SOURCE_DIR}`
-  pointing at the checkout (`fetch_id` is the lowercased `org_repo`, e.g.
-  `nemtrif_utfcpp`). Use it for changes a diff expresses badly, such as
-  generated or appended content.
+- `<name>.cmake`: a CMake script, `include()`d with `${PX_DEP_SOURCE_DIR}`
+  pointing at the checkout (use it: relative paths resolve against your
+  project, not the dep). Use it for changes a diff expresses badly, such as
+  generated or appended content, or a whole `CMakeLists.txt` for a dep
+  without one.
 
 ## Lifecycle
 

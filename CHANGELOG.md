@@ -3,6 +3,44 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.7.0
+
+From the follow-up field report of the same Qt application.
+
+Breaking:
+- LTO is set on or off on each target `px_make_*` makes, no longer through
+  the `CMAKE_INTERPROCEDURAL_OPTIMIZATION_*` directory variables: targets
+  made by others (Qt's `BIG_RESOURCES` objects, which LTO broke even with
+  `NO_LTO` on the exe) get none, and setting those variables after
+  `px_post_project()` no longer turns LTO off (configure warns): use
+  `PX_USE_LTO` / `px build --no-lto`, or `NO_LTO`.
+- `px init --force` (or answering yes) in a dir that isn't empty keeps the
+  dir's own files where the template has one of the same name, and lists
+  them, instead of replacing them (a project's `.gitignore`).
+
+New:
+- `NO_INSTALL` on `px_make_exe`/`px_make_lib`: built, but out of
+  `px install` / `px package` (internal tools). An installed target needing
+  one stops configure.
+- `px build -k` (`--keep-going`, Ninja and Makefiles; also on `run`,
+  `test`, `install`, `package`); args after `--` go to the build tool for
+  `px build`, to ctest for `px test` (`--output-junit`).
+- `PX_DEP_SOURCE_DIR` in `.cmake` `PATCH` scripts: the dep's checkout,
+  whatever its fetch name.
+- The configure log lists each lib's file (`myproj::util ->
+  libmyproj_util.so`), says which visibility shared libs build with (with
+  two or more: a static local of a hidden inline function is one per lib),
+  and warns once for all `LEGACY_INCLUDES` libs instead of once each.
+- A header-only lib with `Q_OBJECT`/`Q_GADGET`/`Q_NAMESPACE` headers warns:
+  AUTOMOC never runs on it.
+
+Fixed:
+- The root `compile_commands.json` no longer lists deps' sources (clangd
+  indexed them all).
+- `px_import_dependency` names the argument it misses, and refuses
+  generator expressions in `OPTIONS` (read at the dep's configure, before
+  they can be evaluated).
+
 ## 0.6.0
 
 From a field report of migrating a large Qt application to px.

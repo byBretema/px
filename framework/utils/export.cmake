@@ -1,6 +1,7 @@
 # px_setup_export([PACKAGES <find_package names>...])
 #
-# Install rules of every px_make_* target and the deps they need, and, when
+# Install rules of every px_make_* target but NO_INSTALL ones, and of the deps
+# they need, and, when
 # there are libs, a package for find_package(<PROJECT_NAME>). PACKAGES: system
 # packages installed targets need. Top-level project only.
 
@@ -25,6 +26,7 @@ function(px_setup_export)
   set(config_version "${CMAKE_BINARY_DIR}/${ns}ConfigVersion.cmake")
 
   get_property(targets GLOBAL PROPERTY __px_export_${ns})
+  __px_drop_no_install(targets ${targets})
   if(NOT targets)
     px_log_status("No targets registered for export")
     return()
@@ -113,6 +115,36 @@ function(__px_setup_package dep_names)
   endif()
   include(${__base_dir}/configs/package.cmake)
   px_log_status("Package -> ${CPACK_GENERATOR} (${CPACK_PACKAGE_DIRECTORY})")
+endfunction()
+
+
+# NO_INSTALL targets out; one an installed target needs (in its interface,
+# or a SHARED lib it links) stops configure.
+function(__px_drop_no_install out)
+  set(kept "")
+  set(dropped "")
+  foreach(target IN LISTS ARGN)
+    get_target_property(no_install ${target} __px_no_install)
+    if(no_install)
+      list(APPEND dropped ${target})
+    else()
+      list(APPEND kept ${target})
+    endif()
+  endforeach()
+  if(dropped)
+    __px_link_closure(interface "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${kept})
+    __px_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${kept})
+    foreach(target IN LISTS dropped)
+      get_target_property(type ${target} TYPE)
+      if(target IN_LIST interface OR (type STREQUAL "SHARED_LIBRARY" AND target IN_LIST linked))
+        px_log_fatal("${target} is NO_INSTALL, but installed targets need it: install it too "
+          "(drop NO_INSTALL), or make what links it NO_INSTALL as well")
+      endif()
+    endforeach()
+    list(JOIN dropped ", " names)
+    px_log_status("Not installed (NO_INSTALL) -> ${names}")
+  endif()
+  set(${out} ${kept} PARENT_SCOPE)
 endfunction()
 
 

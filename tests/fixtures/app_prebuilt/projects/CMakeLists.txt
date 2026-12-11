@@ -2,3 +2,5 @@
 add_subdirectory(app)
 # GUI: a Windows GUI-subsystem exe, a macOS bundle.
 add_subdirectory(gui)
+# NO_INSTALL: built, never installed (an internal tool).
+add_subdirectory(tool)

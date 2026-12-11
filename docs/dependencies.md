@@ -11,6 +11,10 @@ px_import_dependency(fmt::fmt
 )
 ```
 
+`OPTIONS` are cache entries the dep's own configure reads, so they can't hold
+generator expressions (`$<...>`): compute a plain variable first
+(`if(NOT NASM) set(c_only ON) endif()`, then `OPTIONS COMPILE_C_ONLY=${c_only}`).
+
 Then any target can list `fmt::fmt` in its `DEPS`. Other keywords:
 
 | Keyword | Use |
@@ -41,6 +45,26 @@ How sources are handled:
   are undone, and the configure log warns, naming the dep.
 - System libraries that can't be fetched (Qt, Boost): a plain
   `find_package()` in `cmake/deps.cmake`, then link their targets in `DEPS`.
+
+A dep without CMake, or with headers where your code doesn't look for them:
+a `.cmake` `PATCH` writes what's missing into its checkout
+(`PX_DEP_SOURCE_DIR`), once, right after the fetch:
+
+```cmake
+# cmake/patches/noise.cmake
+file(WRITE "${PX_DEP_SOURCE_DIR}/CMakeLists.txt" [=[
+cmake_minimum_required(VERSION 3.28)
+project(noise CXX)
+add_library(noise STATIC src/noise.cpp src/noise_avx2.cpp)
+set_source_files_properties(src/noise_avx2.cpp PROPERTIES COMPILE_OPTIONS -mavx2)
+add_library(noise::noise ALIAS noise)
+]=])
+# Headers included as "noise/noise.h":
+file(COPY "${PX_DEP_SOURCE_DIR}/src/noise.h" DESTINATION "${PX_DEP_SOURCE_DIR}/include/noise")
+```
+
+Then `INCLUDE_DIR include` and `PATCH ${CMAKE_CURRENT_LIST_DIR}/patches/noise.cmake`
+on its `px_import_dependency`.
 
 ## Prebuilt libraries
 

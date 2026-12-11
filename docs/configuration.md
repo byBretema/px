@@ -31,7 +31,10 @@ px build --no-asan         # ASan off, UBSan still on
 
 `config`, `build`, `run`, `test`, `install`, `package` and `coverage` take
 them, plus `--fresh` (reconfigure from scratch) and `-j` (jobs: a count, or
-a percent of the cores; default `80%`, or `PX_JOBS`).
+a percent of the cores; default `80%`, or `PX_JOBS`). The building ones also
+take `-k` (`--keep-going`: build on after errors, to see them all). After
+`--`, `px build` passes args to the build tool (Ninja), `px test` to ctest
+(`px test -- --output-junit junit.xml`), `px run` to the program.
 
 As with any `-D`, a check stays in the build dir's cache until set again
 (`--fresh` clears them all). The configure log prints the active ones
@@ -127,7 +130,8 @@ Options, settable with `-D` or in a preset:
 | `PX_GIT_REPOSITORY`, `PX_GIT_TAG` | px repo, `v<__px_version>` (`cmake/px/px.cmake`) | px to fetch when not found. |
 
 `compile_commands.json` is copied to the repo root on every build, so clangd
-works with no setup.
+works with no setup. It lists your sources only: deps' headers resolve
+through your targets' flags, and their sources aren't indexed.
 
 The presets use Ninja. With a multi-config generator of your own (Ninja
 Multi-Config, Visual Studio, Xcode):
@@ -143,7 +147,12 @@ Multi-Config, Visual Studio, Xcode):
 
 ## Customizing
 
-Everything is set from your project, never by editing px:
+Everything is set from your project, never by editing px. The root
+`CMakeLists.txt` runs in this order: `px_pre_project()`, `project()`, then
+`px_post_project()`, which sets the toolchain and checks, runs
+`cmake/deps.cmake` (so a variable a `find_package` there needs, such as Qt's
+`QT_NO_PRIVATE_MODULE_WARNING`, is set at its top or before
+`px_post_project()`), then sets the defaults of your targets. Then:
 
 - The options above: `-D`, or a preset's `cacheVariables`.
 - In the root `CMakeLists.txt`, before `px_post_project()`:
@@ -155,7 +164,8 @@ Everything is set from your project, never by editing px:
   the root, or in one target's `CMakeLists.txt` before its `px_make_*`.
 - `CPACK_*` (`CPACK_GENERATOR`, ...): anywhere before `px_setup_export()`.
 - After `px_post_project()`, any variable px sets for your targets can be set
-  again (`set(CMAKE_CXX_VISIBILITY_PRESET default)`).
+  again (`set(CMAKE_CXX_VISIBILITY_PRESET default)`). LTO is the exception:
+  px sets it on each target, so use `PX_USE_LTO` or `NO_LTO`.
 - After a `px_make_*`, plain `target_*` calls on it. The real target name is
   `<project>_<name>` for libs (`myproj_util`), or the name for exes and tests.
 

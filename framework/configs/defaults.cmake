@@ -8,19 +8,22 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
 # No CMAKE_DEBUG_POSTFIX: deps build as PX_DEPS_BUILD_TYPE, so names would mismatch.
 
-# Per-config vars: multi-config generators keep Debug without LTO.
+# LTO in Release and RelWithDebInfo: px_make_* sets it on or off on each own
+# target, so targets others make (Qt's resource objects) never inherit it.
+set(__px_lto OFF)
 if(PX_USE_LTO AND (__multi_config OR CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$"))
   include(CheckIPOSupported)
   check_ipo_supported(RESULT __ipo_supported OUTPUT __ipo_error)
   if(__ipo_supported)
-    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
-    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON)
+    set(__px_lto ON)
   else()
     message(WARNING "IPO/LTO requested but not supported: ${__ipo_error}")
   endif()
 endif()
 
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_targets_summary [[${PROJECT_NAME}]])")
 
 # Generated headers (configure_file, file(CONFIGURE)): the source tree is
 # read-only after px_post_project(), and every own target includes this.

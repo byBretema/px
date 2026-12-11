@@ -16,6 +16,9 @@ find_package(myproj REQUIRED)    # with CMAKE_PREFIX_PATH pointing at the instal
 target_link_libraries(app PRIVATE myproj::util)
 ```
 
+- `NO_INSTALL` on a `px_make_exe`/`px_make_lib` keeps that target out
+  (internal tools); the configure log lists them. An installed target
+  needing one stops configure.
 - The package finds its bundled deps first, so an older copy elsewhere on the
   consumer's path isn't picked by mistake.
 - If the consumer has already loaded another version of a compiled dep (such

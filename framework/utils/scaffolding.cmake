@@ -1,15 +1,16 @@
 # Targets: one per directory, its whole tree globbed.
 #
-#   px_make_exe(<name> [DEPS ...] [EXCLUDE ...] [NO_LTO] [GUI])
+#   px_make_exe(<name> [DEPS ...] [EXCLUDE ...] [NO_LTO] [NO_INSTALL] [GUI])
 #   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...] [NO_LTO]
-#               [LEGACY_INCLUDES [<subdirs>...]])
+#               [NO_INSTALL] [LEGACY_INCLUDES [<subdirs>...]])
 #   px_make_test(<name> [DEPS ...] [EXCLUDE ...] [NO_LTO])
 #
 # DEPS: used by public headers (libs) or at all (exes); PRIVATE_DEPS: by lib
 # sources only, and left out of a SHARED lib's installed package. EXCLUDE:
 # globs relative to the target dir (win32/*.cpp, *_mac.cpp) left out of it,
 # headers too; a dir leaves out its whole tree. NO_LTO: this target without
-# LTO (PX_USE_LTO is the whole project's switch). Every target includes
+# LTO (PX_USE_LTO is the whole project's switch). NO_INSTALL: left out of
+# px_setup_export's install rules (internal tools). Every target includes
 # PX_GENERATED_DIR (<project build>/px_generated), for configure_file outputs.
 # GUI (exes): no console window on Windows (main() still the entry point), an
 # .app bundle on macOS; nothing on Linux.
@@ -51,6 +52,9 @@ endfunction()
 
 
 function(px_make_test name)
+  if("NO_INSTALL" IN_LIST ARGN)
+    px_log_fatal("px_make_test(${name}): NO_INSTALL is for exes and libs (tests are never installed)")
+  endif()
   __px_make_target(${name} EXE ${ARGN})
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -71,11 +75,11 @@ endmacro()
 #-------------------------------------------------------------------------------
 
 function(__px_make_target target kind)
-  cmake_parse_arguments(ARG "NO_LTO;GUI" "" "DEPS;PRIVATE_DEPS;EXCLUDE;LEGACY_INCLUDES" ${ARGN})
+  cmake_parse_arguments(ARG "NO_LTO;NO_INSTALL;GUI" "" "DEPS;PRIVATE_DEPS;EXCLUDE;LEGACY_INCLUDES" ${ARGN})
   set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
-    px_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS, EXCLUDE, NO_LTO, GUI, LEGACY_INCLUDES)")
+    px_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS, EXCLUDE, NO_LTO, NO_INSTALL, GUI, LEGACY_INCLUDES)")
   endif()
   if(ARG_GUI AND NOT kind STREQUAL "EXE")
     px_log_fatal("${dir}: GUI is for exes")
@@ -130,15 +134,14 @@ function(__px_make_target target kind)
     endif()
     set(scope INTERFACE)
     add_library(${target} INTERFACE ${headers})
+    __px_check_moc_headers(${target} "${headers}")
   else()
     set(scope PUBLIC)
     add_library(${target} ${kind} ${sources} ${headers})
   endif()
-  # LTO objects (GCC GIMPLE, LLVM bitcode) in an installed archive link only
-  # with the same compiler's LTO: not for consumers.
-  if(ARG_NO_LTO OR kind STREQUAL "STATIC")
-    set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF
-      INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO OFF)
+  set_property(TARGET ${target} PROPERTY __px_no_install ${ARG_NO_INSTALL})
+  if(NOT kind STREQUAL "HEADER_ONLY")
+    __px_set_lto(${target} ${kind} ${ARG_NO_LTO})
   endif()
   if(NOT kind STREQUAL "EXE")
     set_property(TARGET ${target} PROPERTY __px_headers ${headers})
@@ -164,6 +167,54 @@ function(__px_make_target target kind)
     # expand ${target} only when the call runs.
     cmake_language(EVAL CODE
       "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL __px_hide_static_deps [[${target}]])")
+  endif()
+endfunction()
+
+
+# On or off on every own target, never left to the directory variables: a
+# project setting those gets a warning, as px_make_* ignores them. LTO
+# objects (GCC GIMPLE, LLVM bitcode) in an installed archive link only with
+# the same compiler's LTO: STATIC libs go without.
+function(__px_set_lto target kind no_lto)
+  set(lto ${__px_lto})
+  if(no_lto OR kind STREQUAL "STATIC")
+    set(lto OFF)
+  endif()
+  set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF
+    INTERPROCEDURAL_OPTIMIZATION_RELEASE ${lto} INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ${lto})
+  get_property(warned GLOBAL PROPERTY __px_lto_vars_warned)
+  if(warned)
+    return()
+  endif()
+  foreach(suffix "" _RELEASE _RELWITHDEBINFO)
+    if(DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION${suffix})
+      set_property(GLOBAL PROPERTY __px_lto_vars_warned ON)
+      px_log_warning("CMAKE_INTERPROCEDURAL_OPTIMIZATION${suffix} is set, but px targets ignore it: "
+        "px_make_* turns LTO on or off itself. Use PX_USE_LTO (px build --no-lto) for the "
+        "whole project, NO_LTO for one target.")
+      return()
+    endif()
+  endforeach()
+endfunction()
+
+
+# AUTOMOC never runs on an INTERFACE library: a Q_OBJECT class in a
+# header-only lib gets no metaobject (undefined staticMetaObject at link).
+function(__px_check_moc_headers target headers)
+  set(found "")
+  foreach(header IN LISTS headers)
+    file(STRINGS "${header}" hits REGEX "^[ \t]*Q_(OBJECT|GADGET|NAMESPACE)([^A-Za-z0-9_]|$)" LIMIT_COUNT 1)
+    if(hits)
+      cmake_path(GET header FILENAME file)
+      list(APPEND found ${file})
+    endif()
+  endforeach()
+  if(found)
+    list(JOIN found ", " found)
+    px_log_warning("${target}: header-only, but with Q_OBJECT, Q_GADGET or Q_NAMESPACE in ${found}, "
+      "and AUTOMOC never runs on a header-only (INTERFACE) lib: nothing generates their "
+      "meta-objects. Make it SHARED, so one lib owns the moc output (STATIC would copy it into every "
+      "shared lib linking it).")
   endif()
 endfunction()
 
@@ -286,9 +337,71 @@ function(__px_legacy_includes target name scope legacy headers)
     list(APPEND dirs "${path}")
   endforeach()
   target_include_directories(${target} ${scope} "$<BUILD_INTERFACE:${dirs}>")
-  px_log_warning("px_make_lib(${name}): LEGACY_INCLUDES lets targets linking it include its headers "
-    "as \"${name}/<path>\" and \"<path>\": names other libs can shadow, which installed "
-    "headers don't have. Move to \"${PROJECT_NAME}/${name}/<path>\" and drop it.")
+endfunction()
+
+
+# End of configure (deferred from px_post_project): each lib's file, which
+# code loading it by name needs; visibility, when shared libs could disagree
+# on an inline function's static locals; one nudge for all LEGACY_INCLUDES.
+function(__px_targets_summary project)
+  get_property(targets GLOBAL PROPERTY __px_export_${project})
+  set(lines "")
+  set(shared 0)
+  set(visibility "")
+  set(legacy "")
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    if(type STREQUAL "EXECUTABLE")
+      continue()
+    endif()
+    get_target_property(name ${target} EXPORT_NAME)
+    get_target_property(output ${target} OUTPUT_NAME)
+    if(NOT output)
+      set(output ${target})
+    endif()
+    if(type STREQUAL "SHARED_LIBRARY")
+      set(file "${CMAKE_SHARED_LIBRARY_PREFIX}${output}${CMAKE_SHARED_LIBRARY_SUFFIX}")
+      math(EXPR shared "${shared} + 1")
+      get_target_property(preset ${target} CXX_VISIBILITY_PRESET)
+      get_target_property(inlines ${target} VISIBILITY_INLINES_HIDDEN)
+      list(APPEND visibility "${preset}, inlines hidden: ${inlines}")
+    elseif(type STREQUAL "STATIC_LIBRARY")
+      set(file "${CMAKE_STATIC_LIBRARY_PREFIX}${output}${CMAKE_STATIC_LIBRARY_SUFFIX}")
+    else()
+      set(file "header-only")
+    endif()
+    list(APPEND lines "${project}::${name} -> ${file}")
+    get_target_property(dirs ${target} __px_legacy_includes)
+    if(dirs)
+      list(APPEND legacy ${name})
+    endif()
+  endforeach()
+  if(NOT lines)
+    return()
+  endif()
+
+  px_log_header("Libraries")
+  foreach(line IN LISTS lines)
+    px_log_status("${line}")
+  endforeach()
+  # MSVC has no visibility: DLLs export only what is marked.
+  if(shared GREATER 1 AND NOT MSVC)
+    list(REMOVE_DUPLICATES visibility)
+    if(visibility STREQUAL "hidden, inlines hidden: ON")
+      px_log_status("Visibility -> hidden, inline functions too: each shared lib has its own copy of an "
+        "inline function's static locals (a singleton defined in a header). Define such a function "
+        "in one lib's .cpp, exported (docs/targets.md)")
+    else()
+      list(JOIN visibility " / " visibility)
+      px_log_status("Visibility -> set by the project: ${visibility}")
+    endif()
+  endif()
+  if(legacy)
+    list(JOIN legacy ", " legacy)
+    px_log_warning("LEGACY_INCLUDES on ${legacy}: targets linking them can include their headers as "
+      "\"<lib>/<path>\" and \"<path>\", names other libs can shadow, which installed headers don't "
+      "have. Move to \"${project}/<lib>/<path>\" and drop it.")
+  endif()
 endfunction()
 
 

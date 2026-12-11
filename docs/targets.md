@@ -3,7 +3,10 @@
 Each directory under `projects/` is one target. Its `CMakeLists.txt` is one
 line, and every source file in the directory tree is compiled: there are no
 file lists to keep up to date. A second `CMakeLists.txt` inside a target
-directory is an error.
+directory is an error. When moving code from hand-kept source lists, compare
+them with the directory: files they left out (dead code, another platform's
+sources, a separate tool in a docs folder) are compiled now, unless left out
+with `EXCLUDE`.
 
 ```cmake
 px_make_exe(app DEPS myproj::util fmt::fmt)
@@ -33,14 +36,24 @@ px_make_test(test_util DEPS myproj::util)
   `px_post_project()`: `set(CMAKE_CXX_VISIBILITY_PRESET default)` and
   `set(CMAKE_VISIBILITY_INLINES_HIDDEN OFF)`. Windows DLLs still export only
   what is marked.
+- Hidden inline functions change behaviour too, not only the symbol table:
+  each SHARED lib calling one gets its own copy of its static locals, so a
+  singleton defined in a header (`static T& instance() { static T t; return
+  t; }`) is a different object in each lib. Define such a function in one
+  lib's `.cpp` and mark it with the export macro (portable, Windows too), or
+  turn `CMAKE_VISIBILITY_INLINES_HIDDEN` off for code whose classes already
+  carry export macros. With two or more SHARED libs, the configure log says
+  which visibility they build with.
 - A library's headers are included as `<project>/<name>/<path in its
   directory>`: `projects/util/geo/vec.hpp` is `#include "myproj/util/geo/vec.hpp"`,
   and is installed as `include/myproj/util/geo/vec.hpp`. The prefix is unique
   across projects, so two libraries' `types.hpp` never shadow each other. px
   forwards these paths to your files (one-line stubs in the build dir), so the
   directory needs no `myproj/util/` levels, and a target can include only the
-  libraries it links. Inside a library, relative includes (`"vec.hpp"`) work
-  too. `verify_headers` builds each public header on its own.
+  libraries it links. Inside a library, relative includes (`"vec.hpp"`) and
+  ones from its own root (`"geo/vec.hpp"`) work too: its directory is on
+  its private include path. `verify_headers` builds each public header on
+  its own.
 - `EXCLUDE <globs>` leaves files out, headers too: globs relative to the
   target directory (`*_mac.cpp`, `win32/*.cpp`), and a directory leaves out
   its whole tree. For another platform's sources:
@@ -53,22 +66,35 @@ px_make_test(test_util DEPS myproj::util)
   px_make_lib(osc STATIC EXCLUDE ip/${other_os})
   ```
 - A target's headers are among its sources too, so Qt's AUTOMOC sees them
-  and IDEs list them.
+  and IDEs list them. AUTOMOC never runs on a HEADER_ONLY lib (an
+  `INTERFACE` library), so a `Q_OBJECT` class there gets no metaobject
+  (configure warns): make the lib SHARED, so the moc output lives in one
+  lib. A STATIC one would copy it into every shared lib linking it, and
+  signals and `qobject_cast` compare those copies.
 - `LEGACY_INCLUDES [<subdirs>...]` (libs), for existing code with other
   include styles: targets linking the lib can also include its headers as
   `"util/<path>"` and `"<path>"`, also relative to each listed subdir. Only
   in the build, and still only for targets linking it, but other libs'
-  headers of the same name can shadow them: configure warns for each such
-  lib until its includes are moved to `"myproj/util/<path>"`.
+  headers of the same name can shadow them: configure warns, naming the
+  libs that use it, until their includes are moved to
+  `"myproj/util/<path>"`.
 - A library's file is `lib<project>_<name>` (`libmyproj_util.so`), unique
-  across projects. Code loading it by name (plugins) can rename it:
+  across projects; the configure log lists each lib's file. Code loading it
+  by name (plugins) can rename it:
   `set_target_properties(myproj_util PROPERTIES OUTPUT_NAME util)`.
 - `GUI` (exes): a desktop app's exe. On Windows no console window opens
   (`main()` stays the entry point; stdout goes nowhere), on macOS it is an
   `.app` bundle (`px run` finds its binary, `px install` puts it in
   `bin/`); Linux is unaffected.
-- `NO_LTO`: this target without LTO (e.g. Qt's `BIG_RESOURCES`, which
-  patches objects after compiling them).
+- `NO_LTO`: this target without LTO. px sets LTO on each target it makes,
+  on or off, so targets made by others (Qt's `BIG_RESOURCES` objects, which
+  rcc patches after compiling them) never get it; the
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION*` variables are ignored (configure
+  warns).
+- `NO_INSTALL` (exes, libs): built, but left out of `px install` and
+  `px package` (internal tools, a licence generator). An installed target
+  needing it (linking a NO_INSTALL SHARED lib, or one in its interface)
+  stops configure.
 - Generated headers go in `${PX_GENERATED_DIR}` (the source tree is
   read-only after `px_post_project()`), which every target includes:
   `configure_file(version.hpp.in "${PX_GENERATED_DIR}/myproj/version.hpp")`,
