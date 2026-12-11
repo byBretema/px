@@ -5,8 +5,9 @@ px install --release      # into .install/release/
 px package --release      # .tar.gz (.zip on Windows) in .build/release/packages/
 ```
 
-The install tree has your exes, libraries, public headers and a CMake package.
-It also contains the dependencies your installed libraries expose, built with
+The install tree has your exes, libraries, public headers and, when there
+are libraries, a CMake package (an app of exes only gets none). It also
+contains the dependencies your installed libraries expose, built with
 the same patches and options as in your build, and nothing else. Another
 project then uses it with:
 
@@ -26,8 +27,8 @@ target_link_libraries(app PRIVATE myproj::util)
 - A dependency without usable install rules fails at generate with "requires
   target ... that is not in any export set". The fixes are listed in the
   `px_import_dependency` docs in `framework/utils/importer.cmake`: turn its install
-  option on in `OPTIONS`, use `INSTALL_HEADERS`, or keep it in `PRIVATE_DEPS`
-  of a SHARED lib.
+  option on in `OPTIONS`, or keep it in `PRIVATE_DEPS` of a SHARED lib.
+  Header-only deps don't hit this: px installs their headers itself.
 
 Installed executables find px shared libraries next to them
 (`$ORIGIN/../lib`), so the tree can be moved anywhere.

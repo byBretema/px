@@ -1,6 +1,7 @@
-# Warnings of own targets (PX_WARNINGS_AS_ERRORS: as errors). PX_EXTRA_WARNINGS,
-# read when each target is made, go last, so they can also turn px's off
-# (-Wno-shadow).
+# Warnings of own targets (PX_WARNINGS_AS_ERRORS: as errors). PX_WARNINGS
+# baseline: the common ones only, for code being brought up to strict.
+# PX_EXTRA_WARNINGS, read when each target is made, go last, so they can also
+# turn px's off (-Wno-shadow).
 
 function(__px_setup_warnings project_name)
 
@@ -62,6 +63,12 @@ function(__px_setup_warnings project_name)
     -Wlogical-op
     $<$<COMPILE_LANGUAGE:CXX>:-Wuseless-cast>
   )
+
+  if(PX_WARNINGS STREQUAL "baseline")
+    set(MSVC_WARNINGS /W4 /permissive-)
+    set(COMMON_WARNINGS -Wall -Wextra -Wpedantic)
+    set(GCC_WARNINGS "")
+  endif()
 
   if(PX_WARNINGS_AS_ERRORS)
     set_target_properties(${project_name} PROPERTIES COMPILE_WARNING_AS_ERROR ON)

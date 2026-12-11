@@ -17,6 +17,8 @@ option(PX_ENABLE_HARDENING      "Abort on memory bugs (fortify, stack protector,
 option(PX_ENABLE_STL_ASSERTIONS "Standard library bounds checks beyond Debug"         OFF)
 
 option(PX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+set(PX_WARNINGS strict CACHE STRING "Warnings of own targets: strict (px's set) or baseline (-Wall -Wextra -Wpedantic; /W4)")
+set_property(CACHE PX_WARNINGS PROPERTY STRINGS strict baseline)
 option(PX_USE_LTO     "LTO in Release and RelWithDebInfo" ON )
 
 
@@ -44,10 +46,13 @@ if(NOT __checks)
 endif()
 list(JOIN __checks ", " __checks)
 px_log_status("Sanitizers       -> ${__checks}")
+if(NOT PX_WARNINGS MATCHES "^(strict|baseline)$")
+  px_log_fatal("PX_WARNINGS: strict or baseline, got '${PX_WARNINGS}'")
+endif()
 if(PX_WARNINGS_AS_ERRORS)
-  px_log_status("Warnings         -> errors (PX_WARNINGS_AS_ERRORS)")
+  px_log_status("Warnings         -> ${PX_WARNINGS}, as errors (PX_WARNINGS_AS_ERRORS)")
 else()
-  px_log_status("Warnings         -> warnings")
+  px_log_status("Warnings         -> ${PX_WARNINGS}")
 endif()
 # CLANG_TIDY (env): a specific binary, as CLANG_FORMAT for formatting.
 set(__clang_tidy "")

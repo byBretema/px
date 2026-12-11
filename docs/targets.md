@@ -2,9 +2,8 @@
 
 Each directory under `projects/` is one target. Its `CMakeLists.txt` is one
 line, and every source file in the directory tree is compiled: there are no
-file lists to keep up to date. Code that shouldn't be compiled goes outside the
-target directory. A second `CMakeLists.txt` inside a target directory is an
-error.
+file lists to keep up to date. A second `CMakeLists.txt` inside a target
+directory is an error.
 
 ```cmake
 px_make_exe(app DEPS myproj::util fmt::fmt)
@@ -26,8 +25,14 @@ px_make_test(test_util DEPS myproj::util)
   from the generated `<project>/<name>/export.hpp`
   (`MYPROJ_UTIL_API int add(int, int);`). Symbols are
   hidden by default, and an unmarked function of a SHARED lib can't be linked
-  by its users. In a STATIC lib the macro is empty, so switching the type
-  needs no code change. `px new <name> --lib` writes the include for you.
+  by its users: a SHARED lib calling one fails its own link (`undefined
+  reference`), not the first program loading it. In a STATIC lib the macro is
+  empty, so switching the type needs no code change. `px new <name> --lib`
+  writes the include for you. Code without export macros (common in code
+  written for Linux only) can make symbols visible again after
+  `px_post_project()`: `set(CMAKE_CXX_VISIBILITY_PRESET default)` and
+  `set(CMAKE_VISIBILITY_INLINES_HIDDEN OFF)`. Windows DLLs still export only
+  what is marked.
 - A library's headers are included as `<project>/<name>/<path in its
   directory>`: `projects/util/geo/vec.hpp` is `#include "myproj/util/geo/vec.hpp"`,
   and is installed as `include/myproj/util/geo/vec.hpp`. The prefix is unique
@@ -36,6 +41,39 @@ px_make_test(test_util DEPS myproj::util)
   directory needs no `myproj/util/` levels, and a target can include only the
   libraries it links. Inside a library, relative includes (`"vec.hpp"`) work
   too. `verify_headers` builds each public header on its own.
+- `EXCLUDE <globs>` leaves files out, headers too: globs relative to the
+  target directory (`*_mac.cpp`, `win32/*.cpp`), and a directory leaves out
+  its whole tree. For another platform's sources:
+
+  ```cmake
+  set(other_os win32)
+  if(WIN32)
+    set(other_os posix)
+  endif()
+  px_make_lib(osc STATIC EXCLUDE ip/${other_os})
+  ```
+- A target's headers are among its sources too, so Qt's AUTOMOC sees them
+  and IDEs list them.
+- `LEGACY_INCLUDES [<subdirs>...]` (libs), for existing code with other
+  include styles: targets linking the lib can also include its headers as
+  `"util/<path>"` and `"<path>"`, also relative to each listed subdir. Only
+  in the build, and still only for targets linking it, but other libs'
+  headers of the same name can shadow them: configure warns for each such
+  lib until its includes are moved to `"myproj/util/<path>"`.
+- A library's file is `lib<project>_<name>` (`libmyproj_util.so`), unique
+  across projects. Code loading it by name (plugins) can rename it:
+  `set_target_properties(myproj_util PROPERTIES OUTPUT_NAME util)`.
+- `GUI` (exes): a desktop app's exe. On Windows no console window opens
+  (`main()` stays the entry point; stdout goes nowhere), on macOS it is an
+  `.app` bundle (`px run` finds its binary, `px install` puts it in
+  `bin/`); Linux is unaffected.
+- `NO_LTO`: this target without LTO (e.g. Qt's `BIG_RESOURCES`, which
+  patches objects after compiling them).
+- Generated headers go in `${PX_GENERATED_DIR}` (the source tree is
+  read-only after `px_post_project()`), which every target includes:
+  `configure_file(version.hpp.in "${PX_GENERATED_DIR}/myproj/version.hpp")`,
+  then `#include "myproj/version.hpp"`. Install them yourself if installed
+  headers include them.
 - New directories must be added to `projects/CMakeLists.txt`
   (`add_subdirectory(<name>)`); `px new` does it for
   you.
@@ -45,11 +83,12 @@ What every target gets without asking:
 - the project's C++ standard (23 by default; `set(PX_CXX_STANDARD 20)` before
   `px_post_project()` changes it);
 - strict warnings (`-Wall -Wextra -Wconversion ...`, `/W4` on MSVC), errors
-  with `strict=true` (`PX_WARNINGS_AS_ERRORS`);
-- sanitizers with `asan=true`, `tsan=true`, ... (`PX_ENABLE_*SAN`), see
+  with `--strict` (`PX_WARNINGS_AS_ERRORS`); `--warnings baseline` keeps only
+  `-Wall -Wextra -Wpedantic` for code not written for them yet;
+- sanitizers with `--asan`, `--tsan`, ... (`PX_ENABLE_*SAN`), see
   [Configuration](configuration.md);
 - hardening (stack protector, `_FORTIFY_SOURCE`, STL assertions in Debug,
-  ...), off with `hardening=false` (`PX_ENABLE_HARDENING`);
+  ...), off with `--no-hardening` (`PX_ENABLE_HARDENING`);
 - hidden symbol visibility, PIC, and LTO in Release and RelWithDebInfo
   (not for STATIC libs: LTO objects in an installed archive only link with
   the same compiler's LTO);

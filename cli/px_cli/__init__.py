@@ -36,6 +36,7 @@ CHECKS = {
     "hardening": ("PX_ENABLE_HARDENING", "hardening (on by default)"),
     "stl_assertions": ("PX_ENABLE_STL_ASSERTIONS", "STL assertions beyond Debug"),
     "tidy": ("PX_USE_CLANG_TIDY", "clang-tidy while building (.clang-tidy)"),
+    "lto": ("PX_USE_LTO", "LTO in release and profile (on by default)"),
 }
 
 
@@ -138,6 +139,8 @@ class Project:
             value = getattr(self.args, name, None)
             if value is not None:
                 out += ["-D", f"{option}={'ON' if value else 'OFF'}"]
+        if getattr(self.args, "warnings", None):
+            out += ["-D", f"PX_WARNINGS={self.args.warnings}"]
         return out
 
     def fresh(self):
@@ -206,7 +209,7 @@ def cmd_list(p, args, rest):
     presets = re.findall(r'^\s+"([^"]+)"', out, re.M)
     section("Presets (* active; --preset <name>)", [("* " if n == p.preset else "  ") + n for n in presets])
     section("Checks (e.g. px build --asan --ubsan; --no-<check> turns one off)",
-            [" ".join("--" + c.replace("_", "-") for c in CHECKS)])
+            [" ".join("--" + c.replace("_", "-") for c in CHECKS), "--warnings strict|baseline"])
 
 
 def cmd_config(p, args, rest):
@@ -338,10 +341,11 @@ def cmd_new(p, args, rest):
 
 def cmd_init(args):
     dest = Path(args.name or ".").resolve()
-    name = dest.name
-    # Also the namespace of the project's libs (<name>::<lib>).
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", name):
-        die(f"the project's name (its dir's): a letter, then letters, digits, '_' or '-'; got '{name}'")
+    # Also the prefix of the project's lib targets (<name>_<lib>) and their
+    # namespace (<name>::<lib>): a C identifier reads best there.
+    name = dest.name.replace("-", "_")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
+        die(f"the project's name (its dir's, '-' made '_'): a letter, then letters, digits or '_'; got '{dest.name}'")
     if not args.force and dest.is_dir() and any(e.name != ".git" for e in dest.iterdir()):
         if not sys.stdin.isatty():
             die(f"{dest} isn't empty: --force to go on, replacing files named like the template's")
@@ -435,6 +439,8 @@ def parser():
     checks = argparse.ArgumentParser(add_help=False)
     for name, (_, what) in CHECKS.items():
         checks.add_argument("--" + name.replace("_", "-"), action=argparse.BooleanOptionalAction, help=what)
+    checks.add_argument("--warnings", choices=["strict", "baseline"],
+                        help="own targets' warnings: px's strict set (default), or baseline (-Wall -Wextra -Wpedantic)")
     checks.add_argument("--fresh", action="store_true", help="reconfigure from scratch")
     checks.add_argument("-j", "--jobs", help="parallel jobs: a count or a percent of the cores (default 80%%, or PX_JOBS)")
 
@@ -448,7 +454,7 @@ def parser():
 
     s = sub.add_parser("init", help="new project in <name>/, or in the current dir",
                        description="New px project in <name>/, or in the current dir, named after its dir.")
-    s.add_argument("name", nargs="?", help="made in <name>/, which also names it and its lib namespace")
+    s.add_argument("name", nargs="?", help="made in <name>/, which also names it and its lib namespace (- made _)")
     s.add_argument("-f", "--force", action="store_true",
                    help="go on in a dir that isn't empty, replacing files named like the template's")
     s.set_defaults(func=None)

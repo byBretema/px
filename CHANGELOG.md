@@ -3,6 +3,59 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.6.0
+
+From a field report of migrating a large Qt application to px.
+
+Breaking:
+- On Linux, a SHARED lib calling a symbol nothing it links exports (hidden
+  in another lib, a missing `DEPS` entry) now fails its own link, naming
+  the symbol, instead of the first program loading it (`--no-undefined`,
+  not with sanitizers or coverage: their runtimes come with the exe).
+  macOS and Windows already failed there. Code without export macros:
+  `set(CMAKE_CXX_VISIBILITY_PRESET default)` after `px_post_project()`.
+- A dep's CMake can't change the project's targets any more: cache entries
+  it changes are restored after it (libwebm's `CACHE FORCE` of
+  `CMAKE_CXX_FLAGS` gave every target `-std=c++11`), new `CMAKE_*` ones own
+  targets would read (`CMAKE_CXX_STANDARD`, `CMAKE_DEBUG_POSTFIX`, ...)
+  removed, with a warning naming the dep. Its own targets build without
+  them too.
+- `px init` makes a `-` in the dir's name a `_` in the project's
+  (`poet-using-px`: `project(poet_using_px)`, targets `poet_using_px_*`).
+
+New:
+- `EXCLUDE <globs>` on `px_make_*`: files left out of the target (another
+  platform's sources, code kept but not built); a dir leaves out its tree.
+- `px_import_prebuilt(<ns>::<name> DIR <dir> [LIB <file>] [DLL <file>]
+  [OPTIONAL] ...)`: a target for a binary-only library. Not installed, and
+  its DLL isn't copied next to exes yet.
+- `LEGACY_INCLUDES [<subdirs>]` on `px_make_lib`, for code being migrated:
+  its headers also as `"<lib>/<path>"` and `"<path>"`, still only for
+  targets linking it; configure warns until it's dropped.
+- `PATCH` takes several files, applied in order (a diff, then a script).
+- `px_dep_source_dir(<ns>::<target> <var>)`: a dep's checkout, for its
+  internal headers, without knowing px's naming of `.deps/`.
+- `GUI` on `px_make_exe`: a Windows GUI-subsystem exe keeping `main()`,
+  a macOS `.app` bundle (`px run` and `px install` handle it).
+- `NO_LTO` on `px_make_*`, and `px build --no-lto` (`PX_USE_LTO`).
+- `PX_GENERATED_DIR`: where generated headers go; every own target
+  includes it.
+- `PX_WARNINGS` (`px build --warnings baseline|strict`): `baseline` keeps
+  only `-Wall -Wextra -Wpedantic` (`/W4`), for code being brought up to
+  px's set.
+
+Fixed:
+- A lib's headers are among its sources, as an exe's already were: Qt's
+  AUTOMOC sees them, IDEs list them.
+- A header-only dep linking nothing, used by an installed lib's headers,
+  no longer fails generate when its own install rules are off ("not in
+  any export set"): px installs its headers itself, as with
+  `INSTALL_HEADERS`, and carries its compile requirements.
+- `px_setup_export()` in a project of exes only (an app) makes install
+  rules (`px install`, `px package`) but no `find_package` package.
+- Output dirs: a project setting only `CMAKE_RUNTIME_OUTPUT_DIRECTORY` got
+  no library and archive dirs from px; each is now set unless set already.
+
 ## 0.5.2
 
 - `px self update` installs the latest GitHub Release, which CI publishes

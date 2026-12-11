@@ -22,6 +22,10 @@ endif()
 
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
+# Generated headers (configure_file, file(CONFIGURE)): the source tree is
+# read-only after px_post_project(), and every own target includes this.
+set(PX_GENERATED_DIR "${PROJECT_BINARY_DIR}/px_generated")
+
 # Relocatable installs. Windows needs none: DLLs install next to exes.
 if(NOT DEFINED CMAKE_INSTALL_RPATH)
   if(APPLE)

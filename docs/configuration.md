@@ -6,11 +6,13 @@ Presets are the build types: `debug`, `profile` (RelWithDebInfo) and
 `release`. Select one with `px build --release` (`--profile`,
 `--preset <name>`); `px` then remembers the last configured preset. The build goes to `.build/<preset>/`.
 
-Checks are options on top of any preset: sanitizers and warnings as errors.
+Checks are options on top of any preset: sanitizers, warnings as errors, the
+warning level.
 
 | `px` | CMake | |
 |---|---|---|
 | `--strict` | `-D PX_WARNINGS_AS_ERRORS=ON` | Warnings are errors (what CI uses). |
+| `--warnings baseline` | `-D PX_WARNINGS=baseline` | Only `-Wall -Wextra -Wpedantic` (`/W4`), for code being brought up to px's set; `--warnings strict` (the default) goes back. |
 | `--asan` | `-D PX_ENABLE_ASAN=ON` | Out-of-bounds access, use-after-free, leaks on Linux. |
 | `--ubsan` | `-D PX_ENABLE_UBSAN=ON` | Undefined behaviour: overflow, bad casts, null access. |
 | `--tsan` | `-D PX_ENABLE_TSAN=ON` | Data races. 5-15x slower. |
@@ -18,6 +20,7 @@ Checks are options on top of any preset: sanitizers and warnings as errors.
 | `--lsan` | `-D PX_ENABLE_LSAN=ON` | Leaks only, cheap. |
 | `--no-hardening` | `-D PX_ENABLE_HARDENING=OFF` | Hardening is on by default, see below. |
 | `--stl-assertions` | `-D PX_ENABLE_STL_ASSERTIONS=ON` | Standard library bounds checks in every config, not only Debug. |
+| `--no-lto` | `-D PX_USE_LTO=OFF` | LTO is on in release and profile by default; one target: `NO_LTO` on its `px_make_*`. |
 | `--tidy` | `-D PX_USE_CLANG_TIDY=ON` | clang-tidy while building, see [Static analysis](#static-analysis). |
 
 ```sh
@@ -112,11 +115,12 @@ Options, settable with `-D` or in a preset:
 | `PX_USE_CCACHE`, `PX_USE_MOLD`, `PX_USE_COMPILE_COMMANDS` | `ON` | Used when found. |
 | `PX_ENABLE_ASAN`, `PX_ENABLE_UBSAN`, `PX_ENABLE_TSAN`, `PX_ENABLE_MSAN`, `PX_ENABLE_LSAN` | `OFF` | Sanitizers, see above. Libs pass the sanitizer link flag on to whatever links them. |
 | `PX_WARNINGS_AS_ERRORS` | `OFF` | Warnings as errors (`px build --strict`). |
+| `PX_WARNINGS` | `strict` | `baseline`: the common warnings only (`px build --warnings baseline`). |
 | `PX_ENABLE_HARDENING` | `ON` | Hardening, see above (`px build --no-hardening`). |
 | `PX_ENABLE_STL_ASSERTIONS` | `OFF` | Standard library assertions beyond Debug (`px build --stl-assertions`). |
 | `PX_USE_CLANG_TIDY` | `OFF` | clang-tidy on own targets while building (`px build --tidy`), see [Static analysis](#static-analysis). |
 | `PX_ENABLE_COVERAGE` | `OFF` | Coverage instrumentation and the `coverage` target (`px coverage`), see [Coverage](#coverage). |
-| `PX_USE_LTO` | `ON` | LTO in Release and RelWithDebInfo, when supported. |
+| `PX_USE_LTO` | `ON` | LTO in Release and RelWithDebInfo, when supported (`px build --no-lto`). |
 | `PX_DEPS_DIR` | `.deps/` | Where dependency sources live (or `$PX_DEPS_DIR`). |
 | `PX_DEPS_BUILD_TYPE` | `Release` | Build type of dependencies. On Windows they keep the project's CRT (`/MDd` in Debug): MSVC can't link objects of two CRTs. |
 | `PX_DIR` | empty | px `framework/` dir to use (or `$PX_DIR`); empty: installed or fetched. |

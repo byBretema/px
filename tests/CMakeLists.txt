@@ -222,7 +222,8 @@ foreach(case_regex
     "import_unknown|'OPTION[ \n]+FMT_TEST=OFF'"
     "import_two_sources|one[ \n]+source[ \n]+only"
     "export_unknown|'DEPS[ \n]+Qt6'"
-    "export_header|export\\.hpp[ \n]+is[ \n]+the[ \n]+name")
+    "export_header|export\\.hpp[ \n]+is[ \n]+the[ \n]+name"
+    "source_dir_unknown|not[ \n]+imported[ \n]+with[ \n]+px_import_dependency")
   string(REPLACE "|" ";" case_regex "${case_regex}")
   list(GET case_regex 0 case)
   list(GET case_regex 1 regex)
@@ -234,7 +235,9 @@ endforeach()
 
 # Lib headers, in the header_visibility copy's .build/test: a target finds
 # only those of the libs it links (_unlinked fails on the include), and a
-# deleted header's stub is removed (_stale_gone).
+# deleted header's stub is removed (_stale_gone), an EXCLUDEd one never made
+# (_excluded). A SHARED lib calling a symbol another doesn't export fails its
+# own link (_hidden_symbol), not the first program loading it.
 set(visibility "${CMAKE_CURRENT_BINARY_DIR}/header_visibility")
 set(visibility_bin "${visibility}/.build/test")
 add_fixture(header_visibility SOURCE "${visibility}" BIN "${visibility_bin}" AFTER prepared)
@@ -252,6 +255,42 @@ set_tests_properties(header_visibility_stale_reconfigure PROPERTIES
   FIXTURES_REQUIRED header_visibility_deleted FIXTURES_SETUP header_visibility_reconfigured)
 set_tests_properties(header_visibility_stale_gone PROPERTIES
   FIXTURES_REQUIRED header_visibility_reconfigured WILL_FAIL TRUE)
+add_test(NAME header_visibility_excluded
+  COMMAND ${CMAKE_COMMAND} -E cat "${visibility_bin}/projects/a/px_include/myproj/a/other_os/broken.hpp")
+add_test(NAME header_visibility_hidden_symbol COMMAND ${CMAKE_COMMAND} --build "${visibility_bin}" --target myproj_hidden_user)
+set_tests_properties(header_visibility_excluded PROPERTIES FIXTURES_REQUIRED header_visibility WILL_FAIL TRUE)
+set_tests_properties(header_visibility_hidden_symbol PROPERTIES FIXTURES_REQUIRED header_visibility
+  PASS_REGULAR_EXPRESSION "undefined reference|undefined symbol|Undefined symbols|unresolved external")
+
+# An app (exes only) using a prebuilt library (px_import_prebuilt; from
+# fixtures/prebuilt_sdk, installed first), and an OPTIONAL missing one:
+# install rules but no find_package package, and the exe runs. Its GUI exe
+# (a bundle on macOS) runs from the path px run reads, and installs.
+set(sdk_bin "${CMAKE_CURRENT_BINARY_DIR}/prebuilt_sdk")
+add_fixture(prebuilt_sdk SOURCE "${fixtures}/prebuilt_sdk" BIN "${sdk_bin}")
+add_test(NAME prebuilt_sdk_install COMMAND ${CMAKE_COMMAND} --install "${sdk_bin}" --prefix "${sdk_bin}/install")
+set_tests_properties(prebuilt_sdk_install PROPERTIES FIXTURES_REQUIRED prebuilt_sdk FIXTURES_SETUP prebuilt_sdk_installed)
+set(app "${CMAKE_CURRENT_BINARY_DIR}/app_prebuilt")
+add_fixture(app_prebuilt SOURCE "${app}" BIN "${app}/.build/test" AFTER "prepared;prebuilt_sdk_installed"
+  ARGS -D "PX_TEST_SDK_DIR=${sdk_bin}/install")
+set_tests_properties(app_prebuilt_configure PROPERTIES
+  PASS_REGULAR_EXPRESSION "no libs: no package for find_package" FAIL_REGULAR_EXPRESSION "CMake Error")
+add_test(NAME app_prebuilt_run COMMAND "${app}/.build/test/bin/app${CMAKE_EXECUTABLE_SUFFIX}")
+add_test(NAME app_prebuilt_gui_run
+  COMMAND ${CMAKE_COMMAND} -D "EXE_FILE=${app}/.build/test/exe/gui" -P "${CMAKE_CURRENT_SOURCE_DIR}/run_exe.cmake")
+add_test(NAME app_prebuilt_install COMMAND ${CMAKE_COMMAND} --install "${app}/.build/test" --prefix "${app}/.install/test")
+set_tests_properties(app_prebuilt_run app_prebuilt_gui_run app_prebuilt_install PROPERTIES FIXTURES_REQUIRED app_prebuilt)
+
+# PX_WARNINGS: a level px knows, shown in the configure log.
+add_test(NAME warnings_baseline
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B warnings_baseline -G Ninja
+    -D PX_WARNINGS=baseline -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+add_test(NAME warnings_unknown_refused
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B warnings_unknown -G Ninja
+    -D PX_WARNINGS=loud -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(warnings_baseline PROPERTIES
+  PASS_REGULAR_EXPRESSION "Warnings +-> baseline" FAIL_REGULAR_EXPRESSION "CMake Error")
+set_tests_properties(warnings_unknown_refused PROPERTIES PASS_REGULAR_EXPRESSION "PX_WARNINGS: strict or baseline")
 
 # px_pre_project() must refuse a project without PX_VERSION, or written for
 # a newer px.
@@ -360,6 +399,11 @@ if(NOT WIN32)
     add_test(NAME new_project_not_empty COMMAND ${px_cli} init)
     set_tests_properties(new_project_not_empty PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
       FIXTURES_REQUIRED new_project_created PASS_REGULAR_EXPRESSION "isn't empty: --force")
+    # A '-' in the dir's name is a '_' in the project's.
+    add_test(NAME new_project_hyphen
+      COMMAND sh -c "\"$0\" -E rm -rf new-proj && \"$1\" init new-proj" ${CMAKE_COMMAND} ${px_cli})
+    set_tests_properties(new_project_hyphen PROPERTIES FIXTURES_REQUIRED px_cli
+      PASS_REGULAR_EXPRESSION "Created new_proj \\(px")
     # Inside px's own checkout: its origin isn't the project's to set.
     add_test(NAME new_project_set_remote_refused COMMAND ${px_cli} set-remote https://example.com/newproj.git)
     set_tests_properties(new_project_set_remote_refused PROPERTIES WORKING_DIRECTORY "${new_project_dir}"

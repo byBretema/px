@@ -18,7 +18,7 @@ paths:
 ## Targets
 - `snake_case`; tests `test_` prefix, plain names, top level only.
 - Libs: real target `<PROJECT_NAME>_<name>`, `EXPORT_NAME <name>`, alias `<PROJECT_NAME>::<name>`. Exes: plain at top level, prefixed when nested.
-- Sources and headers globbed over the whole target dir (extensions only in `utils/sources.cmake`); never listed by hand. All `px_make_*` go through `__px_make_target`. Lib headers: included as `<ns>/<name>/<rel>` through one-line stubs in `<bin>/px_include` (`BUILD_INTERFACE`, per lib: a target sees only what it links); installed as real files to `include/<ns>/<name>/`, `include/` the interface dir. No FILE_SET: an exported target must install its interface file sets, which would ship the stubs. `verify_headers` (EXCLUDE_FROM_ALL) compiles each on its own.
+- Sources and headers globbed over the whole target dir (extensions only in `utils/sources.cmake`), headers as target sources too (AUTOMOC, IDEs); never listed by hand, only left out with `EXCLUDE`. All `px_make_*` go through `__px_make_target`. Lib headers: included as `<ns>/<name>/<rel>` through one-line stubs in `<bin>/px_include` (`BUILD_INTERFACE`, per lib: a target sees only what it links); installed as real files to `include/<ns>/<name>/`, `include/` the interface dir. No FILE_SET: an exported target must install its interface file sets, which would ship the stubs. `verify_headers` (EXCLUDE_FROM_ALL) compiles each on its own.
 - Standard: `PX_CXX_STANDARD` (project, default 23) as a `cxx_std_<n>` compile feature (`PUBLIC` on libs); `CMAKE_CXX_STANDARD` can only raise it. Dep version floors: `px_import_dependency(... COMPILERS GNU=13 ...)`, not central. Visibility hidden, PIC on, LTO on Release/RelWithDebInfo when supported, never on STATIC libs (installed LTO archives need the same compiler's LTO). Sanitizer compile flags `PRIVATE`; `-fsanitize` link flag `PUBLIC` on libs (their objects need the runtime).
 - Warning flags `PRIVATE`, never leaked to consumers.
 - Deps per target (`DEPS`, `PRIVATE_DEPS`), through the px wrapper `__px_dep_<ns>_<target>` (INCLUDE_DIR include, DEFINES; exportable). No catch-all dep target.
@@ -29,11 +29,12 @@ paths:
 - Only through `px_import_dependency()`; `INCLUDE_DIR` required, no auto-detection.
 - Importer owns sources: shallow `git fetch <TAG>` (or the `deps.lock` commit) into `PX_DEPS_DIR/<id>-src`, keyed by `<id>.stamp` (URL@TAG + PATCH hash, then the fetched upstream commit). Sources shared across build dirs; build trees (`<build>/_deps/`) never shared.
 - `FetchContent_Declare(SOURCE_DIR ... SYSTEM EXCLUDE_FROM_ALL)` + `MakeAvailable` only for `add_subdirectory`. `EXCLUDE_FROM_ALL` keeps dep install rules out; `px_setup_export` adds `install(SCRIPT <dep build>/cmake_install.cmake)` only for deps installed targets need, run under the dep's build type (install(EXPORT) rules are per config).
-- Dep install options defaulting OFF as a subproject go ON in `OPTIONS` (harmless: only run when needed). No usable install rules: `INSTALL_HEADERS` (header-only) or keep it out of installed interfaces.
+- Dep install options defaulting OFF as a subproject go ON in `OPTIONS` (harmless: only run when needed). No usable install rules: `INSTALL_HEADERS` (automatic for header-only targets linking nothing) or keep it out of installed interfaces.
 - `OPTIONS` use `CACHE FORCE`: the only way to override dep cache entries before `add_subdirectory`.
 - Dep build type: plain `set(CMAKE_BUILD_TYPE)` in function scope, not `CACHE FORCE` (reconfigure loops).
 - Toolchain settings (ccache, mold, PIC, output dirs) set before deps so they reach them.
-- Patches: `cmake/patches/<ns>.patch` (git diff, preferred) or `<ns>.cmake` script; see `cmake/patches/README.md`.
+- Patches: `cmake/patches/<ns>.patch` (git diff, preferred) or `<ns>.cmake` script, several in order; see `cmake/patches/README.md`.
+- A dep's configure must not change own targets: cache entries are snapshotted around `FetchContent_MakeAvailable` and restored (`__px_guard_cache`).
 - No `CMAKE_DEBUG_POSTFIX`: conflicts with per-dep build types.
 - No `find_package` fallback for fetched deps (dropped: bypasses patches, options, sanitizers; machine-dependent versions).
 

@@ -8,18 +8,19 @@
 #   OPTIONS          KEY=VALUE cache entries for the dep's own CMake
 #   DEFINES          macros for px targets using the dep; the dep's own build
 #                    never sees them (ABI switches go in OPTIONS)
-#   PATCH            .patch/.diff or CMake script, see cmake/patches/README.md
+#   PATCH            .patch/.diff files or CMake scripts, applied in order;
+#                    see cmake/patches/README.md
 #   BUILD_TYPE       overrides PX_DEPS_BUILD_TYPE
 #   COMPILERS        minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   PACKAGE          find_package name, when it isn't <ns>
 #   INSTALL_HEADERS  px installs the INCLUDE_DIR headers instead of the dep's own
-#                    install rules (header-only deps without usable ones)
+#                    install rules; automatic for header-only targets linking
+#                    nothing
 #
 # Installing: deps' install rules are often off as a subproject; turn them on
 # in OPTIONS (they only run when an installed target needs the dep). Without
 # usable rules, generate fails with "requires target <x> that is not in any
-# export set": use INSTALL_HEADERS, or keep the dep in PRIVATE_DEPS of a
-# SHARED lib.
+# export set": turn them on, or keep the dep in PRIVATE_DEPS of a SHARED lib.
 #
 # cmake/deps.lock (PX_DEPS_LOCK, empty: none): the commit each dep's URL@TAG
 # resolved to, written on configure. A dep whose URL@TAG matches its line is
@@ -61,8 +62,8 @@ endif()
 
 function(px_import_dependency qualified)
   cmake_parse_arguments(ARG "INSTALL_HEADERS"
-    "REPOSITORY;GITHUB;GITLAB;BITBUCKET;TAG;INCLUDE_DIR;PATCH;BUILD_TYPE;PACKAGE"
-    "OPTIONS;DEFINES;COMPILERS" ${ARGN})
+    "REPOSITORY;GITHUB;GITLAB;BITBUCKET;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE"
+    "OPTIONS;DEFINES;COMPILERS;PATCH" ${ARGN})
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
     px_log_fatal("px_import_dependency(${qualified}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
@@ -126,10 +127,96 @@ function(px_import_dependency qualified)
   if(__multi_config)
     set(build_type "")
   endif()
-  __px_build_dep(${fetch_id} "${src}" "${build_type}")
+  __px_build_dep(${qualified} ${fetch_id} "${src}" "${build_type}")
 
   __px_add_dependency(${qualified} ${ns} ${name} ${ARG_PACKAGE}
     "${src}" "${${fetch_id}_BINARY_DIR}" "${ARG_INCLUDE_DIR}" "${ARG_DEFINES}" "${build_type}" ${ARG_INSTALL_HEADERS})
+endfunction()
+
+
+# px_dep_source_dir(<ns>::<target> <out>): the dep's checkout (patched), e.g.
+# for internal headers outside its INCLUDE_DIR:
+#   px_dep_source_dir(assimp::assimp assimp_src)
+#   target_include_directories(<target> SYSTEM PRIVATE "${assimp_src}/code")
+function(px_dep_source_dir qualified out)
+  __px_dep_wrapper(wrapper ${qualified})
+  if(NOT TARGET ${wrapper})
+    px_log_fatal("px_dep_source_dir(${qualified}): not imported with px_import_dependency (yet: cmake/deps.cmake runs first)")
+  endif()
+  get_target_property(src ${wrapper} __px_dep_source)
+  set(${out} "${src}" PARENT_SCOPE)
+endfunction()
+
+
+#-------------------------------------------------------------------------------
+# px_import_prebuilt(<ns>::<target> DIR <dir> [INCLUDE_DIR <dir>] [LIB <file>]
+#                    [DLL <file>] [DEFINES ...] [OPTIONAL])
+#
+#   DIR          the library's root, relative to the project's dir or absolute
+#   INCLUDE_DIR  include dir, relative to DIR (default include)
+#   LIB          the library, relative to DIR (.so, .dylib, .a, .lib; with DLL,
+#                its import .lib); none: headers only
+#   DLL          Windows: the DLL, relative to DIR
+#   DEFINES      macros for px targets using it
+#   OPTIONAL     DIR missing: skipped, no target (if(TARGET <ns>::<target>))
+#
+# For libraries that can't be fetched and built (binary-only SDKs). Not part
+# of px install / px package, and DLLs aren't copied next to exes: keep it out
+# of installed libs' DEPS (PRIVATE_DEPS of a SHARED lib, or exes).
+#-------------------------------------------------------------------------------
+
+function(px_import_prebuilt qualified)
+  cmake_parse_arguments(ARG "OPTIONAL" "DIR;INCLUDE_DIR;LIB;DLL" "DEFINES" ${ARGN})
+  if(ARG_UNPARSED_ARGUMENTS)
+    list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
+    px_log_fatal("px_import_prebuilt(${qualified}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
+  endif()
+  if(NOT qualified MATCHES "^[^:]+::[^:]+$")
+    px_log_fatal("px_import_prebuilt: first arg must be ns::target, got '${qualified}'")
+  endif()
+  if(NOT ARG_DIR)
+    px_log_fatal("px_import_prebuilt(${qualified}): needs DIR")
+  endif()
+  if(NOT DEFINED ARG_INCLUDE_DIR)
+    set(ARG_INCLUDE_DIR include)
+  endif()
+  cmake_path(ABSOLUTE_PATH ARG_DIR BASE_DIRECTORY "${PROJECT_SOURCE_DIR}" NORMALIZE)
+
+  # Nested px projects share it: the first import wins.
+  if(TARGET ${qualified})
+    px_log_status("Already imported -> ${qualified}")
+    return()
+  endif()
+  if(NOT IS_DIRECTORY "${ARG_DIR}")
+    if(ARG_OPTIONAL)
+      px_log_status("Not found, OPTIONAL -> ${qualified} (${ARG_DIR})")
+      return()
+    endif()
+    px_log_fatal("px_import_prebuilt(${qualified}): DIR ${ARG_DIR} not found")
+  endif()
+  foreach(file IN ITEMS "${ARG_INCLUDE_DIR}" "${ARG_LIB}" "${ARG_DLL}")
+    if(NOT file STREQUAL "" AND NOT EXISTS "${ARG_DIR}/${file}")
+      px_log_fatal("px_import_prebuilt(${qualified}): ${ARG_DIR}/${file} not found")
+    endif()
+  endforeach()
+
+  if(ARG_DLL OR ARG_LIB MATCHES "\\.(so(\\.[0-9.]+)?|dylib)$")
+    add_library(${qualified} SHARED IMPORTED GLOBAL)
+  elseif(ARG_LIB)
+    add_library(${qualified} STATIC IMPORTED GLOBAL)
+  else()
+    add_library(${qualified} INTERFACE IMPORTED GLOBAL)
+  endif()
+  set_target_properties(${qualified} PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${ARG_DIR}/${ARG_INCLUDE_DIR}"
+    INTERFACE_COMPILE_DEFINITIONS "${ARG_DEFINES}")
+  if(ARG_DLL)
+    set_target_properties(${qualified} PROPERTIES
+      IMPORTED_IMPLIB "${ARG_DIR}/${ARG_LIB}" IMPORTED_LOCATION "${ARG_DIR}/${ARG_DLL}")
+  elseif(ARG_LIB)
+    set_target_properties(${qualified} PROPERTIES IMPORTED_LOCATION "${ARG_DIR}/${ARG_LIB}")
+  endif()
+  px_log_status("Prebuilt -> ${qualified} (${ARG_DIR})")
 endfunction()
 
 
@@ -173,8 +260,13 @@ function(__px_sync_source out qualified ns url tag patch fetch_id src)
   # The URL, not just fetch_id: that drops the host (github vs gitlab org/repo).
   set(stamp "${url}@${tag}")
   if(patch)
-    file(SHA1 "${patch}" patch_hash)
-    string(APPEND stamp " patch:${patch_hash}")
+    set(hashes "")
+    foreach(patch_file IN LISTS patch)
+      file(SHA1 "${patch_file}" hash)
+      list(APPEND hashes ${hash})
+    endforeach()
+    list(JOIN hashes "," hashes)
+    string(APPEND stamp " patch:${hashes}")
   endif()
 
   # Nested px projects: a second TAG would swap sources under the first build.
@@ -281,7 +373,7 @@ endfunction()
 
 # EXCLUDE_FROM_ALL: deps build only when linked, and their install rules run
 # only when px_setup_export adds them.
-function(__px_build_dep fetch_id src build_type)
+function(__px_build_dep qualified fetch_id src build_type)
   string(TOUPPER "${fetch_id}" upper_id)
   set(FETCHCONTENT_SOURCE_DIR_${upper_id} "${src}")
   FetchContent_Declare(${fetch_id} SOURCE_DIR "${src}" SYSTEM EXCLUDE_FROM_ALL)
@@ -310,10 +402,61 @@ function(__px_build_dep fetch_id src build_type)
   # CMake 4 rejects cmake_minimum_required() below 3.5.
   set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
 
+  get_cmake_property(cached CACHE_VARIABLES)
+  foreach(var IN LISTS cached)
+    set(__px_was_${var} "$CACHE{${var}}")
+  endforeach()
+
   __px_log_level_to_notice()
   FetchContent_MakeAvailable(${fetch_id})
   __px_log_level_restore()
+
+  __px_guard_cache(${qualified})
   set(${fetch_id}_BINARY_DIR "${${fetch_id}_BINARY_DIR}" PARENT_SCOPE)
+endfunction()
+
+
+# Cache entries outlive the dep's directory and reach every target, later
+# configures too: libwebm's CACHE FORCE of CMAKE_CXX_FLAGS gave the whole
+# project -std=c++11. Ones it changed (__px_was_<var>, from the caller) are
+# restored, new CMAKE_* ones own targets would read are removed: its own
+# targets then build without them too. Skipped: INTERNAL/STATIC entries
+# (CMake's and the dep's bookkeeping), and find results (were *-NOTFOUND).
+function(__px_guard_cache qualified)
+  set(own_target_vars
+    "CMAKE_(C|CXX)_(STANDARD|STANDARD_REQUIRED|EXTENSIONS|VISIBILITY_PRESET|CLANG_TIDY|COMPILER_LAUNCHER)"
+    "CMAKE_VISIBILITY_INLINES_HIDDEN" "CMAKE_[A-Z_]*POSTFIX" "CMAKE_INTERPROCEDURAL_OPTIMIZATION(_[A-Z]+)?"
+    "CMAKE_POSITION_INDEPENDENT_CODE" "CMAKE_(RUNTIME|LIBRARY|ARCHIVE)_OUTPUT_DIRECTORY(_[A-Z]+)?"
+    "CMAKE_MSVC_RUNTIME_LIBRARY" "CMAKE_COMPILE_WARNING_AS_ERROR" "CMAKE_CXX_SCAN_FOR_MODULES")
+  list(JOIN own_target_vars "|" own_target_vars)
+  get_cmake_property(now CACHE_VARIABLES)
+  set(touched "")
+  foreach(var IN LISTS now)
+    get_property(type CACHE ${var} PROPERTY TYPE)
+    if(type MATCHES "^(INTERNAL|STATIC)$")
+      continue()
+    endif()
+    if(DEFINED __px_was_${var})
+      set(was "${__px_was_${var}}")
+      if(NOT "$CACHE{${var}}" STREQUAL "${was}" AND NOT was MATCHES "-NOTFOUND$")
+        get_property(help CACHE ${var} PROPERTY HELPSTRING)
+        if(type STREQUAL "UNINITIALIZED")
+          set(type STRING)
+        endif()
+        set(${var} "${was}" CACHE ${type} "${help}" FORCE)
+        list(APPEND touched ${var})
+      endif()
+    elseif(var MATCHES "^(${own_target_vars})$")
+      unset(${var} CACHE)
+      list(APPEND touched ${var})
+    endif()
+  endforeach()
+  if(touched)
+    list(JOIN touched ", " touched)
+    px_log_warning("px_import_dependency(${qualified}): its CMake set cache entries that would reach "
+      "every target, so px undid them (its own targets build without them too): ${touched}. "
+      "If it needs them, set them in a PATCH of its own CMakeLists.txt, without CACHE.")
+  endif()
 endfunction()
 
 
@@ -340,19 +483,38 @@ function(__px_add_dependency qualified ns name package src bin subdir defines bu
   set_target_properties(${wrapper} PROPERTIES
     EXPORT_NAME ${export_name}
     __px_dep_name ${qualified}
+    __px_dep_source "${src}"
     __px_dep_headers "${headers}")
   # SYSTEM: FetchContent's SYSTEM doesn't cover a target in our directory.
   target_include_directories(${wrapper} SYSTEM INTERFACE "$<BUILD_INTERFACE:${headers}>")
   target_compile_definitions(${wrapper} INTERFACE ${defines})
 
+  # A header-only dep linking nothing needs nothing from its own package:
+  # px installs its headers, so its install rules (often off as a
+  # subproject: "not in any export set" at generate) don't matter. Its
+  # compile requirements go along.
+  if(real AND NOT install_headers)
+    get_target_property(aliased ${real} ALIASED_TARGET)
+    if(NOT aliased)
+      set(aliased ${real})
+    endif()
+    get_target_property(type ${aliased} TYPE)
+    get_target_property(links ${aliased} INTERFACE_LINK_LIBRARIES)
+    if(type STREQUAL "INTERFACE_LIBRARY" AND NOT links)
+      set(install_headers ON)
+      foreach(prop INTERFACE_COMPILE_DEFINITIONS INTERFACE_COMPILE_OPTIONS INTERFACE_COMPILE_FEATURES)
+        get_target_property(value ${aliased} ${prop})
+        if(value)
+          set_property(TARGET ${wrapper} APPEND PROPERTY ${prop} "$<INSTALL_INTERFACE:${value}>")
+        endif()
+      endforeach()
+    endif()
+  endif()
+
   if(real AND NOT install_headers)
     target_link_libraries(${wrapper} INTERFACE ${real})
-    get_target_property(aliased ${real} ALIASED_TARGET)
-    if(aliased)
-      set(real ${aliased})
-    endif()
+    set(real ${aliased})
     __px_package_version(version "${bin}" ${package})
-    get_target_property(type ${real} TYPE)
     set_target_properties(${wrapper} PROPERTIES
       __px_dep_real ${real}
       __px_dep_package "${package}"
@@ -411,18 +573,23 @@ function(__px_fetch_source out qualified url ref patch fetch_id dir)
     OUTPUT_VARIABLE commit
     OUTPUT_STRIP_TRAILING_WHITESPACE)
 
-  if(patch MATCHES "\\.(patch|diff)$")
-    __px_git("${tmp}" apply --whitespace=nowarn "${patch}")
-  elseif(patch)
-    set(${fetch_id}_SOURCE_DIR "${tmp}")
-    include("${patch}")
-  endif()
+  set(names "")
+  foreach(patch_file IN LISTS patch)
+    if(patch_file MATCHES "\\.(patch|diff)$")
+      __px_git("${tmp}" apply --whitespace=nowarn "${patch_file}")
+    else()
+      set(${fetch_id}_SOURCE_DIR "${tmp}")
+      include("${patch_file}")
+    endif()
+    cmake_path(GET patch_file FILENAME name)
+    list(APPEND names ${name})
+  endforeach()
   if(patch)
     # Committed, so the patched checkout counts as clean.
-    cmake_path(GET patch FILENAME patch_name)
+    list(JOIN names ", " names)
     __px_git("${tmp}" add -A)
     __px_git("${tmp}" -c user.name=px -c user.email=px@localhost
-      commit -q --allow-empty -m "px: ${patch_name}")
+      commit -q --allow-empty -m "px: ${names}")
   endif()
 
   file(REMOVE_RECURSE "${dir}")
@@ -515,10 +682,10 @@ function(__px_check_clean dir ns)
   string(REGEX REPLACE "([^\n]+)\n" "    \\1\n" changes "${changes}")
   px_log_fatal("px_import_dependency: local changes in ${dir} would be lost by re-fetch.\n"
     "${changes}"
-    "  Keep them as a patch (full diff from upstream, includes any current PATCH):\n"
+    "  Keep them as a patch (full diff from upstream, includes the current PATCH files):\n"
     "    git -C \"${dir}\" add -A\n"
     "    git -C \"${dir}\" diff --cached --binary ${base} > \"${patch_file}\"\n"
-    "  and point this dep's PATCH at it in cmake/deps.cmake (replaces any existing PATCH).\n"
+    "  and point this dep's PATCH at it alone in cmake/deps.cmake (it replaces the current ones).\n"
     "  Then (or to discard them) remove the checkout:\n"
     "    cmake -E rm -rf \"${dir}\"")
 endfunction()

@@ -1,11 +1,21 @@
 # Targets: one per directory, its whole tree globbed.
 #
-#   px_make_exe(<name> [DEPS ...])
-#   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY [DEPS ...] [PRIVATE_DEPS ...])
-#   px_make_test(<name> [DEPS ...])
+#   px_make_exe(<name> [DEPS ...] [EXCLUDE ...] [NO_LTO] [GUI])
+#   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...] [NO_LTO]
+#               [LEGACY_INCLUDES [<subdirs>...]])
+#   px_make_test(<name> [DEPS ...] [EXCLUDE ...] [NO_LTO])
 #
 # DEPS: used by public headers (libs) or at all (exes); PRIVATE_DEPS: by lib
-# sources only, and left out of a SHARED lib's installed package.
+# sources only, and left out of a SHARED lib's installed package. EXCLUDE:
+# globs relative to the target dir (win32/*.cpp, *_mac.cpp) left out of it,
+# headers too; a dir leaves out its whole tree. NO_LTO: this target without
+# LTO (PX_USE_LTO is the whole project's switch). Every target includes
+# PX_GENERATED_DIR (<project build>/px_generated), for configure_file outputs.
+# GUI (exes): no console window on Windows (main() still the entry point), an
+# .app bundle on macOS; nothing on Linux.
+# LEGACY_INCLUDES (libs, for code being migrated; warns): its headers also as
+# "<name>/<path>" and "<path>" (also relative to each listed subdir), still
+# only for targets linking it.
 
 include_guard(DIRECTORY)
 include(${CMAKE_CURRENT_LIST_DIR}/logger.cmake)
@@ -61,11 +71,21 @@ endmacro()
 #-------------------------------------------------------------------------------
 
 function(__px_make_target target kind)
-  cmake_parse_arguments(ARG "" "" "DEPS;PRIVATE_DEPS" ${ARGN})
+  cmake_parse_arguments(ARG "NO_LTO;GUI" "" "DEPS;PRIVATE_DEPS;EXCLUDE;LEGACY_INCLUDES" ${ARGN})
   set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
-    px_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS)")
+    px_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS, EXCLUDE, NO_LTO, GUI, LEGACY_INCLUDES)")
+  endif()
+  if(ARG_GUI AND NOT kind STREQUAL "EXE")
+    px_log_fatal("${dir}: GUI is for exes")
+  endif()
+  set(legacy "")
+  if(ARG_LEGACY_INCLUDES OR "LEGACY_INCLUDES" IN_LIST ARG_KEYWORDS_MISSING_VALUES)
+    if(kind STREQUAL "EXE")
+      px_log_fatal("${dir}: LEGACY_INCLUDES is for libs (an exe's own dir is already included)")
+    endif()
+    set(legacy . ${ARG_LEGACY_INCLUDES})
   endif()
 
   file(GLOB_RECURSE nested CONFIGURE_DEPENDS "${dir}/*/CMakeLists.txt")
@@ -76,33 +96,57 @@ function(__px_make_target target kind)
   file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${patterns})
   __px_ext_patterns(patterns "${dir}" ${__header_exts})
   file(GLOB_RECURSE headers CONFIGURE_DEPENDS ${patterns})
+  foreach(glob IN LISTS ARG_EXCLUDE)
+    set(pattern "${dir}/${glob}")
+    if(IS_DIRECTORY "${pattern}")
+      string(APPEND pattern "/*")
+    endif()
+    file(GLOB_RECURSE excluded "${pattern}")
+    if(NOT excluded)
+      px_log_warning("${dir}: EXCLUDE ${glob} matches no file")
+      continue()
+    endif()
+    list(REMOVE_ITEM sources ${excluded})
+    list(REMOVE_ITEM headers ${excluded})
+  endforeach()
 
+  # Headers are sources too: AUTOMOC scans only sources, IDEs list them.
   if(kind STREQUAL "EXE")
     set(scope PRIVATE)
     add_executable(${target} ${sources} ${headers})
     target_include_directories(${target} PRIVATE "${dir}")
+    if(ARG_GUI)
+      # px run finds a bundle's binary: <build>/exe/<name> is its TARGET_FILE.
+      set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE ON MACOSX_BUNDLE ON)
+      # The GUI subsystem's default entry calls WinMain.
+      if(MSVC)
+        target_link_options(${target} PRIVATE /ENTRY:mainCRTStartup)
+      endif()
+    endif()
     __px_write_exe_path(${target})
   elseif(kind STREQUAL "HEADER_ONLY")
     if(sources OR ARG_PRIVATE_DEPS)
       px_log_fatal("header-only lib in ${dir}: no sources or PRIVATE_DEPS allowed, got ${sources} ${ARG_PRIVATE_DEPS}")
     endif()
     set(scope INTERFACE)
-    add_library(${target} INTERFACE)
+    add_library(${target} INTERFACE ${headers})
   else()
     set(scope PUBLIC)
-    add_library(${target} ${kind} ${sources})
-    # LTO objects (GCC GIMPLE, LLVM bitcode) in an installed archive link only
-    # with the same compiler's LTO: not for consumers.
-    if(kind STREQUAL "STATIC")
-      set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF
-        INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO OFF)
-    endif()
+    add_library(${target} ${kind} ${sources} ${headers})
+  endif()
+  # LTO objects (GCC GIMPLE, LLVM bitcode) in an installed archive link only
+  # with the same compiler's LTO: not for consumers.
+  if(ARG_NO_LTO OR kind STREQUAL "STATIC")
+    set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF
+      INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO OFF)
   endif()
   if(NOT kind STREQUAL "EXE")
     set_property(TARGET ${target} PROPERTY __px_headers ${headers})
+    set_property(TARGET ${target} PROPERTY __px_legacy_includes ${legacy})
   endif()
 
   target_compile_features(${target} ${scope} ${__cxx_std})
+  target_include_directories(${target} ${scope} "$<BUILD_INTERFACE:${PX_GENERATED_DIR}>")
   __px_link_deps(${target} ${scope} ${ARG_DEPS})
   if(scope STREQUAL "INTERFACE")
     return()
@@ -115,6 +159,7 @@ function(__px_make_target target kind)
   __px_setup_coverage(${target})
 
   if(kind STREQUAL "SHARED")
+    __px_no_undefined(${target})
     # Deferred, so links added after px_make_lib count. EVAL: DEFER would
     # expand ${target} only when the call runs.
     cmake_language(EVAL CODE
@@ -146,6 +191,11 @@ function(__px_lib_headers target name kind)
   set(root "${CMAKE_CURRENT_BINARY_DIR}/px_include")
   set(prefix "${PROJECT_NAME}/${name}")
   get_target_property(headers ${target} __px_headers)
+  get_target_property(legacy ${target} __px_legacy_includes)
+  set(scope PUBLIC)
+  if(kind STREQUAL "HEADER_ONLY")
+    set(scope INTERFACE)
+  endif()
 
   set(outputs "")
   foreach(header IN LISTS headers)
@@ -156,6 +206,7 @@ function(__px_lib_headers target name kind)
     list(APPEND outputs "${root}/${prefix}/${rel}")
     file(CONFIGURE OUTPUT "${root}/${prefix}/${rel}" CONTENT "#include \"${header}\"\n" @ONLY)
   endforeach()
+  __px_legacy_includes(${target} ${name} ${scope} "${legacy}" "${headers}")
 
   if(NOT kind STREQUAL "HEADER_ONLY")
     include(GenerateExportHeader)
@@ -179,10 +230,6 @@ function(__px_lib_headers target name kind)
     file(REMOVE ${stale})
   endif()
 
-  set(scope PUBLIC)
-  if(kind STREQUAL "HEADER_ONLY")
-    set(scope INTERFACE)
-  endif()
   target_include_directories(${target} ${scope} "$<BUILD_INTERFACE:${root}>")
   set_property(TARGET ${target} PROPERTY __px_include_prefix "${prefix}")
 
@@ -206,6 +253,45 @@ function(__px_lib_headers target name kind)
 endfunction()
 
 
+# LEGACY_INCLUDES: "<name>/<path>" through stubs of their own (as px_include,
+# without the project), and the lib's dir and listed subdirs: build only, and
+# only for targets linking it. Off: the stubs go.
+function(__px_legacy_includes target name scope legacy headers)
+  set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
+  set(root "${CMAKE_CURRENT_BINARY_DIR}/px_include_legacy")
+  if(NOT legacy)
+    file(REMOVE_RECURSE "${root}")
+    return()
+  endif()
+  set(outputs "")
+  foreach(header IN LISTS headers)
+    file(RELATIVE_PATH rel "${dir}" "${header}")
+    list(APPEND outputs "${root}/${name}/${rel}")
+    file(CONFIGURE OUTPUT "${root}/${name}/${rel}" CONTENT "#include \"${header}\"\n" @ONLY)
+  endforeach()
+  file(GLOB_RECURSE stale "${root}/*")
+  if(outputs)
+    list(REMOVE_ITEM stale ${outputs})
+  endif()
+  if(stale)
+    file(REMOVE ${stale})
+  endif()
+
+  set(dirs "${root}")
+  foreach(sub IN LISTS legacy)
+    cmake_path(ABSOLUTE_PATH sub BASE_DIRECTORY "${dir}" NORMALIZE OUTPUT_VARIABLE path)
+    if(NOT IS_DIRECTORY "${path}")
+      px_log_fatal("px_make_lib(${name}): LEGACY_INCLUDES ${sub}: no such dir in ${dir}")
+    endif()
+    list(APPEND dirs "${path}")
+  endforeach()
+  target_include_directories(${target} ${scope} "$<BUILD_INTERFACE:${dirs}>")
+  px_log_warning("px_make_lib(${name}): LEGACY_INCLUDES lets targets linking it include its headers "
+    "as \"${name}/<path>\" and \"<path>\": names other libs can shadow, which installed "
+    "headers don't have. Move to \"${PROJECT_NAME}/${name}/<path>\" and drop it.")
+endfunction()
+
+
 # For `px run`. Multi-config: the config `cmake --build` builds by default.
 function(__px_write_exe_path name)
   set(condition 1)
@@ -217,6 +303,23 @@ function(__px_write_exe_path name)
     set(condition "$<CONFIG:${default}>")
   endif()
   file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/exe/${name}" CONTENT "$<TARGET_FILE:${name}>" CONDITION ${condition})
+endfunction()
+
+
+# A symbol a SHARED lib uses that nothing it links exports (hidden in another
+# lib, a missing DEPS entry) fails its link, naming the symbol, instead of the
+# first program that loads it. ELF only: ld64 and link.exe fail by default.
+# Sanitizers and coverage leave their runtimes to the exe: off with them.
+function(__px_no_undefined target)
+  if(WIN32 OR APPLE OR PX_ENABLE_COVERAGE)
+    return()
+  endif()
+  foreach(check ASAN UBSAN TSAN MSAN LSAN)
+    if(PX_ENABLE_${check})
+      return()
+    endif()
+  endforeach()
+  target_link_options(${target} PRIVATE "LINKER:--no-undefined")
 endfunction()
 
 

@@ -5,12 +5,16 @@ include(GNUInstallDirs)
 # Static deps linkable into shared libs.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# DLLs next to exes on Windows. A parent project's choice wins.
-if(NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
-  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
-  set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
-endif()
+# DLLs next to exes on Windows. The project's or a parent's choice wins, each
+# on its own.
+foreach(__kind_dir RUNTIME=bin LIBRARY=lib ARCHIVE=lib)
+  string(REPLACE "=" ";" __kind_dir "${__kind_dir}")
+  list(GET __kind_dir 0 __kind)
+  list(GET __kind_dir 1 __dir)
+  if(NOT CMAKE_${__kind}_OUTPUT_DIRECTORY)
+    set(CMAKE_${__kind}_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${__dir}")
+  endif()
+endforeach()
 
 # Clang's ASan on Windows rejects the debug CRT (/MDd, /MTd), and every
 # object must use the same CRT: the release one for the whole tree, deps too.

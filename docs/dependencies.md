@@ -16,11 +16,11 @@ Then any target can list `fmt::fmt` in its `DEPS`. Other keywords:
 | Keyword | Use |
 |---|---|
 | `DEFINES` | Preprocessor definitions for targets using the dep (config macros of header-only libs, e.g. `ASIO_STANDALONE`). |
-| `PATCH` | A `.patch` file or a CMake script applied after fetching. See [cmake/patches/README.md](../template/cmake/patches/README.md). |
+| `PATCH` | `.patch` files or CMake scripts applied after fetching, in order. See [cmake/patches/README.md](../template/cmake/patches/README.md). |
 | `BUILD_TYPE` | Build this dep in another configuration (deps build as `Release` by default: `PX_DEPS_BUILD_TYPE`). |
 | `COMPILERS` | Minimum compiler versions, e.g. `GNU=13 Clang=18`; checked before fetching. |
 | `PACKAGE` | The dep's `find_package` name, when it isn't the namespace (utfcpp's is `utf8cpp`). |
-| `INSTALL_HEADERS` | Header-only dep whose own install rules can't be used: px installs its headers instead. |
+| `INSTALL_HEADERS` | px installs the dep's headers instead of running its install rules. Automatic for a header-only target that links nothing. |
 
 How sources are handled:
 
@@ -33,8 +33,40 @@ How sources are handled:
 - Editing a dep in `.deps/<id>-src` to debug it is fine. If a re-fetch would
   throw your edits away, configure stops and prints the commands to save them
   as a patch.
+- `px_dep_source_dir(<ns>::<target> <var>)` gives the dep's (patched)
+  checkout, for headers outside its `INCLUDE_DIR`:
+  `target_include_directories(<target> SYSTEM PRIVATE "${<var>}/code")`.
+- A dep's CMake can't change your targets: cache entries it sets that would
+  reach them (a `CACHE FORCE` of `CMAKE_CXX_FLAGS`, a `CMAKE_CXX_STANDARD`)
+  are undone, and the configure log warns, naming the dep.
 - System libraries that can't be fetched (Qt, Boost): a plain
   `find_package()` in `cmake/deps.cmake`, then link their targets in `DEPS`.
+
+## Prebuilt libraries
+
+Libraries shipped as binaries (proprietary SDKs) can't be fetched and built.
+`px_import_prebuilt` makes a target of one, for `DEPS`:
+
+```cmake
+if(WIN32)
+  px_import_prebuilt(ndi::ndi DIR sdk/ndi LIB lib/ndi.lib DLL bin/ndi.dll)
+else()
+  px_import_prebuilt(ndi::ndi DIR sdk/ndi LIB lib/libndi.so)
+endif()
+```
+
+| Keyword | Use |
+|---|---|
+| `DIR` | The library's root, relative to the project or absolute. |
+| `INCLUDE_DIR` | Its include dir, relative to `DIR` (default `include`). |
+| `LIB` | The library file, relative to `DIR`: `.so`/`.dylib` shared, `.a`/`.lib` static, the import `.lib` with `DLL`. None: headers only. |
+| `DLL` | Windows: the DLL, relative to `DIR`. |
+| `DEFINES` | Preprocessor definitions for targets using it. |
+| `OPTIONAL` | A missing `DIR` is skipped: no target, so guard its users with `if(TARGET ndi::ndi)`. |
+
+A prebuilt library isn't part of `px install` / `px package`, and its DLL
+isn't copied next to exes on Windows: keep it out of installed libraries'
+`DEPS` (use it from exes, or a SHARED lib's `PRIVATE_DEPS`).
 
 ## Lock file
 

@@ -1,8 +1,8 @@
 # px_setup_export([PACKAGES <find_package names>...])
 #
-# Install rules of every px_make_* target and the deps they need, and a package
-# for find_package(<PROJECT_NAME>). PACKAGES: system packages installed
-# targets need. Top-level project only.
+# Install rules of every px_make_* target and the deps they need, and, when
+# there are libs, a package for find_package(<PROJECT_NAME>). PACKAGES: system
+# packages installed targets need. Top-level project only.
 
 include_guard(DIRECTORY)
 
@@ -30,6 +30,15 @@ function(px_setup_export)
     return()
   endif()
 
+  # Exes only (an app): nothing for find_package, so no package of targets.
+  set(export "")
+  foreach(target IN LISTS targets)
+    get_target_property(prefix ${target} __px_include_prefix)
+    if(prefix)
+      set(export EXPORT ${export_set})
+    endif()
+  endforeach()
+
   set(names "")
   foreach(target IN LISTS targets)
     get_target_property(name ${target} EXPORT_NAME)
@@ -44,8 +53,9 @@ function(px_setup_export)
       __px_install_headers(${target} ${prefix})
     endif()
     install(TARGETS ${target}
-      EXPORT ${export_set}
+      ${export}
       RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+      BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR}
       LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
       ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
       ${includes})
@@ -57,6 +67,15 @@ function(px_setup_export)
   endforeach()
   __px_install_deps(${export_set} code dep_names ${targets})
   string(APPEND find_deps "${code}")
+  string(JOIN ", " names ${names})
+  if(dep_names)
+    string(JOIN ", " dep_names ${dep_names})
+  endif()
+  if(NOT export)
+    px_log_status("Install rules -> ${names} (no libs: no package for find_package)")
+    __px_setup_package("${dep_names}")
+    return()
+  endif()
 
   install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest})
 
@@ -78,21 +97,24 @@ function(px_setup_export)
     install(FILES "${config_version}" DESTINATION "${cmake_dest}")
   endif()
 
-  string(JOIN ", " names ${names})
   px_log_status("Export generated (${ns} :: ${names})")
-  if(dep_names)
-    string(JOIN ", " dep_names ${dep_names})
-    px_log_status("Deps installed -> ${dep_names}")
-  endif()
-
-  include(${__base_dir}/configs/package.cmake)
-  px_log_status("Package -> ${CPACK_GENERATOR} (${CPACK_PACKAGE_DIRECTORY})")
+  __px_setup_package("${dep_names}")
 endfunction()
 
 
 #-------------------------------------------------------------------------------
 # Internals
 #-------------------------------------------------------------------------------
+
+# CPack (px package) over the install rules; logs the deps they install.
+function(__px_setup_package dep_names)
+  if(dep_names)
+    px_log_status("Deps installed -> ${dep_names}")
+  endif()
+  include(${__base_dir}/configs/package.cmake)
+  px_log_status("Package -> ${CPACK_GENERATOR} (${CPACK_PACKAGE_DIRECTORY})")
+endfunction()
+
 
 function(__px_register_export name)
   set_property(GLOBAL APPEND PROPERTY __px_export_${PROJECT_NAME} ${name})

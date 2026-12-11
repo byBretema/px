@@ -16,12 +16,15 @@ px_import_dependency(utfcpp::utfcpp
   INCLUDE_DIR source
   PACKAGE     utf8cpp
   PATCH       ${CMAKE_CURRENT_LIST_DIR}/patches/utfcpp.cmake
+              ${CMAKE_CURRENT_LIST_DIR}/patches/utfcpp_cache.cmake
 )
 
+# Install rules off: hdr exposes it, and px installs its headers itself
+# (header-only, links nothing), so generate must not need its export set.
 px_import_dependency(argparse::argparse
   GITHUB      p-ranav/argparse
   TAG         v3.2
   INCLUDE_DIR include
   PATCH       ${CMAKE_CURRENT_LIST_DIR}/patches/argparse.patch
-  OPTIONS     ARGPARSE_INSTALL=ON
+  OPTIONS     ARGPARSE_INSTALL=OFF
 )
