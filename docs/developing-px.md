@@ -78,8 +78,9 @@ On Windows the driver keeps the libs setups (cl: ASan without UBSan), the
 configure-only `dep_version_conflict` and `px_version_rejected_*`, and adds
 `libs_debug_release_deps`: Debug with Release deps, which must link (one
 CRT). CI runs it with MSVC and clang-cl on pushes to main and tags, not on
-pull requests. On macOS (AppleClang, same pushes) CI runs the whole suite,
-as on Linux.
+pull requests. On macOS (AppleClang) CI runs the whole suite, as on
+Linux, only when started by hand (Actions > CI > Run workflow): hosted macOS
+runners are rarely available.
 
 From the repo root:
 
@@ -101,6 +102,6 @@ then `ctest --test-dir .build/tests -j 4`.
    `px_pre_project(PX_VERSION X.Y)`, commits everything
    as `vX.Y.Z`, tags it and pushes the branch and the tag.
 3. CI checks that the tag matches `framework/version.cmake`. Once every job
-   but macOS passes (hosted macOS runners are often unavailable; check its
-   result on the run), it publishes a GitHub Release: the version's CHANGELOG section as
+   passes (macOS doesn't run: start it by hand to check a release there), it
+   publishes a GitHub Release: the version's CHANGELOG section as
    notes, and `install.sh`, `install.ps1`, pinned to the tag (what the README's one-liners download).
