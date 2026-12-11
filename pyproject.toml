@@ -4,7 +4,7 @@
 [project]
 name = "px-cli"
 # = framework/version.cmake's PX_VERSION (`just publish_tag` sets both).
-version = "0.5.2"
+version = "0.6.0"
 description = "px's command line: makes px projects and drives their CMake builds"
 requires-python = ">=3.10"
 dependencies = []
