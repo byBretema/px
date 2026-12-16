@@ -1,29 +1,65 @@
 # User options.
 
-option(PX_USE_CCACHE           "Enable ccache build caching"       ON )
-option(PX_USE_MOLD             "Use mold linker"                   ON )
-option(PX_USE_COMPILE_COMMANDS "compile_commands.json at the root" ON )
-option(PX_USE_CLANG_TIDY       "clang-tidy on own targets"         OFF)
+# A project's plain set() of one before px_post_project() is its default: it
+# seeds the cache on a build dir's first configure, then goes, so -D and px's
+# flags (which write the cache) win. Left in place it would hide them: a
+# normal variable shadows the cache entry of its name.
+macro(__px_option name type default doc)
+  if(DEFINED ${name} AND NOT DEFINED CACHE{${name}})
+    set(__px_default "${${name}}")
+  else()
+    set(__px_default "${default}")
+  endif()
+  unset(${name})
+  set(${name} "${__px_default}" CACHE ${type} "${doc}")
+  set_property(GLOBAL APPEND PROPERTY __px_options ${name})
+endmacro()
 
-option(PX_ENABLE_ASAN  "Enable address sanitizer"             OFF)
-option(PX_ENABLE_UBSAN "Enable undefined behaviour sanitizer" OFF)
-option(PX_ENABLE_TSAN  "Enable thread sanitizer"              OFF)
-option(PX_ENABLE_MSAN  "Enable memory sanitizer (Clang)"      OFF)
-option(PX_ENABLE_LSAN  "Enable leak sanitizer"                OFF)
+# End of configure: a set() after px_post_project() came too late. Most
+# options are read during it; PX_WARNINGS* per target, so the set() would
+# win over -D and px's flags for the targets made after it.
+function(__px_late_options)
+  get_property(names GLOBAL PROPERTY __px_options)
+  list(REMOVE_DUPLICATES names)
+  set(late "")
+  foreach(name IN LISTS names)
+    if(DEFINED ${name} AND NOT "${${name}}" STREQUAL "$CACHE{${name}}")
+      list(APPEND late ${name})
+    endif()
+  endforeach()
+  if(late)
+    list(JOIN late ", " late)
+    px_log_warning("${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt sets ${late} after px_post_project(): "
+      "set it before, as the project's default (-D and px's flags then win)")
+  endif()
+endfunction()
+cmake_language(DEFER CALL __px_late_options)
 
-option(PX_ENABLE_COVERAGE "Test coverage of own targets (coverage target)" OFF)
+__px_option(PX_USE_CCACHE           BOOL ON  "Enable ccache build caching")
+__px_option(PX_USE_MOLD             BOOL ON  "Use mold linker")
+__px_option(PX_USE_COMPILE_COMMANDS BOOL ON  "compile_commands.json at the root")
+__px_option(PX_USE_CLANG_TIDY       BOOL OFF "clang-tidy on own targets")
 
-option(PX_ENABLE_HARDENING      "Abort on memory bugs (fortify, stack protector, ...)" ON )
-option(PX_ENABLE_STL_ASSERTIONS "Standard library bounds checks beyond Debug"         OFF)
+__px_option(PX_ENABLE_ASAN  BOOL OFF "Enable address sanitizer")
+__px_option(PX_ENABLE_UBSAN BOOL OFF "Enable undefined behaviour sanitizer")
+__px_option(PX_ENABLE_TSAN  BOOL OFF "Enable thread sanitizer")
+__px_option(PX_ENABLE_MSAN  BOOL OFF "Enable memory sanitizer (Clang)")
+__px_option(PX_ENABLE_LSAN  BOOL OFF "Enable leak sanitizer")
 
-option(PX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
-set(PX_WARNINGS strict CACHE STRING "Warnings of own targets: strict (px's set) or baseline (-Wall -Wextra -Wpedantic; /W4)")
+__px_option(PX_ENABLE_COVERAGE BOOL OFF "Test coverage of own targets (coverage target)")
+
+__px_option(PX_ENABLE_HARDENING      BOOL ON  "Abort on memory bugs (fortify, stack protector, ...)")
+__px_option(PX_ENABLE_STL_ASSERTIONS BOOL OFF "Standard library bounds checks beyond Debug")
+
+__px_option(PX_WARNINGS_AS_ERRORS BOOL OFF "Treat compiler warnings as errors")
+__px_option(PX_WARNINGS STRING strict "Warnings of own targets: strict (px's set) or baseline (-Wall -Wextra -Wpedantic; /W4)")
 set_property(CACHE PX_WARNINGS PROPERTY STRINGS strict baseline)
-option(PX_USE_LTO     "LTO in Release and RelWithDebInfo" ON )
+__px_option(PX_USE_LTO BOOL ON "LTO in Release and RelWithDebInfo")
 
 
-set(PX_DEPS_DIR        "$ENV{PX_DEPS_DIR}" CACHE PATH   "Where dependency sources are fetched")
-set(PX_DEPS_BUILD_TYPE "Release"        CACHE STRING "Build type of dependencies (single-config generators only)")
+__px_option(PX_DEPS_DIR        PATH   "$ENV{PX_DEPS_DIR}" "Where dependency sources are fetched")
+__px_option(PX_DEPS_BUILD_TYPE STRING Release           "Build type of dependencies (single-config generators only)")
+__px_option(PX_DEPS_WARNINGS   BOOL   OFF               "Deps' own compiler warnings (hidden: -w, /w)")
 
 if(NOT PX_DEPS_DIR)
   set(PX_DEPS_DIR "${CMAKE_SOURCE_DIR}/.deps" CACHE PATH "" FORCE)

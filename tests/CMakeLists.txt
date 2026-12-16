@@ -317,6 +317,23 @@ add_test(NAME warnings_unknown_refused
 set_tests_properties(warnings_baseline PROPERTIES
   PASS_REGULAR_EXPRESSION "Warnings +-> baseline" FAIL_REGULAR_EXPRESSION "CMake Error")
 set_tests_properties(warnings_unknown_refused PROPERTIES PASS_REGULAR_EXPRESSION "PX_WARNINGS: strict or baseline")
+# A project's plain set(PX_WARNINGS baseline) is its default: the first
+# configure takes it, and a later -D (px build --warnings strict) wins.
+add_test(NAME warnings_project_default
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B warnings_project_default -G Ninja
+    -D PROJECT_WARNINGS=baseline -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+add_test(NAME warnings_project_default_overridden
+  COMMAND ${CMAKE_COMMAND} -S "${fixtures}/api_misuse" -B warnings_project_default -D PX_WARNINGS=strict)
+set_tests_properties(warnings_project_default PROPERTIES FIXTURES_SETUP warnings_project_default
+  PASS_REGULAR_EXPRESSION "Warnings +-> baseline" FAIL_REGULAR_EXPRESSION "CMake Error")
+set_tests_properties(warnings_project_default_overridden PROPERTIES FIXTURES_REQUIRED warnings_project_default
+  PASS_REGULAR_EXPRESSION "Warnings +-> strict" FAIL_REGULAR_EXPRESSION "CMake Error|after[ \n]+px_post_project")
+# One set after px_post_project() is warned.
+add_test(NAME warnings_set_late_warned
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B warnings_set_late -G Ninja
+    -D LATE_WARNINGS=baseline -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(warnings_set_late_warned PROPERTIES
+  PASS_REGULAR_EXPRESSION "sets[ \n]+PX_WARNINGS[ \n]+after[ \n]+px_post_project" FAIL_REGULAR_EXPRESSION "CMake Error")
 
 # px_pre_project() must refuse a project without PX_VERSION, or written for
 # a newer px.

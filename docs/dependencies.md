@@ -42,6 +42,9 @@ How sources are handled:
 - `px_dep_source_dir(<ns>::<target> <var>)` gives the dep's (patched)
   checkout, for headers outside its `INCLUDE_DIR`:
   `target_include_directories(<target> SYSTEM PRIVATE "${<var>}/code")`.
+- A dep builds without compiler warnings: they're its own, not yours to
+  fix (`-isystem` hides them only in its headers your code includes).
+  `-D PX_DEPS_WARNINGS=ON` shows them, to debug a dep.
 - A dep's CMake can't change your targets: cache entries it sets that would
   reach them (a `CACHE FORCE` of `CMAKE_CXX_FLAGS`, a `CMAKE_CXX_STANDARD`)
   are undone, and the configure log warns, naming the dep.

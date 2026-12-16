@@ -102,5 +102,7 @@ export only what is marked `<PROJECT>_<NAME>_API`.
 - [Install and package](docs/install.md)
 - [Subprojects](docs/subprojects.md): monorepo, under another project, px
   inside px.
+- [Migrating a project](docs/migrating.md): layout, includes, deps, changed
+  defaults, from an existing build.
 - [Developing px](docs/developing-px.md): tests, releasing.
 - [Changelog](CHANGELOG.md)

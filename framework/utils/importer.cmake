@@ -475,18 +475,23 @@ function(__px_build_dep qualified fetch_id src build_type)
   __px_log_level_to_notice()
   FetchContent_MakeAvailable(${fetch_id})
   __px_log_level_restore()
-  __px_no_compile_commands("${${fetch_id}_SOURCE_DIR}")
+  __px_quiet_dep("${${fetch_id}_SOURCE_DIR}")
 
   __px_guard_cache(${qualified})
   set(${fetch_id}_BINARY_DIR "${${fetch_id}_BINARY_DIR}" PARENT_SCOPE)
 endfunction()
 
 
-# Only own sources in compile_commands.json: deps' would be indexed by clangd
-# too, and their headers resolve through own targets' flags anyway. On the
-# targets, as a dep's CMake (a px project's px_post_project) can turn the
-# variable back on.
-function(__px_no_compile_commands dir)
+# The dep's compiled targets, after its add:
+# - out of compile_commands.json: deps' sources would be indexed by clangd
+#   too, and their headers resolve through own targets' flags anyway. On the
+#   targets, as a dep's CMake (a px project's px_post_project) can turn the
+#   variable back on.
+# - no compiler warnings (PX_DEPS_WARNINGS shows them): not the project's to
+#   fix. -isystem only covers its headers in own targets. MSVC lets a later
+#   /W4 override /w, with a D9025 per file that no flag silences: the dep's
+#   own warning levels go first.
+function(__px_quiet_dep dir)
   # No CMakeLists.txt: FetchContent added no directory (header-only deps).
   if(NOT EXISTS "${dir}/CMakeLists.txt")
     return()
@@ -494,13 +499,35 @@ function(__px_no_compile_commands dir)
   get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
   foreach(target IN LISTS targets)
     get_target_property(type ${target} TYPE)
-    if(NOT type MATCHES "^(INTERFACE_LIBRARY|UTILITY)$")
-      set_target_properties(${target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    if(type MATCHES "^(INTERFACE_LIBRARY|UTILITY)$")
+      continue()
+    endif()
+    set_target_properties(${target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    if(PX_DEPS_WARNINGS)
+      continue()
+    endif()
+    if(MSVC)
+      get_target_property(options ${target} COMPILE_OPTIONS)
+      if(options)
+        # Delimiters kept; again until none is left (adjacent ones share one).
+        set(before "")
+        while(NOT options STREQUAL before)
+          set(before "${options}")
+          string(REGEX REPLACE "(^|[;:, ])[-/](W[0-4]|Wall|WX)([;>, ]|$)" "\\1\\3" options "${options}")
+        endwhile()
+        # Leftover blanks: an empty item, or "$<...: >" passing " " as a flag.
+        string(REGEX REPLACE " +([;>]|$)" "\\1" options "${options}")
+        list(REMOVE_ITEM options "")
+        set_target_properties(${target} PROPERTIES COMPILE_OPTIONS "${options}")
+      endif()
+      target_compile_options(${target} PRIVATE /w)
+    else()
+      target_compile_options(${target} PRIVATE -w)
     endif()
   endforeach()
   get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
   foreach(subdir IN LISTS subdirs)
-    __px_no_compile_commands("${subdir}")
+    __px_quiet_dep("${subdir}")
   endforeach()
 endfunction()
 

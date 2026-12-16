@@ -4,10 +4,8 @@ Each directory under `projects/` is one target. Its `CMakeLists.txt` is one
 line, and every source file in the directory tree is compiled: there are no
 file lists to keep up to date. A second `CMakeLists.txt` inside a target
 directory is an error, unless `EXCLUDE` leaves its directory out. When moving
-code from hand-kept source lists, compare them with the directory by full
-path, not file name (a stale copy can share its name with the real file):
-files they left out (dead code, another platform's sources, a separate tool
-in a docs folder) are compiled now, unless left out with `EXCLUDE`.
+code from hand-kept source lists, files they left out are compiled now,
+unless left out with `EXCLUDE`: see [Migrating a project](migrating.md).
 
 ```cmake
 px_make_exe(app DEPS myproj::util fmt::fmt)
@@ -92,7 +90,11 @@ px_make_test(test_util DEPS myproj::util)
   on or off, so targets made by others (Qt's `BIG_RESOURCES` objects, which
   rcc patches after compiling them) never get it: px sets
   `CMAKE_INTERPROCEDURAL_OPTIMIZATION` to `OFF` for them and for deps, and
-  configure warns if the project turns it on.
+  configure warns if the project turns it on. STATIC libs get no LTO: an
+  LTO archive links only with the same compiler. For one that is never
+  installed, after its `px_make_lib`:
+  `set_target_properties(core PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)`
+  (and `_RELWITHDEBINFO`); its code is then optimized into each exe.
 - `NO_INSTALL` (exes, libs): built, but left out of `px install` and
   `px package` (internal tools, a licence generator). An installed target
   needing it (linking a NO_INSTALL SHARED lib, or one in its interface)

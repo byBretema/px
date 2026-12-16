@@ -19,8 +19,15 @@ New:
   preset of its name (a `CMakeUserPresets.json` entry per Qt or compiler)
   use its build dir.
 - The configure log shows the output dirs, and whether px set them.
+- Docs: [Migrating a project](docs/migrating.md).
+- Deps compile without warnings (`-w`, `/w`), so the build log shows only
+  the project's; `PX_DEPS_WARNINGS=ON` shows them.
 
 Fixed:
+- A project's plain `set()` of a `PX_*` option before `px_post_project()`
+  (`set(PX_WARNINGS baseline)`) is its default: it no longer hides `-D` and
+  `px build`'s flags (`--warnings strict`), which went silently unused.
+  One set after `px_post_project()`, too late, is warned.
 - Deps no longer pick their own LTO: px sets `CMAKE_INTERPROCEDURAL_OPTIMIZATION`
   `OFF` for them (and for targets other code makes in your dirs), so a dep
   turning LTO on only when it's undefined (SVT-AV1) doesn't, and STATIC deps

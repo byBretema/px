@@ -133,6 +133,7 @@ Options, settable with `-D` or in a preset:
 | `PX_USE_LTO` | `ON` | LTO in Release and RelWithDebInfo, when supported (`px build --no-lto`). |
 | `PX_DEPS_DIR` | `.deps/` | Where dependency sources live (or `$PX_DEPS_DIR`). |
 | `PX_DEPS_BUILD_TYPE` | `Release` | Build type of dependencies. On Windows they keep the project's CRT (`/MDd` in Debug): MSVC can't link objects of two CRTs. |
+| `PX_DEPS_WARNINGS` | `OFF` | Deps' own compiler warnings, hidden by default (`-w`, `/w`; MSVC: their own warning levels removed first). |
 | `PX_DIR` | empty | px `framework/` dir to use (or `$PX_DIR`); empty: installed or fetched. |
 | `PX_GIT_REPOSITORY`, `PX_GIT_TAG` | px repo, `v<__px_version>` (`cmake/px/px.cmake`) | px to fetch when not found. |
 
@@ -161,7 +162,12 @@ Everything is set from your project, never by editing px. The root
 `QT_NO_PRIVATE_MODULE_WARNING`, is set at its top or before
 `px_post_project()`), then sets the defaults of your targets. Then:
 
-- The options above: `-D`, or a preset's `cacheVariables`.
+- The options above: `-D`, or a preset's `cacheVariables`. A project's own
+  default: a plain `set(PX_WARNINGS baseline)` before `px_post_project()`.
+  A build dir's first configure takes it, and `-D` and `px`'s flags
+  (`--warnings strict`) still win; once a build dir has a value, a changed
+  default reaches it only with `--fresh`. Set after `px_post_project()`, it
+  comes too late and is warned at the end of configure.
 - In the root `CMakeLists.txt`, before `px_post_project()`:
   - `PX_CXX_STANDARD` (default 23);
   - output dirs and `CMAKE_INSTALL_RPATH`: px only sets them when you

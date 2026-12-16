@@ -97,6 +97,11 @@ macro(px_post_project)
   px_log_header("Dependencies")
 
   include(${__base_dir}/utils/importer.cmake)
+  if(PX_DEPS_WARNINGS)
+    px_log_status("Compiler warnings of deps -> shown (PX_DEPS_WARNINGS)")
+  else()
+    px_log_status("Compiler warnings of deps -> hidden (-D PX_DEPS_WARNINGS=ON shows them)")
+  endif()
   include(${PROJECT_SOURCE_DIR}/cmake/deps.cmake OPTIONAL)
 
   # After deps: own targets only.

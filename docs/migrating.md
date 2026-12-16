@@ -1,0 +1,76 @@
+# Migrating a project
+
+Moving an existing CMake (or vcpkg, qmake) project to px. Most of the work is
+in the layout and in what the old build did implicitly. The configure log
+names most pitfalls: read its warnings after each step.
+
+## Layout
+
+- `px init <name>` in a new directory, or `px init --force` in the old one:
+  its own files are kept and listed, for merging the template's in by hand.
+- One target per directory under `projects/`, one test per directory under
+  `tests/`. Nested test trees flatten into names
+  (`tests/core/math/geo.cpp` becomes `tests/core_math_geo/`). A
+  `CMakeLists.txt` inside a target's tree (a standalone tool in a docs
+  folder) stops configure: move it out, make it a test, or `EXCLUDE` its
+  directory.
+- Sources are globbed, so files the old lists left out are compiled now:
+  dead code, another platform's files, a stale copy of a file kept under
+  another folder. Compare each old list with its directory by full path,
+  not file name, and `EXCLUDE` what the old build didn't compile.
+- Source paths baked into the code break silently: they compile, then fail
+  at run time. Grep for them: defines holding the source dir, asset lists,
+  hot-reload watchers, and `../` includes reaching another target's
+  directory.
+
+## Includes and names
+
+- Library headers are included as `"<project>/<lib>/<path>"`. Until the
+  includes move, `LEGACY_INCLUDES` (or `LEGACY_INCLUDES **`, every directory
+  holding a header) keeps `"<path>"` working; configure warns, naming the
+  libraries.
+- A library's file is `lib<project>_<name>`. Code loading one by name
+  (`QPluginLoader`, deploy scripts) needs
+  `set_target_properties(<project>_<name> PROPERTIES OUTPUT_NAME <name>)`.
+
+## Dependencies
+
+- Each fetched dep is one `px_import_dependency` in `cmake/deps.cmake`. A
+  vcpkg overlay port's patches apply unchanged as `PATCH`; a dep without
+  CMake gets one from a `.cmake` `PATCH` ([Dependencies](dependencies.md)).
+- System libraries (Qt, Boost, OpenSSL): `find_package()` there.
+- Binary-only SDKs: `px_import_prebuilt`. Files loaded at run time that
+  nothing links (Qt's OpenSSL, plugins, data): `px_runtime_files`.
+- Tools a dep's build needs (nasm): `find_program(... REQUIRED)` before its
+  import, or the build fails deep inside the dep.
+
+## Defaults that change behaviour
+
+- Symbols are hidden: code without export macros on everything other libs
+  use links on Linux only after
+  `set(CMAKE_CXX_VISIBILITY_PRESET default)` and
+  `set(CMAKE_VISIBILITY_INLINES_HIDDEN OFF)` after `px_post_project()`
+  ([Targets](targets.md)).
+- Warnings are px's strict set. For code being brought up to it,
+  `set(PX_WARNINGS baseline)` before `px_post_project()` makes `baseline`
+  the project's default; `px build --warnings strict` still checks against
+  the full set.
+- LTO is on in Release: it can find ODR bugs the old build never showed
+  (`-Wodr`). `NO_LTO` turns it off for one target.
+- C++23 unless `PX_CXX_STANDARD` says otherwise.
+
+## Output layout is behaviour
+
+Exes and DLLs land in `<build>/bin`, libs in `<build>/lib`: a flat `bin/`,
+as installed. An app that changes what it does by what sits next to it (a
+launcher, a licensing tool, plugins) behaves as installed from the first
+run. Keep such targets apart with
+`set_target_properties(<target> PROPERTIES RUNTIME_OUTPUT_DIRECTORY ...)`.
+
+## Build dirs
+
+One build dir per preset (`.build/debug`), so switching Qt version or
+compiler in it is a `--fresh` rebuild. A `CMakeUserPresets.json` entry per
+kit, inheriting `debug`, keeps one dir each, as an IDE's per-kit dirs do
+([Configuration](configuration.md)). IDEs that open `CMakePresets.json`
+(Qt Creator, VS Code, CLion) share these dirs with `px`.
