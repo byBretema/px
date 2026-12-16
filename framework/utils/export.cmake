@@ -156,7 +156,8 @@ endfunction()
 # The sources the lib's stubs forward to, at the paths the stubs have.
 function(__px_install_headers target prefix)
   get_target_property(dir ${target} SOURCE_DIR)
-  get_target_property(headers ${target} __px_headers)
+  # A lib without headers: an empty list unsets the property.
+  get_property(headers TARGET ${target} PROPERTY __px_headers)
   foreach(header IN LISTS headers)
     file(RELATIVE_PATH rel "${dir}" "${header}")
     get_filename_component(sub "${rel}" DIRECTORY)

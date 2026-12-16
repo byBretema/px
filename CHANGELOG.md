@@ -16,7 +16,8 @@ Breaking:
   `PX_USE_LTO` / `px build --no-lto`, or `NO_LTO`.
 - `px init --force` (or answering yes) in a dir that isn't empty keeps the
   dir's own files where the template has one of the same name, and lists
-  them, instead of replacing them (a project's `.gitignore`).
+  them, instead of replacing them (a project's `.gitignore`). `cmake/px/`
+  is px's: replaced, unless it's from a newer px.
 
 New:
 - `NO_INSTALL` on `px_make_exe`/`px_make_lib`: built, but out of
@@ -24,7 +25,8 @@ New:
   one stops configure.
 - `px build -k` (`--keep-going`, Ninja and Makefiles; also on `run`,
   `test`, `install`, `package`); args after `--` go to the build tool for
-  `px build`, to ctest for `px test` (`--output-junit`).
+  `px build` (other generators' keep-going flag), to ctest for `px test`
+  (`--output-junit`).
 - `PX_DEP_SOURCE_DIR` in `.cmake` `PATCH` scripts: the dep's checkout,
   whatever its fetch name.
 - The configure log lists each lib's file (`myproj::util ->
@@ -33,13 +35,14 @@ New:
   and warns once for all `LEGACY_INCLUDES` libs instead of once each.
 - A header-only lib with `Q_OBJECT`/`Q_GADGET`/`Q_NAMESPACE` headers warns:
   AUTOMOC never runs on it.
+- A generator expression in a dep's `OPTIONS` warns: its CMake gets it
+  unevaluated, wrong in an `if()`.
 
 Fixed:
 - The root `compile_commands.json` no longer lists deps' sources (clangd
-  indexed them all).
-- `px_import_dependency` names the argument it misses, and refuses
-  generator expressions in `OPTIONS` (read at the dep's configure, before
-  they can be evaluated).
+  indexed them all), a dep that is itself a px project included.
+- `px_import_dependency` names the argument it misses.
+- A SHARED or STATIC lib without headers no longer fails configure.
 
 ## 0.6.0
 

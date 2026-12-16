@@ -32,7 +32,8 @@ px build --no-asan         # ASan off, UBSan still on
 `config`, `build`, `run`, `test`, `install`, `package` and `coverage` take
 them, plus `--fresh` (reconfigure from scratch) and `-j` (jobs: a count, or
 a percent of the cores; default `80%`, or `PX_JOBS`). The building ones also
-take `-k` (`--keep-going`: build on after errors, to see them all). After
+take `-k` (`--keep-going`: build on after errors, to see them all; Ninja and
+Makefiles, other generators take their own flag after `--`). After
 `--`, `px build` passes args to the build tool (Ninja), `px test` to ctest
 (`px test -- --output-junit junit.xml`), `px run` to the program.
 
@@ -91,7 +92,7 @@ detected`), instead of running on with corrupted memory. It costs about
 - standard library assertions (`_GLIBCXX_ASSERTIONS`, libc++'s fast
   hardening mode) in Debug: bounds checks on `operator[]`, `front()`, ...
   They also abort on bugs that seemed to work, so they are opt-in for
-  other builds (`stl_assertions=true`);
+  other builds (`px build --stl-assertions`);
 - nothing on MSVC: `/GS`, `/DYNAMICBASE` and `/NXCOMPAT` are its defaults.
 
 When an exe crashes, the OS keeps a record of it:
@@ -104,10 +105,10 @@ px crash app --dumps on     # Windows, admin shell: keep full dumps (off: `--dum
 
 - Linux: systemd-coredump (`coredumpctl info` / `debug`, gdb). Without it,
   install `systemd-coredump`.
-- Windows: WER. `crash` shows its report (exception code, faulting module);
-  with dumps on (in `.build/crashes/`), the stack through `cdb` (Windows
-  SDK Debugging Tools), and `crash_debug` opens the dump in WinDbg or
-  Visual Studio.
+- Windows: WER. `px crash` shows its report (exception code, faulting
+  module); with dumps on (in `.build/crashes/`), the stack through `cdb`
+  (Windows SDK Debugging Tools), and `px crash <exe> --debug` opens the
+  dump in WinDbg or Visual Studio.
 - macOS: the system's crash report (`~/Library/Logs/DiagnosticReports/`).
   It keeps no core dumps, so for a debugger run the exe under `lldb`.
 

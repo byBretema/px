@@ -111,10 +111,12 @@ function(px_import_dependency qualified)
     list(JOIN missing ", " missing)
     px_log_fatal("px_import_dependency(${qualified}): needs ${missing}")
   endif()
-  # Cache entries for the dep's own configure, which runs long before generation.
+  # Cache entries for the dep's own configure: an if() there sees the text,
+  # not the value; target_* calls passing it on still evaluate it.
   if(ARG_OPTIONS MATCHES "\\$<")
-    px_log_fatal("px_import_dependency(${qualified}): OPTIONS can't hold generator expressions "
-      "(they are cache entries the dep's configure reads): compute a plain variable first, e.g. "
+    px_log_warning("px_import_dependency(${qualified}): OPTIONS hold a generator expression, which "
+      "the dep's CMake gets unevaluated: fine if it only passes the value to target_* calls, "
+      "wrong in an if(). For a condition, compute a plain variable first, e.g. "
       "if(<cond>) set(x ON) endif(), then OPTIONS NAME=\${x}")
   endif()
 
@@ -422,16 +424,36 @@ function(__px_build_dep qualified fetch_id src build_type)
     set(__px_was_${var} "$CACHE{${var}}")
   endforeach()
 
-  # Only own sources in compile_commands.json: deps' would be indexed by
-  # clangd too. Their headers still resolve through own targets' flags.
-  set(CMAKE_EXPORT_COMPILE_COMMANDS OFF)
-
   __px_log_level_to_notice()
   FetchContent_MakeAvailable(${fetch_id})
   __px_log_level_restore()
+  __px_no_compile_commands("${${fetch_id}_SOURCE_DIR}")
 
   __px_guard_cache(${qualified})
   set(${fetch_id}_BINARY_DIR "${${fetch_id}_BINARY_DIR}" PARENT_SCOPE)
+endfunction()
+
+
+# Only own sources in compile_commands.json: deps' would be indexed by clangd
+# too, and their headers resolve through own targets' flags anyway. On the
+# targets, as a dep's CMake (a px project's px_post_project) can turn the
+# variable back on.
+function(__px_no_compile_commands dir)
+  # No CMakeLists.txt: FetchContent added no directory (header-only deps).
+  if(NOT EXISTS "${dir}/CMakeLists.txt")
+    return()
+  endif()
+  get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    if(NOT type MATCHES "^(INTERFACE_LIBRARY|UTILITY)$")
+      set_target_properties(${target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    endif()
+  endforeach()
+  get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+  foreach(subdir IN LISTS subdirs)
+    __px_no_compile_commands("${subdir}")
+  endforeach()
 endfunction()
 
 

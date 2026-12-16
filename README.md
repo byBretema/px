@@ -57,7 +57,8 @@ px -h                   # everything else
 `px init` copies the template shipped with `px` (no download) and makes it
 a git repo (unless it's inside one); a dir that isn't empty is asked about
 first (`--force` skips the question), and keeps its own files where the
-template has one of the same name (listed, to merge by hand). Without `px`: copy `template/` and
+template has one of the same name (listed, to merge by hand), but for
+`cmake/px/`, which is px's. Without `px`: copy `template/` and
 rename `myproj` in its `CMakeLists.txt`.
 
 Past `px init`, `px` only triggers plain CMake: `cmake --preset debug`,

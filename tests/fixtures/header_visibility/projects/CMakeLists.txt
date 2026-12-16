@@ -3,7 +3,7 @@
 # shows it). The driver deletes a/old.hpp: its stub must go.
 # hidden_user calls a symbol hidden doesn't export: its own link must fail.
 # linked includes a generated header (PX_GENERATED_DIR); legacy, a's headers
-# through its LEGACY_INCLUDES.
+# through its LEGACY_INCLUDES. noheaders is a lib without headers.
 file(CONFIGURE OUTPUT "${PX_GENERATED_DIR}/myproj/version.hpp"
   CONTENT "#define MYPROJ_VERSION_MAJOR @PROJECT_VERSION_MAJOR@\n" @ONLY)
 add_subdirectory(a)
@@ -12,6 +12,7 @@ add_subdirectory(legacy)
 add_subdirectory(unlinked)
 add_subdirectory(hidden)
 add_subdirectory(hidden_user)
+add_subdirectory(noheaders)
 
 # Lib headers are target sources (AUTOMOC, IDEs), EXCLUDEd ones aren't.
 get_target_property(sources myproj_a SOURCES)

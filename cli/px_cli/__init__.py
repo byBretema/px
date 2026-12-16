@@ -192,7 +192,10 @@ class Project:
     def keep_going(self):
         if not getattr(self.args, "keep_going", False):
             return []
-        cache = Path(self.active[1]) / "CMakeCache.txt"
+        # A preset not inheriting px's base writes no active_preset.
+        cache = Path(self.active[1]) / "CMakeCache.txt" if self.active[1] else None
+        if not cache or not cache.is_file():
+            die("-k: no build dir recorded in .build/active_preset: pass the build tool's own flag after `--`")
         m = re.search(r"^CMAKE_GENERATOR:INTERNAL=(.*)$", cache.read_text(errors="replace"), re.M)
         generator = m.group(1) if m else ""
         if "Ninja" in generator:
@@ -370,6 +373,15 @@ def cmd_init(args):
             die("aborted")
     git_exe = git()
 
+    # cmake/px/ is px's: replaced, as `px upgrade` does, never moved back.
+    loader = dest / "cmake/px/px.cmake"
+    if loader.is_file():
+        current = pinned(loader.read_text(encoding="utf-8", errors="replace"))
+        if current and numbers(current) > numbers(VERSION):
+            die(f"{dest}'s cmake/px/ is px {current}, newer than this px ({VERSION}): `px self update` first")
+    if (dest / "cmake/px").is_dir():
+        shutil.rmtree(dest / "cmake/px")
+
     # The dir's own files win: merging them (.gitignore, a CMakeLists.txt) is the user's call.
     kept = []
     dest.mkdir(parents=True, exist_ok=True)
@@ -377,6 +389,8 @@ def cmd_init(args):
         rel = src.relative_to(TEMPLATE)
         out = dest / rel
         if src.is_dir():
+            if out.exists() and not out.is_dir():
+                die(f"{out} is a file, where the template has a dir")
             out.mkdir(parents=True, exist_ok=True)
         elif out.exists():
             kept.append(rel.as_posix())

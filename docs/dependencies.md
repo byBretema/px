@@ -11,9 +11,11 @@ px_import_dependency(fmt::fmt
 )
 ```
 
-`OPTIONS` are cache entries the dep's own configure reads, so they can't hold
-generator expressions (`$<...>`): compute a plain variable first
-(`if(NOT NASM) set(c_only ON) endif()`, then `OPTIONS COMPILE_C_ONLY=${c_only}`).
+`OPTIONS` are cache entries the dep's own configure reads: a generator
+expression (`$<...>`) reaches it unevaluated, which works where the dep
+passes the value to `target_*` calls, not in its `if()`s (configure warns).
+For a condition, compute a plain variable first (`if(NOT NASM) set(c_only ON)
+endif()`, then `OPTIONS COMPILE_C_ONLY=${c_only}`).
 
 Then any target can list `fmt::fmt` in its `DEPS`. Other keywords:
 
@@ -48,7 +50,8 @@ How sources are handled:
 
 A dep without CMake, or with headers where your code doesn't look for them:
 a `.cmake` `PATCH` writes what's missing into its checkout
-(`PX_DEP_SOURCE_DIR`), once, right after the fetch:
+(`PX_DEP_SOURCE_DIR`, a temporary dir: don't write it into the files, which
+use paths relative to the dep), once, right after the fetch:
 
 ```cmake
 # cmake/patches/noise.cmake

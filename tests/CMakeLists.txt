@@ -215,7 +215,7 @@ foreach(request 1.0 0.0)
     PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version \"${request}\"")
 endforeach()
 
-# Misused px calls stop configure. Messages wrap at any space (long paths
+# Misused px calls stop configure (or warn: import_genex_option, moc_header_only). Messages wrap at any space (long paths
 # on Windows), so regexes match spaces as [ \n]+.
 foreach(case_regex
     "make_unknown|'DEP[ \n]+fmt::fmt'"
@@ -225,7 +225,7 @@ foreach(case_regex
     "export_header|export\\.hpp[ \n]+is[ \n]+the[ \n]+name"
     "source_dir_unknown|not[ \n]+imported[ \n]+with[ \n]+px_import_dependency"
     "import_missing|needs[ \n]+INCLUDE_DIR"
-    "import_genex_option|OPTIONS[ \n]+can't[ \n]+hold[ \n]+generator"
+    "import_genex_option|OPTIONS[ \n]+hold[ \n]+a[ \n]+generator"
     "no_install_needed|api_misuse_tool[ \n]+is[ \n]+NO_INSTALL,[ \n]+but[ \n]+installed"
     "moc_header_only|Q_NAMESPACE[ \n]+in[ \n]+receiver\\.hpp")
   string(REPLACE "|" ";" case_regex "${case_regex}")
@@ -245,6 +245,9 @@ endforeach()
 set(visibility "${CMAKE_CURRENT_BINARY_DIR}/header_visibility")
 set(visibility_bin "${visibility}/.build/test")
 add_fixture(header_visibility SOURCE "${visibility}" BIN "${visibility_bin}" AFTER prepared)
+# The configure log names each lib's file, as built (noheaders: PREFIX "").
+set_tests_properties(header_visibility_configure PROPERTIES
+  PASS_REGULAR_EXPRESSION "myproj::noheaders -> myproj_noheaders\\." FAIL_REGULAR_EXPRESSION "CMake Error")
 add_test(NAME header_visibility_unlinked COMMAND ${CMAKE_COMMAND} --build "${visibility_bin}" --target unlinked)
 add_test(NAME header_visibility_stale COMMAND ${CMAKE_COMMAND} -E rm "${visibility}/projects/a/old.hpp")
 add_test(NAME header_visibility_stale_reconfigure COMMAND ${CMAKE_COMMAND} "${visibility_bin}")
@@ -284,11 +287,14 @@ add_test(NAME app_prebuilt_gui_run
   COMMAND ${CMAKE_COMMAND} -D "EXE_FILE=${app}/.build/test/exe/gui" -P "${CMAKE_CURRENT_SOURCE_DIR}/run_exe.cmake")
 add_test(NAME app_prebuilt_install COMMAND ${CMAKE_COMMAND} --install "${app}/.build/test" --prefix "${app}/.install/test")
 set_tests_properties(app_prebuilt_run app_prebuilt_gui_run app_prebuilt_install PROPERTIES FIXTURES_REQUIRED app_prebuilt)
-# Its NO_INSTALL exe: built, but not in the install tree.
+set_tests_properties(app_prebuilt_install PROPERTIES FIXTURES_SETUP app_prebuilt_installed)
+# Its NO_INSTALL exe: built, but not in the install tree, which has the app.
 add_test(NAME app_prebuilt_no_install_built COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.build/test/bin/tool${CMAKE_EXECUTABLE_SUFFIX}")
+add_test(NAME app_prebuilt_installed_app COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/app${CMAKE_EXECUTABLE_SUFFIX}")
 add_test(NAME app_prebuilt_no_install COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/tool${CMAKE_EXECUTABLE_SUFFIX}")
 set_tests_properties(app_prebuilt_no_install_built PROPERTIES FIXTURES_REQUIRED app_prebuilt)
-set_tests_properties(app_prebuilt_no_install PROPERTIES FIXTURES_REQUIRED app_prebuilt DEPENDS app_prebuilt_install WILL_FAIL TRUE)
+set_tests_properties(app_prebuilt_installed_app app_prebuilt_no_install PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
+set_tests_properties(app_prebuilt_no_install PROPERTIES WILL_FAIL TRUE)
 
 # PX_WARNINGS: a level px knows, shown in the configure log.
 add_test(NAME warnings_baseline
@@ -319,9 +325,15 @@ if(NOT WIN32)
   # - its cmake/deps.lock (prepare.cmake) pins a dep to its commit, not to the
   #   one its tag names now (_build static_asserts it), and the configure
   #   keeps it (_kept);
-  # - TSan reports test_race (_test).
+  # - TSan reports test_race (_test);
+  # - its root compile_commands.json has the nested project's sources, none
+  #   of the deps' (_compile_commands).
   add_fixture(nested_px_tsan_lock SOURCE "${nested}" BIN "${nested}/.build/tsan" AFTER prepared
-    ARGS -D PX_ENABLE_TSAN=ON -D "PX_DEPS_LOCK=${nested}/cmake/deps.lock")
+    ARGS -D PX_ENABLE_TSAN=ON -D "PX_DEPS_LOCK=${nested}/cmake/deps.lock" -D PX_USE_COMPILE_COMMANDS=ON)
+  add_test(NAME nested_px_tsan_lock_compile_commands
+    COMMAND ${CMAKE_COMMAND} -E cat "${nested}/.build/tsan/compile_commands.json")
+  set_tests_properties(nested_px_tsan_lock_compile_commands PROPERTIES FIXTURES_REQUIRED nested_px_tsan_lock
+    PASS_REGULAR_EXPRESSION "libs_with_deps/projects/" FAIL_REGULAR_EXPRESSION "\"file\": \"[^\"]*-src/")
   add_test(NAME nested_px_tsan_lock_kept COMMAND ${CMAKE_COMMAND} -D MODE=check -D "DIR=${nested}" -P "${CMAKE_CURRENT_SOURCE_DIR}/lock.cmake")
   add_test(NAME nested_px_tsan_lock_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${nested}/.build/tsan" --output-on-failure)
   set_tests_properties(nested_px_tsan_lock_kept nested_px_tsan_lock_test PROPERTIES FIXTURES_REQUIRED nested_px_tsan_lock)
@@ -377,7 +389,7 @@ if(NOT WIN32)
   set_tests_properties(template_example_project_compile_commands PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
     FIXTURES_REQUIRED template_example_project_build_done
-    PASS_REGULAR_EXPRESSION "projects[/\\\\]" FAIL_REGULAR_EXPRESSION "fmtlib_fmt-src")
+    PASS_REGULAR_EXPRESSION "projects[/\\\\]" FAIL_REGULAR_EXPRESSION "\"file\": \"[^\"]*fmtlib_fmt-src")
 
   # With clang-tidy on (tidy=true), the template's .clang-tidy must report
   # the tidy_finding exe: an error when strict, else a warning.

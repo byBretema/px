@@ -87,11 +87,14 @@ From 1.0 on, a release keeps working with the projects of an older one of the
 same major. What that covers:
 - functions: `px_pre_project`, `px_post_project`, `px_make_exe`,
   `px_make_lib`, `px_make_test`, `px_setup_testing`, `px_setup_export`,
-  `px_import_dependency`, and the logging ones (`px_log_header`,
-  `px_log_status`, `px_log_warning`, `px_log_error`, `px_log_fatal`,
-  `px_log_ln`), with their keywords;
+  `px_import_dependency`, `px_import_prebuilt`, `px_dep_source_dir`, and
+  the logging ones (`px_log_header`, `px_log_status`, `px_log_warning`,
+  `px_log_error`, `px_log_fatal`, `px_log_ln`), with their keywords
+  (`DEPS`, `PRIVATE_DEPS`, `EXCLUDE`, `NO_LTO`, `NO_INSTALL`, `GUI`,
+  `LEGACY_INCLUDES`, ...: [Targets](targets.md), [Dependencies](dependencies.md));
 - options and variables: the `PX_*` ones in [Configuration](configuration.md),
-  plus `PX_CXX_STANDARD` and `PX_EXTRA_WARNINGS`;
+  plus `PX_CXX_STANDARD`, `PX_EXTRA_WARNINGS`, `PX_GENERATED_DIR` and, in
+  `.cmake` patches, `PX_DEP_SOURCE_DIR`;
 - names px generates: `<project>::<name>` libs, exe names, the
   `<project>/<name>/` include prefix, `<PROJECT>_<NAME>_API` and
   `<project>/<name>/export.hpp`, the `coverage` and `verify_headers` targets;

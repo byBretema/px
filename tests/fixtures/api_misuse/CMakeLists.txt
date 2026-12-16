@@ -1,4 +1,5 @@
-# Misused px calls must stop configure, naming the problem (-D CASE=<case>).
+# Misused px calls must stop configure, or warn where noted, naming the problem
+# (-D CASE=<case>).
 cmake_minimum_required(VERSION 3.28)
 
 find_package(px REQUIRED CONFIG PATHS "${CMAKE_CURRENT_LIST_DIR}/../../../framework" NO_DEFAULT_PATH)
@@ -19,7 +20,8 @@ elseif(CASE STREQUAL "source_dir_unknown")
 elseif(CASE STREQUAL "import_missing")
   px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 11.1.4)
 elseif(CASE STREQUAL "import_genex_option")
-  px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 11.1.4 INCLUDE_DIR include OPTIONS "FMT_TEST=$<BOOL:1>")
+  # A warning: fmt never reads it.
+  px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 11.1.4 INCLUDE_DIR include OPTIONS FMT_TEST=OFF "FMT_PX_UNUSED=$<BOOL:1>")
 elseif(CASE STREQUAL "export_header")
   add_subdirectory(export_header)
 elseif(CASE STREQUAL "no_install_needed")

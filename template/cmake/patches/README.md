@@ -19,7 +19,9 @@ px_import_dependency(fmt::fmt
   root of the dependency's checkout. Preferred for source changes.
 - `<name>.cmake`: a CMake script, `include()`d with `${PX_DEP_SOURCE_DIR}`
   pointing at the checkout (use it: relative paths resolve against your
-  project, not the dep). Use it for changes a diff expresses badly, such as
+  project, not the dep). It is a temporary dir, renamed once the patches
+  ran: files a script writes must not embed it (in a generated
+  `CMakeLists.txt`, use paths relative to it, or `${CMAKE_CURRENT_SOURCE_DIR}`). Use it for changes a diff expresses badly, such as
   generated or appended content, or a whole `CMakeLists.txt` for a dep
   without one.
 

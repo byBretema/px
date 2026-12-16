@@ -3,8 +3,8 @@
 ## Testing
 
 The fixtures under `tests/fixtures/` with a `projects/` dir are template
-projects: `libs_with_deps`, `nested_px_tsan_lock` and
-`template_example_project`. Each is laid over a copy of the template in
+projects: `libs_with_deps`, `nested_px_tsan_lock`,
+`template_example_project`, `header_visibility` and `app_prebuilt`. Each is laid over a copy of the template in
 `.build/tests/<name>/` (`tests/prepare.cmake`), whose `.env` points
 `px` at this checkout's framework. Their deliberate bugs are tests in
 their `tests/`, each expecting its report only with the check that finds it:
@@ -37,11 +37,14 @@ these setups in them, named after what they check:
 - `libs_msan` (Clang): the libs with MSan;
 - `nested_px_tsan_lock`: the libs nested in another px project, with TSan
   and a `cmake/deps.lock` that must pin a dep (a local repo, `lock_repo/`);
+  its root `compile_commands.json` must list the nested project's sources
+  and no dep's;
 - `template_example_project`: built with a template preset, `PX_TEST_PRESET`
   (default `debug`), plus `PX_TEST_CHECKS` (default warnings as errors), and
   format checked. With clang-tidy on (`tidy=true`), its `tidy_finding` exe,
   left out of `all`, must get the template `.clang-tidy`'s finding
-  (`template_example_project_tidy`);
+  (`template_example_project_tidy`). Its root `compile_commands.json` must
+  list no source of fmt (`template_example_project_compile_commands`);
 - `libs_coverage`: the libs with `PX_ENABLE_COVERAGE`, whose `coverage`
   target must report their sources (`test_libs` runs them). Only where the
   compiler's tool is installed (CI installs it);
@@ -62,14 +65,27 @@ these setups in them, named after what they check:
 - the `px_cli_*`, `new_project_*` and `template_compat*` tests need uv (CI
   installs it); the others need neither uv nor `just`;
 - `header_visibility_*`: a template project (`just prepare header_visibility`)
-  where an exe that doesn't link a lib can't include its headers, and a
-  deleted header's stub is gone after the next configure.
+  where an exe that doesn't link a lib can't include its headers, a deleted
+  header's stub is gone after the next configure, an `EXCLUDE`d one is never
+  made, and a SHARED lib calling a symbol another doesn't export fails its
+  own link. Its configure also checks that lib headers are target sources
+  and LTO is set per target (`NO_LTO` too), and its log must name the file
+  of a lib without headers and with a `PREFIX` of its own;
+- `app_prebuilt_*`: an app (exes only: install rules, no package) using a
+  prebuilt library (`px_import_prebuilt` of `fixtures/prebuilt_sdk`, built
+  and installed by `prebuilt_sdk_*`) and an `OPTIONAL` missing one; its
+  `GUI` exe runs from the path `px run` reads, and its `NO_INSTALL` exe is
+  built but not installed;
+- `warnings_baseline` / `warnings_unknown_refused`: `PX_WARNINGS` shown in
+  the log, an unknown level refused.
 
 The libs setups build in the copy's `.build/<setup>/` and install into its
 `.install/<setup>/`, apart from the dirs its presets use.
 
-Configure-only checks: `api_misuse_*` (unknown keywords, two dep
-sources, a lib's own `export.hpp`), `dep_version_conflict`, `lock_format_newer_refused`,
+Configure-only checks: `api_misuse_*` (unknown keywords, two dep sources,
+missing dep arguments, a lib's own `export.hpp`, a `NO_INSTALL` lib an
+installed exe links; warnings for a generator expression in `OPTIONS` and a
+header-only lib with `Q_OBJECT`), `dep_version_conflict`, `lock_format_newer_refused`,
 `px_version_rejected_*`, `px_version_undeclared_refused`,
 `px_version_declared_newer_refused`, `tsan_with_asan_refused`, and
 `msan_refused_without_clang` (MSan needs Clang).
