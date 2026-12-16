@@ -2,7 +2,7 @@
 #
 #   px_make_exe(<name> [DEPS ...] [EXCLUDE ...] [NO_LTO] [NO_INSTALL] [GUI])
 #   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...] [NO_LTO]
-#               [NO_INSTALL] [LEGACY_INCLUDES [<subdirs>...]])
+#               [NO_INSTALL] [LEGACY_INCLUDES [<subdirs>... | **]])
 #   px_make_test(<name> [DEPS ...] [EXCLUDE ...] [NO_LTO])
 #
 # DEPS: used by public headers (libs) or at all (exes); PRIVATE_DEPS: by lib
@@ -15,8 +15,8 @@
 # GUI (exes): no console window on Windows (main() still the entry point), an
 # .app bundle on macOS; nothing on Linux.
 # LEGACY_INCLUDES (libs, for code being migrated; warns): its headers also as
-# "<name>/<path>" and "<path>" (also relative to each listed subdir), still
-# only for targets linking it.
+# "<name>/<path>" and "<path>" (also relative to each listed subdir, or with **
+# to every dir holding a header), still only for targets linking it.
 
 include_guard(DIRECTORY)
 include(${CMAKE_CURRENT_LIST_DIR}/logger.cmake)
@@ -93,9 +93,6 @@ function(__px_make_target target kind)
   endif()
 
   file(GLOB_RECURSE nested CONFIGURE_DEPENDS "${dir}/*/CMakeLists.txt")
-  if(nested)
-    px_log_fatal("one target per directory: move nested target(s) out of ${dir}: ${nested}")
-  endif()
   __px_ext_patterns(patterns "${dir}" ${__source_exts})
   file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${patterns})
   __px_ext_patterns(patterns "${dir}" ${__header_exts})
@@ -112,7 +109,11 @@ function(__px_make_target target kind)
     endif()
     list(REMOVE_ITEM sources ${excluded})
     list(REMOVE_ITEM headers ${excluded})
+    list(REMOVE_ITEM nested ${excluded})
   endforeach()
+  if(nested)
+    px_log_fatal("one target per directory: move nested target(s) out of ${dir}, or EXCLUDE their dirs: ${nested}")
+  endif()
 
   # Headers are sources too: AUTOMOC scans only sources, IDEs list them.
   if(kind STREQUAL "EXE")
@@ -160,6 +161,9 @@ function(__px_make_target target kind)
   __px_setup_sanitizers(${target})
   __px_setup_hardening(${target})
   __px_setup_coverage(${target})
+  if(WIN32 AND kind MATCHES "^(EXE|SHARED)$")
+    __px_copy_runtime_dlls(${target})
+  endif()
 
   if(kind STREQUAL "SHARED")
     __px_no_undefined(${target})
@@ -168,6 +172,17 @@ function(__px_make_target target kind)
     cmake_language(EVAL CODE
       "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL __px_hide_static_deps [[${target}]])")
   endif()
+endfunction()
+
+
+# Windows has no RPATH: the DLLs of the SHARED imported targets it links
+# (px_import_prebuilt, find_package targets with a DLL location) next to it.
+# Built ones land in bin/ already; copied too when the target's dir differs.
+function(__px_copy_runtime_dlls target)
+  set(dlls "$<TARGET_RUNTIME_DLLS:${target}>")
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND "$<$<BOOL:${dlls}>:${CMAKE_COMMAND};-E;copy_if_different;${dlls};$<TARGET_FILE_DIR:${target}>>"
+    COMMAND_EXPAND_LISTS VERBATIM)
 endfunction()
 
 
@@ -186,8 +201,9 @@ function(__px_set_lto target kind no_lto)
   if(warned)
     return()
   endif()
+  # px sets the plain one OFF.
   foreach(suffix "" _RELEASE _RELWITHDEBINFO)
-    if(DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION${suffix})
+    if(CMAKE_INTERPROCEDURAL_OPTIMIZATION${suffix} OR (suffix AND DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION${suffix}))
       set_property(GLOBAL PROPERTY __px_lto_vars_warned ON)
       px_log_warning("CMAKE_INTERPROCEDURAL_OPTIMIZATION${suffix} is set, but px targets ignore it: "
         "px_make_* turns LTO on or off itself. Use PX_USE_LTO (px build --no-lto) for the "
@@ -329,6 +345,15 @@ function(__px_legacy_includes target name scope legacy headers)
     file(REMOVE ${stale})
   endif()
 
+  # **: every dir holding one of its headers.
+  if("**" IN_LIST legacy)
+    list(REMOVE_ITEM legacy "**")
+    foreach(header IN LISTS headers)
+      cmake_path(GET header PARENT_PATH parent)
+      list(APPEND legacy "${parent}")
+    endforeach()
+    list(REMOVE_DUPLICATES legacy)
+  endif()
   set(dirs "${root}")
   foreach(sub IN LISTS legacy)
     cmake_path(ABSOLUTE_PATH sub BASE_DIRECTORY "${dir}" NORMALIZE OUTPUT_VARIABLE path)

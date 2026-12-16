@@ -47,15 +47,21 @@ editor or in a personal `CMakeUserPresets.json` (ignored by git):
   "version": 8,
   "configurePresets": [
     { "name": "debug-asan", "inherits": "debug",
-      "cacheVariables": { "PX_ENABLE_ASAN": "ON", "PX_ENABLE_UBSAN": "ON" } }
-  ],
-  "buildPresets": [{ "name": "debug-asan", "configurePreset": "debug-asan" }],
-  "testPresets": [{ "name": "debug-asan", "configurePreset": "debug-asan" }]
+      "cacheVariables": { "PX_ENABLE_ASAN": "ON", "PX_ENABLE_UBSAN": "ON" } },
+    { "name": "qt612-debug", "inherits": "debug",
+      "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.1/msvc2022_64" } }
+  ]
 }
 ```
 
-It builds into `.build/debug-asan/`, so switching to it and back rebuilds
-nothing. `px build --preset debug-asan` works with it too.
+Each builds into `.build/<name>/`, so switching to it and back rebuilds
+nothing: one per toolchain (a Qt version, a compiler through `"environment":
+{ "CC": "clang", "CXX": "clang++" }`) keeps a build dir per kit, as Qt
+Creator's do. A configure entry is enough for `px build --preset <name>`
+and `px test`: without a build or test preset of that name, px uses the
+preset's build dir. Plain `cmake --build --preset` and IDEs that run build
+presets need them added (`"buildPresets": [{ "name": "qt612-debug",
+"configurePreset": "qt612-debug" }]`, the same for `testPresets`).
 
 Sanitizers instrument the project's own targets, not its deps:
 - TSan (data races) can't be combined with ASan, MSan or LSan, and misses
@@ -158,8 +164,15 @@ Everything is set from your project, never by editing px. The root
 - The options above: `-D`, or a preset's `cacheVariables`.
 - In the root `CMakeLists.txt`, before `px_post_project()`:
   - `PX_CXX_STANDARD` (default 23);
-  - output dirs (`CMAKE_RUNTIME_OUTPUT_DIRECTORY` and the like) and
-    `CMAKE_INSTALL_RPATH`: px only sets them when you haven't.
+  - output dirs and `CMAKE_INSTALL_RPATH`: px only sets them when you
+    haven't. px's are `<build>/bin` for exes and DLLs
+    (`CMAKE_RUNTIME_OUTPUT_DIRECTORY`) and `<build>/lib` for shared and static
+    libs (`CMAKE_LIBRARY_OUTPUT_DIRECTORY`, `CMAKE_ARCHIVE_OUTPUT_DIRECTORY`),
+    deps' included, so DLLs sit next to exes on Windows. That is also the
+    installed layout, so an app that looks next to its exe (for plugins, or
+    a launcher) finds there what it finds once installed. The configure log
+    shows them (`Output dirs:`). One target elsewhere:
+    `set_target_properties(<target> PROPERTIES RUNTIME_OUTPUT_DIRECTORY ...)`.
 - `PX_EXTRA_WARNINGS`: flags added after px's warnings on every target made
   after it is set, so they can also turn one off (`-Wno-shadow`). Set it in
   the root, or in one target's `CMakeLists.txt` before its `px_make_*`.

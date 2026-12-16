@@ -3,6 +3,31 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.8.0
+
+From the 0.7.0 field report of the same Qt application.
+
+New:
+- A shared `px_import_prebuilt` library's DLL is copied next to each exe and
+  shared lib linking it on Windows (any SHARED imported target with a DLL
+  location: `$<TARGET_RUNTIME_DLLS>`), and `px install` installs its runtime
+  file, `.so` version symlinks included.
+- `px_runtime_files(<files>...)`: files loaded at run time (Qt's OpenSSL,
+  plugins, data) copied next to the exes at build and installed with them.
+- `LEGACY_INCLUDES **`: every directory holding one of the lib's headers.
+- `px build` / `px test` with a configure preset that has no build or test
+  preset of its name (a `CMakeUserPresets.json` entry per Qt or compiler)
+  use its build dir.
+- The configure log shows the output dirs, and whether px set them.
+
+Fixed:
+- Deps no longer pick their own LTO: px sets `CMAKE_INTERPROCEDURAL_OPTIMIZATION`
+  `OFF` for them (and for targets other code makes in your dirs), so a dep
+  turning LTO on only when it's undefined (SVT-AV1) doesn't, and STATIC deps
+  aren't LTO archives. Own targets still set it per target.
+- A `CMakeLists.txt` under an `EXCLUDE`d directory of a target no longer
+  stops configure as a nested target.
+
 ## 0.7.0
 
 From the follow-up field report of the same Qt application.

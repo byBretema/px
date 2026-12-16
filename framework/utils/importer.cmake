@@ -177,9 +177,10 @@ endfunction()
 #   DEFINES      macros for px targets using it
 #   OPTIONAL     DIR missing: skipped, no target (if(TARGET <ns>::<target>))
 #
-# For libraries that can't be fetched and built (binary-only SDKs). Not part
-# of px install / px package, and DLLs aren't copied next to exes: keep it out
-# of installed libs' DEPS (PRIVATE_DEPS of a SHARED lib, or exes).
+# For libraries that can't be fetched and built (binary-only SDKs). A shared
+# one's DLL is copied next to the exes and shared libs linking it (Windows),
+# and its runtime file installed with them. Its headers and link file are not:
+# keep it out of installed libs' DEPS (PRIVATE_DEPS of a SHARED lib, or exes).
 #-------------------------------------------------------------------------------
 
 function(px_import_prebuilt qualified)
@@ -233,7 +234,54 @@ function(px_import_prebuilt qualified)
   elseif(ARG_LIB)
     set_target_properties(${qualified} PROPERTIES IMPORTED_LOCATION "${ARG_DIR}/${ARG_LIB}")
   endif()
+  set_property(TARGET ${qualified} PROPERTY __px_prebuilt ON)
   px_log_status("Prebuilt -> ${qualified} (${ARG_DIR})")
+endfunction()
+
+
+#-------------------------------------------------------------------------------
+# px_runtime_files(<files>...)
+#
+# Files the app loads at run time that nothing links (Qt's OpenSSL, plugins,
+# data): copied into the runtime output dir (bin/) at build, when changed, and
+# installed into bin/. Top-level project only for install, as px_setup_export.
+#-------------------------------------------------------------------------------
+
+function(px_runtime_files)
+  if(NOT ARGN)
+    px_log_fatal("px_runtime_files: needs files")
+  endif()
+  set(files "")
+  set(names "")
+  set(outputs "")
+  foreach(file IN LISTS ARGN)
+    cmake_path(ABSOLUTE_PATH file BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
+    list(APPEND files "${file}")
+    if(NOT EXISTS "${file}" OR IS_DIRECTORY "${file}")
+      px_log_fatal("px_runtime_files: ${file} is no file")
+    endif()
+    cmake_path(GET file FILENAME name)
+    set(output "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${name}")
+    add_custom_command(OUTPUT "${output}" DEPENDS "${file}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${file}" "${output}" VERBATIM)
+    list(APPEND outputs "${output}")
+    list(APPEND names "${name}")
+  endforeach()
+  # One target per call: custom command outputs belong to a target of their
+  # own directory.
+  get_property(n GLOBAL PROPERTY __px_runtime_files_n)
+  if(NOT n)
+    set(n 0)
+  endif()
+  math(EXPR next "${n} + 1")
+  set_property(GLOBAL PROPERTY __px_runtime_files_n ${next})
+  add_custom_target(__px_runtime_files_${n} ALL DEPENDS ${outputs})
+  # PROGRAMS: executable bits kept for tools; harmless on the rest.
+  if(PROJECT_IS_TOP_LEVEL)
+    install(PROGRAMS ${files} DESTINATION ${CMAKE_INSTALL_BINDIR})
+  endif()
+  list(JOIN names ", " names)
+  px_log_status("Runtime files -> ${names}")
 endfunction()
 
 

@@ -3,10 +3,11 @@
 Each directory under `projects/` is one target. Its `CMakeLists.txt` is one
 line, and every source file in the directory tree is compiled: there are no
 file lists to keep up to date. A second `CMakeLists.txt` inside a target
-directory is an error. When moving code from hand-kept source lists, compare
-them with the directory: files they left out (dead code, another platform's
-sources, a separate tool in a docs folder) are compiled now, unless left out
-with `EXCLUDE`.
+directory is an error, unless `EXCLUDE` leaves its directory out. When moving
+code from hand-kept source lists, compare them with the directory by full
+path, not file name (a stale copy can share its name with the real file):
+files they left out (dead code, another platform's sources, a separate tool
+in a docs folder) are compiled now, unless left out with `EXCLUDE`.
 
 ```cmake
 px_make_exe(app DEPS myproj::util fmt::fmt)
@@ -71,9 +72,10 @@ px_make_test(test_util DEPS myproj::util)
   (configure warns): make the lib SHARED, so the moc output lives in one
   lib. A STATIC one would copy it into every shared lib linking it, and
   signals and `qobject_cast` compare those copies.
-- `LEGACY_INCLUDES [<subdirs>...]` (libs), for existing code with other
+- `LEGACY_INCLUDES [<subdirs>... | **]` (libs), for existing code with other
   include styles: targets linking the lib can also include its headers as
-  `"util/<path>"` and `"<path>"`, also relative to each listed subdir. Only
+  `"util/<path>"` and `"<path>"`, also relative to each listed subdir, or
+  with `**` to every directory holding one of its headers. Only
   in the build, and still only for targets linking it, but other libs'
   headers of the same name can shadow them: configure warns, naming the
   libs that use it, until their includes are moved to
@@ -88,9 +90,9 @@ px_make_test(test_util DEPS myproj::util)
   `bin/`); Linux is unaffected.
 - `NO_LTO`: this target without LTO. px sets LTO on each target it makes,
   on or off, so targets made by others (Qt's `BIG_RESOURCES` objects, which
-  rcc patches after compiling them) never get it; the
-  `CMAKE_INTERPROCEDURAL_OPTIMIZATION*` variables are ignored (configure
-  warns).
+  rcc patches after compiling them) never get it: px sets
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION` to `OFF` for them and for deps, and
+  configure warns if the project turns it on.
 - `NO_INSTALL` (exes, libs): built, but left out of `px install` and
   `px package` (internal tools, a licence generator). An installed target
   needing it (linking a NO_INSTALL SHARED lib, or one in its interface)

@@ -67,13 +67,17 @@ these setups in them, named after what they check:
 - `header_visibility_*`: a template project (`just prepare header_visibility`)
   where an exe that doesn't link a lib can't include its headers, a deleted
   header's stub is gone after the next configure, an `EXCLUDE`d one is never
-  made, and a SHARED lib calling a symbol another doesn't export fails its
-  own link. Its configure also checks that lib headers are target sources
+  made (nor a `CMakeLists.txt` under it a nested target), `LEGACY_INCLUDES
+  **` finds a header subdir, and a SHARED lib calling a symbol another
+  doesn't export fails its own link. Its configure also checks that lib headers are target sources
   and LTO is set per target (`NO_LTO` too), and its log must name the file
   of a lib without headers and with a `PREFIX` of its own;
 - `app_prebuilt_*`: an app (exes only: install rules, no package) using a
-  prebuilt library (`px_import_prebuilt` of `fixtures/prebuilt_sdk`, built
-  and installed by `prebuilt_sdk_*`) and an `OPTIONAL` missing one; its
+  static and a shared (versioned) prebuilt library (`px_import_prebuilt` of
+  `fixtures/prebuilt_sdk`, built and installed by `prebuilt_sdk_*`) and an
+  `OPTIONAL` missing one: it runs from the build tree (on Windows only if
+  the DLL was copied) and from the install tree (its runtime file
+  installed); its
   `GUI` exe runs from the path `px run` reads, and its `NO_INSTALL` exe is
   built but not installed;
 - `warnings_baseline` / `warnings_unknown_refused`: `PX_WARNINGS` shown in

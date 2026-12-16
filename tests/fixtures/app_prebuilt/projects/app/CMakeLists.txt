@@ -1,1 +1,1 @@
-px_make_exe(app DEPS sdk::sdk)
+px_make_exe(app DEPS sdk::sdk dyn::dyn)

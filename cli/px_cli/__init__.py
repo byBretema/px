@@ -175,11 +175,24 @@ class Project:
     def script(self, name, *defs):
         call(["cmake", *[a for d in defs for a in ("-D", d)], "-P", self.px_dir() / "utils" / name], cwd=self.root)
 
+    def target(self, kind):
+        """`--preset <name>` for a build or test preset of the configure
+        preset's name, else its build dir: a user preset (CMakeUserPresets.json,
+        one per Qt or compiler) needs only a configure entry."""
+        out = subprocess.run(["cmake", f"--list-presets={kind}"], cwd=self.root, capture_output=True, text=True).stdout
+        if self.preset in re.findall(r'^\s+"([^"]+)"', out, re.M):
+            return ["--preset", self.preset]
+        preset, build_dir = self.active[:2]
+        if preset != self.preset or not build_dir:
+            die(f"no {kind} preset '{self.preset}', and its configure recorded no build dir in "
+                ".build/active_preset: inherit px's (debug, profile, release)")
+        return [build_dir] if kind == "build" else ["--test-dir", build_dir]
+
     def build(self, targets=(), native=()):
         """native: args for the build tool (Ninja, make), after cmake's `--`."""
         self.configure()
         banner("BUILD")
-        cmd = ["cmake", "--build", "--preset", self.preset, "-j", self.jobs()]
+        cmd = ["cmake", "--build", *self.target("build"), "-j", self.jobs()]
         if getattr(self.args, "clean_first", False):
             cmd.append("--clean-first")
         if targets:
@@ -254,7 +267,10 @@ def cmd_run(p, args, rest):
 def cmd_test(p, args, rest):
     p.build(args.tests)
     print()
-    cmd = ["ctest", "--preset", p.preset, *rest]
+    cmd = ["ctest", *p.target("test"), *rest]
+    # As px's test presets (test-base).
+    if cmd[1] == "--test-dir":
+        cmd[3:3] = ["--output-on-failure", "-j", "8"]
     if args.tests:
         cmd += ["-R", f"^({'|'.join(args.tests)})$"]
     proc = subprocess.Popen(cmd, cwd=p.root, stdout=subprocess.PIPE, text=True, errors="replace")

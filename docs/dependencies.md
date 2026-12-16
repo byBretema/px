@@ -47,6 +47,9 @@ How sources are handled:
   are undone, and the configure log warns, naming the dep.
 - System libraries that can't be fetched (Qt, Boost): a plain
   `find_package()` in `cmake/deps.cmake`, then link their targets in `DEPS`.
+- A tool a dep's build needs (an assembler such as nasm): check it before
+  the import, so configure stops with its name rather than the build deep
+  inside the dep: `find_program(NASM nasm REQUIRED)`.
 
 A dep without CMake, or with headers where your code doesn't look for them:
 a `.cmake` `PATCH` writes what's missing into its checkout
@@ -91,9 +94,26 @@ endif()
 | `DEFINES` | Preprocessor definitions for targets using it. |
 | `OPTIONAL` | A missing `DIR` is skipped: no target, so guard its users with `if(TARGET ndi::ndi)`. |
 
-A prebuilt library isn't part of `px install` / `px package`, and its DLL
-isn't copied next to exes on Windows: keep it out of installed libraries'
-`DEPS` (use it from exes, or a SHARED lib's `PRIVATE_DEPS`).
+A shared one's DLL is copied next to each exe and shared lib linking it on
+Windows, at build. With `px install` / `px package` its runtime file goes
+with them (`bin/` the DLL, `lib/` a `.so` or `.dylib` with its version
+symlinks), but not its headers or link file: keep it out of installed
+libraries' `DEPS` (use it from exes, or a SHARED lib's `PRIVATE_DEPS`).
+The same copy covers `find_package` targets that know their DLL.
+
+Files loaded at run time aren't linked, so no build system sees them (Qt's
+OpenSSL, which QtNetwork loads itself, plugins, data). `px_runtime_files`
+copies them into the exes' dir (`bin/`) at build, again when they change,
+and installs them there:
+
+```cmake
+px_runtime_files("${OPENSSL_ROOT_DIR}/bin/libssl-3-x64.dll" "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+```
+
+Qt's own DLLs, plugins and QML modules are deployed by Qt's
+`qt_generate_deploy_app_script()` (runs `windeployqt` / `macdeployqt` at
+install). It works alongside `px_runtime_files`: Qt's deploy for Qt,
+`px_runtime_files` for what Qt's deploy doesn't know.
 
 ## Lock file
 

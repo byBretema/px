@@ -87,7 +87,7 @@ From 1.0 on, a release keeps working with the projects of an older one of the
 same major. What that covers:
 - functions: `px_pre_project`, `px_post_project`, `px_make_exe`,
   `px_make_lib`, `px_make_test`, `px_setup_testing`, `px_setup_export`,
-  `px_import_dependency`, `px_import_prebuilt`, `px_dep_source_dir`, and
+  `px_import_dependency`, `px_import_prebuilt`, `px_dep_source_dir`, `px_runtime_files`, and
   the logging ones (`px_log_header`, `px_log_status`, `px_log_warning`,
   `px_log_error`, `px_log_fatal`, `px_log_ln`), with their keywords
   (`DEPS`, `PRIVATE_DEPS`, `EXCLUDE`, `NO_LTO`, `NO_INSTALL`, `GUI`,

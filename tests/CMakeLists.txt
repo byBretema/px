@@ -60,6 +60,11 @@ if(uv_exe)
   set_tests_properties(px_cli_install PROPERTIES FIXTURES_REQUIRED px_cli_venv_done FIXTURES_SETUP px_cli)
   set_tests_properties(px_cli_list PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
     PASS_REGULAR_EXPRESSION "Executables[^\n]*\n +tool\n")
+  # The fixture's CMakeUserPresets.json: a configure preset with no build or
+  # test preset of its name; px builds and tests its dir.
+  add_test(NAME px_cli_user_preset COMMAND ${px_cli} test --preset user_kit)
+  set_tests_properties(px_cli_user_preset PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
+    PASS_REGULAR_EXPRESSION "100% tests passed" FAIL_REGULAR_EXPRESSION "No such (build|test) preset")
 endif()
 
 # <name>_configure and <name>_build tests of SOURCE into BIN (default
@@ -271,7 +276,8 @@ set_tests_properties(header_visibility_hidden_symbol PROPERTIES FIXTURES_REQUIRE
 
 # An app (exes only) using a prebuilt library (px_import_prebuilt; from
 # fixtures/prebuilt_sdk, installed first), and an OPTIONAL missing one:
-# install rules but no find_package package, and the exe runs. Its GUI exe
+# install rules but no find_package package, and the exe runs, from the build
+# and from the install tree (its prebuilt DLL copied, then installed). Its GUI exe
 # (a bundle on macOS) runs from the path px run reads, and installs.
 set(sdk_bin "${CMAKE_CURRENT_BINARY_DIR}/prebuilt_sdk")
 add_fixture(prebuilt_sdk SOURCE "${fixtures}/prebuilt_sdk" BIN "${sdk_bin}")
@@ -290,11 +296,16 @@ set_tests_properties(app_prebuilt_run app_prebuilt_gui_run app_prebuilt_install 
 set_tests_properties(app_prebuilt_install PROPERTIES FIXTURES_SETUP app_prebuilt_installed)
 # Its NO_INSTALL exe: built, but not in the install tree, which has the app.
 add_test(NAME app_prebuilt_no_install_built COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.build/test/bin/tool${CMAKE_EXECUTABLE_SUFFIX}")
-add_test(NAME app_prebuilt_installed_app COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/app${CMAKE_EXECUTABLE_SUFFIX}")
+add_test(NAME app_prebuilt_installed_app COMMAND "${app}/.install/test/bin/app${CMAKE_EXECUTABLE_SUFFIX}")
 add_test(NAME app_prebuilt_no_install COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/tool${CMAKE_EXECUTABLE_SUFFIX}")
 set_tests_properties(app_prebuilt_no_install_built PROPERTIES FIXTURES_REQUIRED app_prebuilt)
 set_tests_properties(app_prebuilt_installed_app app_prebuilt_no_install PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
 set_tests_properties(app_prebuilt_no_install PROPERTIES WILL_FAIL TRUE)
+# px_runtime_files: copied next to the exes, installed with them.
+add_test(NAME app_prebuilt_runtime_file COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.build/test/bin/plugin.txt")
+add_test(NAME app_prebuilt_runtime_file_installed COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/plugin.txt")
+set_tests_properties(app_prebuilt_runtime_file PROPERTIES FIXTURES_REQUIRED app_prebuilt)
+set_tests_properties(app_prebuilt_runtime_file_installed PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
 
 # PX_WARNINGS: a level px knows, shown in the configure log.
 add_test(NAME warnings_baseline
