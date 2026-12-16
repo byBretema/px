@@ -90,7 +90,7 @@ same major. What that covers:
   `px_import_dependency`, `px_import_prebuilt`, `px_dep_source_dir`, `px_runtime_files`, and
   the logging ones (`px_log_header`, `px_log_status`, `px_log_warning`,
   `px_log_error`, `px_log_fatal`, `px_log_ln`), with their keywords
-  (`DEPS`, `PRIVATE_DEPS`, `EXCLUDE`, `NO_LTO`, `NO_INSTALL`, `GUI`,
+  (`DEPS`, `PRIVATE_DEPS`, `EXCLUDE`, `LTO`, `NO_INSTALL`, `GUI`,
   `LEGACY_INCLUDES`, ...: [Targets](targets.md), [Dependencies](dependencies.md));
 - options and variables: the `PX_*` ones in [Configuration](configuration.md),
   plus `PX_CXX_STANDARD`, `PX_EXTRA_WARNINGS`, `PX_GENERATED_DIR` and, in

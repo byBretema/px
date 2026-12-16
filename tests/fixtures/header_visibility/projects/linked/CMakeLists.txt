@@ -1,1 +1,1 @@
-px_make_exe(linked DEPS myproj::a NO_LTO)
+px_make_exe(linked DEPS myproj::a LTO OFF)

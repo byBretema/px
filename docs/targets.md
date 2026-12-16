@@ -86,15 +86,17 @@ px_make_test(test_util DEPS myproj::util)
   (`main()` stays the entry point; stdout goes nowhere), on macOS it is an
   `.app` bundle (`px run` finds its binary, `px install` puts it in
   `bin/`); Linux is unaffected.
-- `NO_LTO`: this target without LTO. px sets LTO on each target it makes,
-  on or off, so targets made by others (Qt's `BIG_RESOURCES` objects, which
+- `LTO ON|OFF` (compiled targets): this target's LTO in Release and
+  profile. By default exes and SHARED libs have it, STATIC libs don't: an
+  LTO archive holds compiler IR and links only with the same compiler.
+  `LTO ON` on a STATIC lib that never leaves the build (`NO_INSTALL`, or a
+  project without `px_setup_export`) optimizes its code into each exe; an
+  installed one stops configure. `PX_USE_LTO=OFF` (`px build --no-lto`)
+  turns it off everywhere, `LTO ON` included. px sets LTO on each target
+  it makes, so targets made by others (Qt's `BIG_RESOURCES` objects, which
   rcc patches after compiling them) never get it: px sets
   `CMAKE_INTERPROCEDURAL_OPTIMIZATION` to `OFF` for them and for deps, and
-  configure warns if the project turns it on. STATIC libs get no LTO: an
-  LTO archive links only with the same compiler. For one that is never
-  installed, after its `px_make_lib`:
-  `set_target_properties(core PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)`
-  (and `_RELWITHDEBINFO`); its code is then optimized into each exe.
+  configure warns if the project turns it on.
 - `NO_INSTALL` (exes, libs): built, but left out of `px install` and
   `px package` (internal tools, a licence generator). An installed target
   needing it (linking a NO_INSTALL SHARED lib, or one in its interface)

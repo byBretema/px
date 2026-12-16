@@ -70,7 +70,7 @@ these setups in them, named after what they check:
   made (nor a `CMakeLists.txt` under it a nested target), `LEGACY_INCLUDES
   **` finds a header subdir, and a SHARED lib calling a symbol another
   doesn't export fails its own link. Its configure also checks that lib headers are target sources
-  and LTO is set per target (`NO_LTO` too), and its log must name the file
+  and LTO is set per target (`LTO OFF`, and `LTO ON` on a STATIC lib), and its log must name the file
   of a lib without headers and with a `PREFIX` of its own;
 - `app_prebuilt_*`: an app (exes only: install rules, no package) using a
   static and a shared (versioned) prebuilt library (`px_import_prebuilt` of
@@ -99,8 +99,10 @@ configure-only `dep_version_conflict` and `px_version_rejected_*`, and adds
 `libs_debug_release_deps`: Debug with Release deps, which must link (one
 CRT). CI runs it with MSVC and clang-cl on pushes to main and tags, not on
 pull requests. On macOS (AppleClang) CI runs the whole suite, as on
-Linux, only when started by hand (Actions > CI > Run workflow): hosted macOS
-runners are rarely available.
+Linux, only when started by hand with "Also run macOS" ticked (Actions > CI >
+Run workflow; `gh workflow run CI --ref <branch> -f macos=true`): hosted macOS
+runners are rarely available. Started by hand without it, CI runs everything
+else (Windows included) on any branch.
 
 From the repo root:
 

@@ -1,15 +1,17 @@
 # Targets: one per directory, its whole tree globbed.
 #
-#   px_make_exe(<name> [DEPS ...] [EXCLUDE ...] [NO_LTO] [NO_INSTALL] [GUI])
-#   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...] [NO_LTO]
+#   px_make_exe(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [NO_INSTALL] [GUI])
+#   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...] [LTO ON|OFF]
 #               [NO_INSTALL] [LEGACY_INCLUDES [<subdirs>... | **]])
-#   px_make_test(<name> [DEPS ...] [EXCLUDE ...] [NO_LTO])
+#   px_make_test(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF])
 #
 # DEPS: used by public headers (libs) or at all (exes); PRIVATE_DEPS: by lib
 # sources only, and left out of a SHARED lib's installed package. EXCLUDE:
 # globs relative to the target dir (win32/*.cpp, *_mac.cpp) left out of it,
-# headers too; a dir leaves out its whole tree. NO_LTO: this target without
-# LTO (PX_USE_LTO is the whole project's switch). NO_INSTALL: left out of
+# headers too; a dir leaves out its whole tree. LTO: this target's own, over
+# its kind's default (on, but off for STATIC libs, whose LTO archive links
+# only with the same compiler; installed ones can't have it); PX_USE_LTO is
+# the whole project's switch, and wins. NO_INSTALL: left out of
 # px_setup_export's install rules (internal tools). Every target includes
 # PX_GENERATED_DIR (<project build>/px_generated), for configure_file outputs.
 # GUI (exes): no console window on Windows (main() still the entry point), an
@@ -75,11 +77,19 @@ endmacro()
 #-------------------------------------------------------------------------------
 
 function(__px_make_target target kind)
-  cmake_parse_arguments(ARG "NO_LTO;NO_INSTALL;GUI" "" "DEPS;PRIVATE_DEPS;EXCLUDE;LEGACY_INCLUDES" ${ARGN})
+  cmake_parse_arguments(ARG "NO_INSTALL;GUI" "LTO" "DEPS;PRIVATE_DEPS;EXCLUDE;LEGACY_INCLUDES" ${ARGN})
   set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
-    px_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS, EXCLUDE, NO_LTO, NO_INSTALL, GUI, LEGACY_INCLUDES)")
+    px_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS, EXCLUDE, LTO, NO_INSTALL, GUI, LEGACY_INCLUDES)")
+  endif()
+  if(DEFINED ARG_LTO OR "LTO" IN_LIST ARG_KEYWORDS_MISSING_VALUES)
+    if(NOT ARG_LTO MATCHES "^(ON|OFF)$")
+      px_log_fatal("${dir}: LTO ON or LTO OFF, got '${ARG_LTO}'")
+    endif()
+    if(kind STREQUAL "HEADER_ONLY")
+      px_log_fatal("${dir}: LTO is for compiled targets (a header-only lib compiles nothing)")
+    endif()
   endif()
   if(ARG_GUI AND NOT kind STREQUAL "EXE")
     px_log_fatal("${dir}: GUI is for exes")
@@ -142,7 +152,7 @@ function(__px_make_target target kind)
   endif()
   set_property(TARGET ${target} PROPERTY __px_no_install ${ARG_NO_INSTALL})
   if(NOT kind STREQUAL "HEADER_ONLY")
-    __px_set_lto(${target} ${kind} ${ARG_NO_LTO})
+    __px_set_lto(${target} ${kind} "${ARG_LTO}")
   endif()
   if(NOT kind STREQUAL "EXE")
     set_property(TARGET ${target} PROPERTY __px_headers ${headers})
@@ -190,10 +200,17 @@ endfunction()
 # project setting those gets a warning, as px_make_* ignores them. LTO
 # objects (GCC GIMPLE, LLVM bitcode) in an installed archive link only with
 # the same compiler's LTO: STATIC libs go without.
-function(__px_set_lto target kind no_lto)
-  set(lto ${__px_lto})
-  if(no_lto OR kind STREQUAL "STATIC")
-    set(lto OFF)
+function(__px_set_lto target kind request)
+  if(request STREQUAL "")
+    set(request ON)
+    if(kind STREQUAL "STATIC")
+      set(request OFF)
+    endif()
+  endif()
+  set_property(TARGET ${target} PROPERTY __px_lto ${request})
+  set(lto OFF)
+  if(request AND __px_lto)
+    set(lto ON)
   endif()
   set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF
     INTERPROCEDURAL_OPTIMIZATION_RELEASE ${lto} INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ${lto})
@@ -207,7 +224,7 @@ function(__px_set_lto target kind no_lto)
       set_property(GLOBAL PROPERTY __px_lto_vars_warned ON)
       px_log_warning("CMAKE_INTERPROCEDURAL_OPTIMIZATION${suffix} is set, but px targets ignore it: "
         "px_make_* turns LTO on or off itself. Use PX_USE_LTO (px build --no-lto) for the "
-        "whole project, NO_LTO for one target.")
+        "whole project, LTO ON|OFF for one target.")
       return()
     endif()
   endforeach()

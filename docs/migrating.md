@@ -56,7 +56,7 @@ names most pitfalls: read its warnings after each step.
   the project's default; `px build --warnings strict` still checks against
   the full set.
 - LTO is on in Release: it can find ODR bugs the old build never showed
-  (`-Wodr`). `NO_LTO` turns it off for one target.
+  (`-Wodr`). `LTO OFF` turns it off for one target.
 - C++23 unless `PX_CXX_STANDARD` says otherwise.
 
 ## Output layout is behaviour

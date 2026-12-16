@@ -27,6 +27,15 @@ function(px_setup_export)
 
   get_property(targets GLOBAL PROPERTY __px_export_${ns})
   __px_drop_no_install(targets ${targets})
+  # An LTO archive holds compiler IR: it links only with the same compiler.
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    get_target_property(lto ${target} __px_lto)
+    if(type STREQUAL "STATIC_LIBRARY" AND lto)
+      px_log_fatal("${target}: LTO ON in an installed STATIC lib, whose archive would link only "
+        "with the same compiler: add NO_INSTALL, or drop LTO ON")
+    endif()
+  endforeach()
   if(NOT targets)
     px_log_status("No targets registered for export")
     return()

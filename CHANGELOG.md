@@ -7,6 +7,11 @@ release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
 From the 0.7.0 field report of the same Qt application.
 
+Breaking:
+- `NO_LTO` is now `LTO OFF`. `LTO ON` gives a STATIC lib LTO (off by
+  default); an installed one stops configure, since its archive would link
+  only with the same compiler.
+
 New:
 - A shared `px_import_prebuilt` library's DLL is copied next to each exe and
   shared lib linking it on Windows (any SHARED imported target with a DLL

@@ -232,6 +232,8 @@ foreach(case_regex
     "import_missing|needs[ \n]+INCLUDE_DIR"
     "import_genex_option|OPTIONS[ \n]+hold[ \n]+a[ \n]+generator"
     "no_install_needed|api_misuse_tool[ \n]+is[ \n]+NO_INSTALL,[ \n]+but[ \n]+installed"
+    "lto_installed|LTO[ \n]+ON[ \n]+in[ \n]+an[ \n]+installed[ \n]+STATIC"
+    "lto_value|LTO[ \n]+ON[ \n]+or[ \n]+LTO[ \n]+OFF,[ \n]+got[ \n]+'yes'"
     "moc_header_only|Q_NAMESPACE[ \n]+in[ \n]+receiver\\.hpp")
   string(REPLACE "|" ";" case_regex "${case_regex}")
   list(GET case_regex 0 case)

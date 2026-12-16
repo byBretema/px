@@ -20,7 +20,7 @@ warning level.
 | `--lsan` | `-D PX_ENABLE_LSAN=ON` | Leaks only, cheap. |
 | `--no-hardening` | `-D PX_ENABLE_HARDENING=OFF` | Hardening is on by default, see below. |
 | `--stl-assertions` | `-D PX_ENABLE_STL_ASSERTIONS=ON` | Standard library bounds checks in every config, not only Debug. |
-| `--no-lto` | `-D PX_USE_LTO=OFF` | LTO is on in release and profile by default; one target: `NO_LTO` on its `px_make_*`. |
+| `--no-lto` | `-D PX_USE_LTO=OFF` | LTO is on in release and profile by default; one target: `LTO OFF` on its `px_make_*` (STATIC libs: off unless `LTO ON`). |
 | `--tidy` | `-D PX_USE_CLANG_TIDY=ON` | clang-tidy while building, see [Static analysis](#static-analysis). |
 
 ```sh
@@ -185,7 +185,7 @@ Everything is set from your project, never by editing px. The root
 - `CPACK_*` (`CPACK_GENERATOR`, ...): anywhere before `px_setup_export()`.
 - After `px_post_project()`, any variable px sets for your targets can be set
   again (`set(CMAKE_CXX_VISIBILITY_PRESET default)`). LTO is the exception:
-  px sets it on each target, so use `PX_USE_LTO` or `NO_LTO`.
+  px sets it on each target, so use `PX_USE_LTO` or `LTO ON|OFF`.
 - After a `px_make_*`, plain `target_*` calls on it. The real target name is
   `<project>_<name>` for libs (`myproj_util`), or the name for exes and tests.
 

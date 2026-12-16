@@ -21,8 +21,24 @@ if(NOT sources MATCHES "/a\\.hpp(;|$)" OR sources MATCHES "other_os")
 endif()
 get_target_property(lto linked INTERPROCEDURAL_OPTIMIZATION_RELEASE)
 if(NOT lto STREQUAL "OFF")
-  message(FATAL_ERROR "linked: NO_LTO left INTERPROCEDURAL_OPTIMIZATION_RELEASE ${lto}")
+  message(FATAL_ERROR "linked: LTO OFF left INTERPROCEDURAL_OPTIMIZATION_RELEASE ${lto}")
 endif()
+# STATIC libs: off by default, LTO ON follows the project's switch. The
+# requests too: in Debug the project's switch is off, hiding them.
+get_target_property(lto myproj_a INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+get_target_property(lto_on myproj_noheaders INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+if(NOT lto STREQUAL "OFF" OR NOT lto_on STREQUAL "${__px_lto}")
+  message(FATAL_ERROR "STATIC LTO: a ${lto} (want OFF), noheaders ${lto_on} (want ${__px_lto})")
+endif()
+foreach(target_want linked:OFF myproj_a:OFF myproj_noheaders:ON legacy:ON)
+  string(REPLACE ":" ";" target_want ${target_want})
+  list(GET target_want 0 target)
+  list(GET target_want 1 want)
+  get_target_property(request ${target} __px_lto)
+  if(NOT request STREQUAL want)
+    message(FATAL_ERROR "${target}: LTO request ${request}, want ${want}")
+  endif()
+endforeach()
 # LTO is set on or off on each own target. The directory variable is OFF, and
 # defined: deps that turn their own LTO on when it isn't (SVT-AV1) don't, nor
 # get targets others make here (Qt's resource objects).
