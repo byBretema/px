@@ -1,1 +1,1 @@
-set(PX_VERSION 0.6.0)
+set(PX_VERSION 0.7.0)
