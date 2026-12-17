@@ -1,0 +1,12 @@
+# The px wheel built from REPO into OUT ships what px reads at run time.
+cmake_minimum_required(VERSION 3.28)
+file(REMOVE_RECURSE "${OUT}")
+execute_process(COMMAND "${UV}" build -q --wheel -o "${OUT}" "${REPO}" COMMAND_ERROR_IS_FATAL ANY)
+file(GLOB wheel "${OUT}/*.whl")
+execute_process(COMMAND ${CMAKE_COMMAND} -E tar tf "${wheel}" OUTPUT_VARIABLE listed COMMAND_ERROR_IS_FATAL ANY)
+foreach(file px_cli/docs/migrating.md px_cli/template/CMakeLists.txt px_cli/CHANGELOG.md)
+  string(FIND "${listed}" "${file}" at)
+  if(at EQUAL -1)
+    message(FATAL_ERROR "${file} not in ${wheel}")
+  endif()
+endforeach()

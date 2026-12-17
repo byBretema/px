@@ -22,8 +22,20 @@ px_make_test(test_util DEPS myproj::util)
   files. Consumers don't see them, and a SHARED lib's private deps don't ship
   in its installed package.
 - A target sees only what it lists: no dep reaches a target by accident.
+- System libraries without a target go in by name: `PRIVATE_DEPS winmm`
+  (on Windows only: inside `if(WIN32)`). For `dlopen`/`dladdr` list
+  `${CMAKE_DL_LIBS}`: glibc before 2.34 needs it, and it's empty on macOS
+  and Windows. A SHARED lib missing one fails its own link
+  (`--no-undefined`, Linux; Windows and macOS do the same by default), not
+  the exe's. Rare: a SHARED lib meant to use symbols it doesn't link (an
+  `LD_PRELOAD` hook, a callback the app defines) adds
+  `target_link_options(${PX_TARGET} PRIVATE LINKER:-z,undefs)` after its
+  `px_make_lib`. A plugin is a `MODULE`, which needs none.
 - Link your own libraries as `<project>::<name>` (`myproj::util`), never by
-  plain name.
+  plain name. The same name works for exes and libs anywhere CMake takes a
+  target, nested too: a build step's `COMMAND` and `DEPENDS`, generator
+  expressions (`$<TARGET_FILE_DIR:myproj::engine>`). `${PX_TARGET}` is the
+  real name, in the target's own `CMakeLists.txt`.
 - A compiled library exports only what is marked with `<PROJECT>_<NAME>_API`,
   from the generated `<project>/<name>/export.hpp`
   (`MYPROJ_UTIL_API int add(int, int);`). Symbols are
@@ -75,9 +87,9 @@ px_make_test(test_util DEPS myproj::util)
   moc run there, with the same hazard: safe only while a single lib or exe
   lists them, and configure still warns.
 - `LEGACY_INCLUDES [<subdirs>... | **]` (libs), for existing code with other
-  include styles: targets linking the lib can also include its headers as
-  `"util/<path>"` and `"<path>"`, also relative to each listed subdir, or
-  with `**` to every directory holding one of its headers. Only
+  include styles: the lib and the targets linking it can also include its
+  headers as `"util/<path>"` and `"<path>"`, also relative to each listed
+  subdir, or with `**` to every directory holding one of its headers. Only
   in the build, and still only for targets linking it, but other libs'
   headers of the same name can shadow them: configure warns, naming the
   libs that use it, until their includes are moved to
@@ -129,7 +141,9 @@ px_make_test(test_util DEPS myproj::util)
   warm ones, and building without it proves each file includes what it
   uses. ccache is told to cache PCH compiles (`sloppiness`, and Clang's
   `-fno-pch-timestamp`); under clang-tidy the PCH is left out, as it can't
-  read GCC's.
+  read GCC's. `verify_headers` compiles each header without the PCH even
+  with `PX_USE_PCH` on, so a header leaning on it fails there: that's the
+  check doing its job.
 - `NO_INSTALL` (exes, libs): built, but left out of `px install` and
   `px package` (internal tools, a licence generator). An installed target
   needing it (linking a NO_INSTALL SHARED lib, or one in its interface)
@@ -181,6 +195,17 @@ or to the consumers of your installed libraries (except the C++ standard).
   lib's is `<project>_<name>`, so its QML plugin target is
   `<project>_<name>plugin` and its type info `<project>_<name>.qmltypes`.
 - px globs C and C++ files only: QML files, resources
-  (`qt_add_resources`) and shaders (`qt6_add_shaders`) stay listed.
+  (`qt_add_resources`) and shaders (`qt6_add_shaders`) stay listed. The
+  target's C++ sources are already in it: `qt_add_qml_module` needs no
+  `SOURCES`, and its type registration reads every `QML_ELEMENT` of the
+  target.
+- A QML module's `qmldir` goes to the target's build dir
+  (`<build>/projects/<name>/`), which matches its URI only while the
+  directory has the URI's name. For tooling (`QT_QML_IMPORT_PATH`, Qt
+  Creator) set one root, `set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)`
+  after `qt_standard_project_setup()`. The QML plugin target is Qt's, not
+  px's, so px doesn't install it: a lib linked by the app with its `qmldir`
+  embedded needs none, otherwise deploy it with
+  `qt_generate_deploy_qml_app_script()`.
 - Deploying Qt itself: `qt_generate_deploy_app_script()`, see
   [Dependencies](dependencies.md).

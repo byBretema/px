@@ -1,5 +1,10 @@
 [
   {"directory": "/old/build", "file": "/old/POET/SKEngine/StateData.cpp", "command": "c++ -c StateData.cpp"},
   {"directory": "/old/build", "file": "../POET/SKEngine/Engine.cpp", "command": "c++ -c Engine.cpp"},
-  {"directory": "/old/build", "file": "/old/POET/Gone.cpp", "command": "c++ -c Gone.cpp"}
+  {"directory": "/old/build", "file": "/old/POET/Gone.cpp", "command": "c++ -c Gone.cpp"},
+  {"directory": "/old/build", "file": "/old/POET/main.cpp", "command": "c++ -c main.cpp"},
+  {"directory": "/old/build", "file": "/old/POET/Launcher/main.cpp", "command": "c++ -c main.cpp"},
+  {"directory": "old_build", "file": "qrc_res.cpp", "command": "c++ -c qrc_res.cpp"},
+  {"directory": "/old/build", "file": "/old/POET/IOT/x.cpp", "command": "c++ -c x.cpp"},
+  {"directory": "/old/build", "file": "/old/POET/IOT/y.cpp", "command": "c++ -c y.cpp"}
 ]

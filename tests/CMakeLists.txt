@@ -60,13 +60,26 @@ if(uv_exe)
   set_tests_properties(px_cli_install PROPERTIES FIXTURES_REQUIRED px_cli_venv_done FIXTURES_SETUP px_cli)
   set_tests_properties(px_cli_list PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
     PASS_REGULAR_EXPRESSION "Executables[^\n]*\n +tool\n")
+  # px docs, outside any project: the topics, then one (from the checkout,
+  # editable); the built wheel ships them.
+  add_test(NAME px_cli_docs_list COMMAND ${px_cli} docs)
+  add_test(NAME px_cli_docs COMMAND ${px_cli} docs migrating)
+  set_tests_properties(px_cli_docs_list PROPERTIES FIXTURES_REQUIRED px_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    PASS_REGULAR_EXPRESSION " migrating +Migrating a project\n")
+  set_tests_properties(px_cli_docs PROPERTIES FIXTURES_REQUIRED px_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    PASS_REGULAR_EXPRESSION "^# Migrating a project\n")
+  add_test(NAME px_cli_wheel COMMAND ${CMAKE_COMMAND} -D "UV=${uv_exe}" -D "REPO=${repo}"
+    -D "OUT=${CMAKE_CURRENT_BINARY_DIR}/px_wheel" -P "${CMAKE_CURRENT_SOURCE_DIR}/wheel.cmake")
   # The fixture's CMakeUserPresets.json: a configure preset with no build or
   # test preset of its name; px builds and tests its dir.
   add_test(NAME px_cli_user_preset COMMAND ${px_cli} test --preset user_kit)
   set_tests_properties(px_cli_user_preset PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
     PASS_REGULAR_EXPRESSION "100% tests passed" FAIL_REGULAR_EXPRESSION "No such (build|test) preset")
   # px migrate-check: the moved StateData.cpp pairs with its old path, the
-  # stale copy and the dropped Gone.cpp are named, generated sources skipped.
+  # stale copy and the dropped Gone.cpp are named, generated sources skipped
+  # (old_build's too). Of the main.cpp files, Launcher's pairs by its dir; the
+  # others share only the name, so they are listed, not paired. tests/ and
+  # IOT/, each on one side only, print as one line.
   # new.json becomes the root compile_commands.json (ignored by git).
   set(migrate "${CMAKE_CURRENT_BINARY_DIR}/migrate_check")
   add_test(NAME px_cli_migrate_check_copy COMMAND ${CMAKE_COMMAND} -E copy_directory "${fixtures}/migrate_check" "${migrate}")
@@ -78,7 +91,7 @@ if(uv_exe)
     FIXTURES_REQUIRED migrate_check_copied FIXTURES_SETUP migrate_check_ready)
   set_tests_properties(px_cli_migrate_check PROPERTIES FIXTURES_REQUIRED "px_cli;migrate_check_ready"
     WORKING_DIRECTORY "${migrate}"
-    PASS_REGULAR_EXPRESSION "2 sources in both builds\nOnly in the new build:\n  projects/Other/StateData\\.cpp \\(the old build has 1 [^\n]*\nOnly in the old build[^\n]*\n  [^\n]*/old/POET/Gone\\.cpp")
+    PASS_REGULAR_EXPRESSION "3 sources in both builds\nOnly in the new build:\n  projects/Other/StateData\\.cpp \\(the old build has 1 [^\n]*\n  tests/ \\(2 sources\\)\nOnly in the old build[^\n]*\n  [^\n]*/old/POET/Gone\\.cpp\n  [^\n]*/old/POET/IOT/ \\(2 sources\\)\nOnly the name matches[^\n]*\n  main\\.cpp:\n    new: projects/LicenseGenerator/main\\.cpp\n    new: projects/poet-creator/main\\.cpp\n    old: [^\n]*/old/POET/main\\.cpp")
 endif()
 
 # <name>_configure and <name>_build tests of SOURCE into BIN (default
@@ -304,11 +317,12 @@ set_tests_properties(header_visibility_excluded PROPERTIES FIXTURES_REQUIRED hea
 set_tests_properties(header_visibility_hidden_symbol PROPERTIES FIXTURES_REQUIRED header_visibility
   PASS_REGULAR_EXPRESSION "undefined reference|undefined symbol|Undefined symbols|unresolved external")
 
-# An app (exes only) using a prebuilt library (px_import_prebuilt; from
-# fixtures/prebuilt_sdk, installed first), and an OPTIONAL missing one:
-# install rules but no find_package package, and the exe runs, from the build
-# and from the install tree (its prebuilt DLL copied, then installed). Its GUI exe
-# (a bundle on macOS) runs from the path px run reads, and installs.
+# An app (px_setup_export(NO_PACKAGE)) using a prebuilt library
+# (px_import_prebuilt; from fixtures/prebuilt_sdk, installed first), and an
+# OPTIONAL missing one: install rules but no find_package package, and the exe
+# runs, from the build and from the install tree (its prebuilt DLL copied, then
+# installed; its own SHARED lib installed, without headers). Its GUI exe (a
+# bundle on macOS) runs from the path px run reads, and installs.
 set(sdk_bin "${CMAKE_CURRENT_BINARY_DIR}/prebuilt_sdk")
 add_fixture(prebuilt_sdk SOURCE "${fixtures}/prebuilt_sdk" BIN "${sdk_bin}")
 add_test(NAME prebuilt_sdk_install COMMAND ${CMAKE_COMMAND} --install "${sdk_bin}" --prefix "${sdk_bin}/install")
@@ -317,7 +331,7 @@ set(app "${CMAKE_CURRENT_BINARY_DIR}/app_prebuilt")
 add_fixture(app_prebuilt SOURCE "${app}" BIN "${app}/.build/test" AFTER "prepared;prebuilt_sdk_installed"
   ARGS -D "PX_TEST_SDK_DIR=${sdk_bin}/install")
 set_tests_properties(app_prebuilt_configure PROPERTIES
-  PASS_REGULAR_EXPRESSION "only NO_INSTALL targets link them: INSTALL keeps one\\) -> myproj_helper.*no libs: no package for find_package"
+  PASS_REGULAR_EXPRESSION "only NO_INSTALL targets link them: INSTALL keeps one\\) -> myproj_helper.*NO_PACKAGE: linked into what uses them\\) -> myproj_consts.*NO_PACKAGE: no package for find_package"
   FAIL_REGULAR_EXPRESSION "CMake Error")
 add_test(NAME app_prebuilt_run COMMAND "${app}/.build/test/bin/app${CMAKE_EXECUTABLE_SUFFIX}")
 add_test(NAME app_prebuilt_gui_run
@@ -332,11 +346,23 @@ add_test(NAME app_prebuilt_no_install COMMAND ${CMAKE_COMMAND} -E md5sum "${app}
 set_tests_properties(app_prebuilt_no_install_built PROPERTIES FIXTURES_REQUIRED app_prebuilt)
 set_tests_properties(app_prebuilt_installed_app app_prebuilt_no_install PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
 set_tests_properties(app_prebuilt_no_install PROPERTIES WILL_FAIL TRUE)
+# NO_PACKAGE: neither headers nor a package config installed.
+add_test(NAME app_prebuilt_no_headers COMMAND ${CMAKE_COMMAND} -D "DIR=${app}/.install/test" -D NAME=engine.hpp
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/absent.cmake")
+add_test(NAME app_prebuilt_no_package COMMAND ${CMAKE_COMMAND} -D "DIR=${app}/.install/test" -D NAME=myprojConfig.cmake
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/absent.cmake")
+set_tests_properties(app_prebuilt_no_headers app_prebuilt_no_package PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
 # px_runtime_files: copied next to the exes, installed with them.
 add_test(NAME app_prebuilt_runtime_file COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.build/test/bin/plugin.txt")
 add_test(NAME app_prebuilt_runtime_file_installed COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/plugin.txt")
 set_tests_properties(app_prebuilt_runtime_file PROPERTIES FIXTURES_REQUIRED app_prebuilt)
 set_tests_properties(app_prebuilt_runtime_file_installed PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
+# One in a dir with a target: built with it, as GENERATED ones.
+add_test(NAME app_prebuilt_runtime_file_with_target
+  COMMAND ${CMAKE_COMMAND} -D "BIN=${app}/.build/test" -D "FILE=${app}/.build/test/bin/app.cfg"
+    -D TARGET=app -P "${CMAKE_CURRENT_SOURCE_DIR}/built_with_target.cmake")
+set_tests_properties(app_prebuilt_runtime_file_with_target PROPERTIES FIXTURES_REQUIRED app_prebuilt
+  RESOURCE_LOCK app_prebuilt_greeting)
 add_test(NAME app_prebuilt_runtime_dir COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.build/test/bin/samples/scene/sample.txt")
 add_test(NAME app_prebuilt_runtime_dir_installed
   COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/samples/scene/sample.txt")
@@ -415,6 +441,28 @@ set_tests_properties(warnings_project_default PROPERTIES FIXTURES_SETUP warnings
   PASS_REGULAR_EXPRESSION "Warnings +-> baseline" FAIL_REGULAR_EXPRESSION "CMake Error")
 set_tests_properties(warnings_project_default_overridden PROPERTIES FIXTURES_REQUIRED warnings_project_default
   PASS_REGULAR_EXPRESSION "Warnings +-> strict" FAIL_REGULAR_EXPRESSION "CMake Error|after[ \n]+px_post_project")
+# A changed project default reaches a build dir still holding the old one;
+# one set by -D stays, warned.
+add_test(NAME options_default_followed_seed
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B options_default_followed -G Ninja
+    -D PROJECT_WARNINGS=baseline -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+add_test(NAME options_default_followed
+  COMMAND ${CMAKE_COMMAND} -S "${fixtures}/api_misuse" -B options_default_followed -U PROJECT_WARNINGS)
+set_tests_properties(options_default_followed_seed PROPERTIES FIXTURES_SETUP options_default_followed
+  PASS_REGULAR_EXPRESSION "Warnings +-> baseline" FAIL_REGULAR_EXPRESSION "CMake Error")
+set_tests_properties(options_default_followed PROPERTIES FIXTURES_REQUIRED options_default_followed
+  PASS_REGULAR_EXPRESSION "PX_WARNINGS -> strict \\(its default changed from baseline\\).*Warnings +-> strict"
+  FAIL_REGULAR_EXPRESSION "CMake Error")
+add_test(NAME options_default_kept_seed
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B options_default_kept -G Ninja
+    -D PROJECT_DEPS_BUILD_TYPE=Debug -D PX_DEPS_BUILD_TYPE=MinSizeRel -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+add_test(NAME options_default_kept
+  COMMAND ${CMAKE_COMMAND} -S "${fixtures}/api_misuse" -B options_default_kept -D PROJECT_DEPS_BUILD_TYPE=RelWithDebInfo)
+set_tests_properties(options_default_kept_seed PROPERTIES FIXTURES_SETUP options_default_kept
+  FAIL_REGULAR_EXPRESSION "CMake Error|default is now")
+set_tests_properties(options_default_kept PROPERTIES FIXTURES_REQUIRED options_default_kept
+  PASS_REGULAR_EXPRESSION "PX_DEPS_BUILD_TYPE:[ \n]+its[ \n]+default[ \n]+is[ \n]+now[ \n]+'RelWithDebInfo'.*'MinSizeRel'"
+  FAIL_REGULAR_EXPRESSION "CMake Error")
 # One set after px_post_project() is warned.
 add_test(NAME warnings_set_late_warned
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B warnings_set_late -G Ninja

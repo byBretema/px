@@ -98,7 +98,7 @@ endif()
 | Keyword | Use |
 |---|---|
 | `DIR` | The library's root, relative to the project or absolute. |
-| `INCLUDE_DIR` | Its include dir, relative to `DIR` (default `include`). |
+| `INCLUDE_DIR` | Its include dir, relative to `DIR` (default `include`): one, the root its docs include from. |
 | `LIB` | The library file, relative to `DIR`: `.so`/`.dylib` shared, `.a`/`.lib` static, the import `.lib` with `DLL`. None: headers only. |
 | `DLL` | Windows: the DLL, relative to `DIR`. |
 | `DEFINES` | Preprocessor definitions for targets using it. |
@@ -111,10 +111,16 @@ symlinks), but not its headers or link file: keep it out of installed
 libraries' `DEPS` (use it from exes, or a SHARED lib's `PRIVATE_DEPS`).
 The same copy covers `find_package` targets that know their DLL.
 
+Include an SDK's headers as its docs do, from its include root:
+`#include <sl/Camera.hpp>`, not `"Camera.hpp"` with `include/sl/` added
+to the include path. Such a flat include is the project's, and fixing it
+is a one-word change; the SDK's own relative includes work either way.
+
 Files loaded at run time aren't linked, so no build system sees them (Qt's
 OpenSSL, which QtNetwork loads itself, plugins, data). `px_runtime_files`
 copies them into the exes' dir (`bin/`) at build, again when they change,
-and installs them there:
+with the directory's target (`px run app` has them; `all` where the
+directory has none, as `cmake/deps.cmake`), and installs them there:
 
 ```cmake
 px_runtime_files("${OPENSSL_ROOT_DIR}/bin/libssl-3-x64.dll" "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")

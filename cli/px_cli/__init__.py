@@ -12,17 +12,19 @@ import shutil
 import subprocess
 import sys
 import urllib.request
+from collections import Counter
 from importlib.metadata import distribution
 from pathlib import Path
 from typing import NoReturn
 
 VERSION = distribution("px-cli").version
 UPSTREAM = "https://github.com/byBretema/px.git"
-# template/ and CHANGELOG.md, copied into the package when it's built
+# template/, docs/ and CHANGELOG.md, copied into the package when it's built
 # (pyproject.toml); an editable install uses the checkout's.
 HERE = Path(__file__).parent
 SHIPPED = HERE if (HERE / "template").is_dir() else HERE.parents[1]
 TEMPLATE = SHIPPED / "template"
+DOCS = SHIPPED / "docs"
 
 # Flag -> cache option. Given ones reconfigure; the build dir's cache keeps
 # them until given again. CMake rejects bad combinations.
@@ -376,30 +378,72 @@ def cmd_new(p, args, rest):
     p.script("new_target.cmake", f"NAME={args.name}", f"TYPE={kind}")
 
 
-def sources(db, skip=None):
-    """A compile_commands.json's own sources: generated ones (moc, CMakeFiles) and skip's tree left out."""
+def build_root(directory, roots):
+    """The CMake build dir holding `directory` (nearest CMakeCache.txt up), if it isn't
+    also a source dir (in-source builds); None otherwise. Memoized in roots."""
+    if directory not in roots:
+        found = next((d for d in (directory, *directory.parents) if (d / "CMakeCache.txt").is_file()), None)
+        roots[directory] = found if found and not (found / "CMakeLists.txt").is_file() else None
+    return roots[directory]
+
+
+def sources(db, skip):
+    """A compile_commands.json's own sources: generated ones (moc, CMakeFiles) and skip's
+    tree left out; skip None: everything in its build dir (Qt's qrc_*.cpp, .rcc/)."""
     try:
         entries = json.loads(Path(db).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         die(f"can't read {db}: {e}")
     found = set()
+    roots = {}
     for entry in entries:
-        path = Path(entry["directory"], entry["file"]).resolve()
+        directory = Path(entry["directory"]).resolve()
+        path = (directory / entry["file"]).resolve()
         if any(part == "CMakeFiles" or part.endswith("_autogen") for part in path.parts):
             continue
         if skip and path.is_relative_to(skip):
+            continue
+        root = None if skip else build_root(directory, roots)
+        if root and path.is_relative_to(root):
             continue
         found.add(path)
     return found
 
 
+def by_dir(listed, every):
+    """listed (paths of every) as (path, 0), or (dir, n) for a dir whose n >= 2 sources
+    are all listed (a dir the other build never compiled), never the whole build's."""
+    def counts(files):
+        n = Counter()
+        for f in files:
+            n.update(f.parents)
+        return n
+    in_all, in_listed = counts(every), counts(listed)
+    out, done = [], set()
+    for path in sorted(listed):
+        if path in done:
+            continue
+        top = None
+        for d in path.parents:
+            if in_all[d] == len(every) or in_listed[d] != in_all[d]:
+                break
+            top = d
+        if top and in_listed[top] > 1:
+            done |= {f for f in listed if f.is_relative_to(top)}
+            out.append((top, in_listed[top]))
+        else:
+            out.append((path, 0))
+    return out
+
+
 def cmd_migrate_check(p, args, rest):
     """Pairs each source of the new build with the old build's of the same name
-    whose path ends the same way (longest common tail first): layouts move."""
+    whose path ends the same way (longest common tail first): layouts move. Among
+    several files of one name, the name alone pairs nothing: they are listed."""
     new_db = p.root / "compile_commands.json"
     if not new_db.is_file():
         die(f"no {new_db}: `px build` writes it")
-    old = sources(args.old)
+    old = sources(args.old, None)
     new = sources(new_db, p.root / ".build")
     by_name = {}
     for path in old | new:
@@ -411,30 +455,66 @@ def cmd_migrate_check(p, args, rest):
             n += 1
         return n
 
-    matched, extra, missing = 0, [], []
+    def shown(path):
+        return (path.relative_to(p.root) if path.is_relative_to(p.root) else path).as_posix()
+
+    matched, extra, missing, ambiguous = 0, [], [], []
     for name, (olds, news) in sorted(by_name.items()):
+        least = 2 if len(olds) > 1 or len(news) > 1 else 1
         pairs = sorted(((tail(o, n), o, n) for o in olds for n in news), key=lambda t: -t[0])
-        olds, news = set(olds), set(news)
-        for _, o, n in pairs:
-            if o in olds and n in news:
-                olds.discard(o)
-                news.discard(n)
+        left_old, left_new = set(olds), set(news)
+        for length, o, n in pairs:
+            if length >= least and o in left_old and n in left_new:
+                left_old.discard(o)
+                left_new.discard(n)
                 matched += 1
-        extra += [(n, by_name[name][0]) for n in sorted(news)]
-        missing += sorted(olds)
+        if left_old and left_new:
+            ambiguous.append((name, sorted(left_new), sorted(left_old)))
+            continue
+        extra += [(n, len(olds)) for n in sorted(left_new)]
+        missing += sorted(left_old)
 
     print(f"px: {matched} sources in both builds")
+    def listed(path, n, note=""):
+        print(f"  {shown(path)}/ ({n} sources)" if n else f"  {shown(path)}{note}")
+
     if extra:
         print("Only in the new build:")
-        for path, olds in extra:
-            note = f" (the old build has {len(olds)} of that name: a stale copy? EXCLUDE or delete it)" if olds else ""
-            print(f"  {(path.relative_to(p.root) if path.is_relative_to(p.root) else path).as_posix()}{note}")
+        # A dir with a possible stale copy is listed file by file.
+        notes = {path: olds for path, olds in extra if olds}
+        lines = by_dir({path for path, olds in extra if not olds}, new)
+        for path, n in sorted(lines + [(path, 0) for path in notes]):
+            note = f" (the old build has {notes[path]} of that name, each paired elsewhere: new, or a stale copy?)" if path in notes else ""
+            listed(path, n, note)
     if missing:
         print("Only in the old build (not moved, or an EXCLUDE too many?):")
-        for path in missing:
-            print(f"  {path.as_posix()}")
-    if extra or missing:
+        for path, n in by_dir(set(missing), old):
+            listed(path, n)
+    if ambiguous:
+        print("Only the name matches (moved, new or dropped: check by hand):")
+        for name, news, olds in ambiguous:
+            print(f"  {name}:")
+            for path in news:
+                print(f"    new: {shown(path)}")
+            for path in olds:
+                print(f"    old: {path.as_posix()}")
+    if extra or missing or ambiguous:
         sys.exit(1)
+
+
+def cmd_docs(args):
+    """This px's own docs: offline, and of the installed release."""
+    topics = {doc.stem: doc for doc in sorted(DOCS.glob("*.md"))}
+    if not args.topic:
+        for name, doc in topics.items():
+            title = next((line[2:] for line in doc.read_text(encoding="utf-8").splitlines() if line.startswith("# ")), "")
+            print(f"  {name:<16}{title}")
+        return
+    if args.topic not in topics:
+        close = difflib.get_close_matches(args.topic, topics, n=1)
+        hint = f"did you mean `px docs {close[0]}`? " if close else ""
+        die(f"no docs topic '{args.topic}': {hint}(px docs lists them)")
+    sys.stdout.write(topics[args.topic].read_text(encoding="utf-8"))
 
 
 def cmd_init(args):
@@ -626,6 +706,10 @@ def parser():
     mode.add_argument("--debug", action="store_true", help="open it in a debugger (Linux, Windows with dumps on)")
     mode.add_argument("--dumps", choices=["on", "off"], help="Windows: WER full dumps of the target (admin shell)")
 
+    s = sub.add_parser("docs", help="this px's docs: px docs lists the topics, px docs <topic> prints one",
+                       description="This px's docs, offline: px docs lists the topics, px docs <topic> prints one.")
+    s.add_argument("topic", nargs="?", help="a topic (migrating, targets, ...)")
+
     s = sub.add_parser("self", help="px itself: self update", description="px itself.")
     self_sub = s.add_subparsers(dest="self_command", required=True, metavar="<command>")
     s = self_sub.add_parser("update", help="install the latest px release, or the given one",
@@ -656,6 +740,9 @@ def main():
     try:
         if args.command == "init":
             cmd_init(args)
+            return
+        if args.command == "docs":
+            cmd_docs(args)
             return
         if args.command == "self":
             cmd_self_update(args)

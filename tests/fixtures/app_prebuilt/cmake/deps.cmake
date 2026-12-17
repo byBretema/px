@@ -16,5 +16,7 @@ endif()
 px_import_prebuilt(sdk::sdk DIR "${PX_TEST_SDK_DIR}" LIB ${sdk_lib})
 px_import_prebuilt(dyn::dyn DIR "${PX_TEST_SDK_DIR}" ${dyn})
 px_import_prebuilt(missing::missing DIR sdk/missing OPTIONAL)
-# Loaded at run time, linked by nothing; a dir goes as a whole.
-px_runtime_files(runtime/plugin.txt runtime/samples)
+# Loaded at run time, linked by nothing; a dir goes as a whole. Two calls in
+# a dir without a target: two targets of their own, built by `all`.
+px_runtime_files(runtime/plugin.txt)
+px_runtime_files(runtime/samples)

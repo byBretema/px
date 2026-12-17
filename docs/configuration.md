@@ -168,9 +168,12 @@ an SDK dir, reach `projects/`), then sets the defaults of your targets. Then:
 - The options above: `-D`, or a preset's `cacheVariables`. A project's own
   default: a plain `set(PX_WARNINGS baseline)` before `px_post_project()`.
   A build dir's first configure takes it, and `-D` and `px`'s flags
-  (`--warnings strict`) still win; once a build dir has a value, a changed
-  default reaches it only with `--fresh`. Set after `px_post_project()`, it
-  comes too late and is warned at the end of configure.
+  (`--warnings strict`) still win. A changed default (yours, or a new px's)
+  reaches a build dir that still has the old one, logged
+  (`PX_USE_PCH -> ON (its default changed from OFF)`); a value set by `-D`
+  or a flag stays, warned once with how to follow the default. Set after
+  `px_post_project()`, it comes too late and is warned at the end of
+  configure.
 - In the root `CMakeLists.txt`, before `px_post_project()`:
   - `PX_CXX_STANDARD` (default 23);
   - output dirs and `CMAKE_INSTALL_RPATH`: px only sets them when you

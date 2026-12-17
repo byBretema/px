@@ -1,5 +1,5 @@
 # FILE must come back when only TARGET is built (-D BIN= FILE= TARGET=): it
-# is one of its sources, not only of `all`.
+# is built with it, not only with `all`.
 file(REMOVE "${FILE}")
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${BIN}" --target "${TARGET}" RESULT_VARIABLE rc)
 if(rc OR NOT EXISTS "${FILE}")

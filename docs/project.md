@@ -58,6 +58,7 @@ first of:
 ```sh
 px self update          # the latest px release (or: px self update 1.4.0)
 px upgrade              # the project to the installed px's release
+px docs migrating       # these docs, of the installed release (px docs: the topics)
 ```
 
 `px upgrade` replaces `cmake/px/` with the installed px's (so the project
@@ -87,15 +88,18 @@ From 1.0 on, a release keeps working with the projects of an older one of the
 same major. What that covers:
 - functions: `px_pre_project`, `px_post_project`, `px_make_exe`,
   `px_make_lib`, `px_make_test`, `px_setup_testing`, `px_setup_export`,
-  `px_import_dependency`, `px_import_prebuilt`, `px_dep_source_dir`, `px_runtime_files`, and
-  the logging ones (`px_log_header`, `px_log_status`, `px_log_warning`,
-  `px_log_error`, `px_log_fatal`, `px_log_ln`), with their keywords
+  `px_import_dependency`, `px_import_prebuilt`, `px_dep_source_dir`,
+  `px_runtime_files`, with their keywords
   (`DEPS`, `PRIVATE_DEPS`, `EXCLUDE`, `LTO`, `NO_INSTALL`, `GUI`,
   `LEGACY_INCLUDES`, ...: [Targets](targets.md), [Dependencies](dependencies.md));
+- the logging ones, each taking the text to print, as `message()` does
+  (`px_log_status("SDK -> ${sdk_dir}")`): `px_log_status`, `px_log_warning`,
+  `px_log_error` (configure goes on, generate fails), `px_log_fatal` (stops),
+  `px_log_header` (a `[ section ]` line), `px_log_ln()` (a blank line);
 - options and variables: the `PX_*` ones in [Configuration](configuration.md),
   plus `PX_CXX_STANDARD`, `PX_EXTRA_WARNINGS`, `PX_GENERATED_DIR` and, in
   `.cmake` patches, `PX_DEP_SOURCE_DIR`;
-- names px generates: `<project>::<name>` libs, exe names, the
+- names px generates: `<project>::<name>` libs and exes, exe names, the
   `<project>/<name>/` include prefix, `<PROJECT>_<NAME>_API` and
   `<project>/<name>/export.hpp`, the `coverage` and `verify_headers` targets;
 - files: the project layout above, `cmake/deps.cmake`, `cmake/deps.lock`,

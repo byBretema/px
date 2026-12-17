@@ -2,6 +2,11 @@
   {"directory": ".", "file": "projects/SKEngine/StateData.cpp", "command": "c++ -c StateData.cpp"},
   {"directory": ".", "file": "projects/SKEngine/Engine.cpp", "command": "c++ -c Engine.cpp"},
   {"directory": ".", "file": "projects/Other/StateData.cpp", "command": "c++ -c StateData.cpp"},
+  {"directory": ".", "file": "projects/poet-creator/main.cpp", "command": "c++ -c main.cpp"},
+  {"directory": ".", "file": "projects/Launcher/main.cpp", "command": "c++ -c main.cpp"},
+  {"directory": ".", "file": "projects/LicenseGenerator/main.cpp", "command": "c++ -c main.cpp"},
   {"directory": ".", "file": ".build/debug/projects/SKEngine/mocs_compilation.cpp", "command": "c++ -c mocs_compilation.cpp"},
-  {"directory": ".", "file": "x/SKEngine_autogen/mocs_compilation.cpp", "command": "c++ -c mocs_compilation.cpp"}
+  {"directory": ".", "file": "x/SKEngine_autogen/mocs_compilation.cpp", "command": "c++ -c mocs_compilation.cpp"},
+  {"directory": ".", "file": "tests/test_a/a.cpp", "command": "c++ -c a.cpp"},
+  {"directory": ".", "file": "tests/test_b/b.cpp", "command": "c++ -c b.cpp"}
 ]

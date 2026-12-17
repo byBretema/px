@@ -1,15 +1,17 @@
-# px_setup_export([PACKAGES <find_package names>...])
+# px_setup_export([PACKAGES <find_package names>...] [NO_PACKAGE])
 #
 # Install rules of every px_make_* target but NO_INSTALL ones (and the libs
 # only those link, unless INSTALL), and of the deps they need, and, when there
 # are libs, a package for find_package(<PROJECT_NAME>). PACKAGES: system
-# packages installed targets need. Top-level project only.
+# packages installed targets need. NO_PACKAGE (an app whose libs are its
+# own): what runs only, so no package, no headers, no STATIC or HEADER_ONLY
+# libs, and of the deps only the SHARED ones. Top-level project only.
 
 include_guard(DIRECTORY)
 
 
 function(px_setup_export)
-  cmake_parse_arguments(ARG "" "" "PACKAGES" ${ARGN})
+  cmake_parse_arguments(ARG "NO_PACKAGE" "" "PACKAGES" ${ARGN})
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
     px_log_fatal("px_setup_export(): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
@@ -26,7 +28,10 @@ function(px_setup_export)
   set(config_version "${CMAKE_BINARY_DIR}/${ns}ConfigVersion.cmake")
 
   get_property(targets GLOBAL PROPERTY __px_export_${ns})
-  __px_drop_no_install(targets ${targets})
+  __px_drop_no_install(targets ${ARG_NO_PACKAGE} ${targets})
+  if(ARG_NO_PACKAGE)
+    __px_drop_link_only(targets ${targets})
+  endif()
   # An LTO archive holds compiler IR: it links only with the same compiler.
   foreach(target IN LISTS targets)
     get_target_property(type ${target} TYPE)
@@ -45,7 +50,7 @@ function(px_setup_export)
   set(export "")
   foreach(target IN LISTS targets)
     get_target_property(prefix ${target} __px_include_prefix)
-    if(prefix)
+    if(prefix AND NOT ARG_NO_PACKAGE)
       set(export EXPORT ${export_set})
     endif()
   endforeach()
@@ -71,7 +76,7 @@ function(px_setup_export)
     endif()
     set(includes "")
     get_target_property(prefix ${target} __px_include_prefix)
-    if(prefix)
+    if(prefix AND export)
       set(includes INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
       __px_install_headers(${target} ${prefix})
     endif()
@@ -88,14 +93,18 @@ function(px_setup_export)
   foreach(dep IN LISTS ARG_PACKAGES)
     string(APPEND find_deps "find_dependency(${dep})\n")
   endforeach()
-  __px_install_deps(${export_set} code dep_names ${targets})
+  __px_install_deps(${export_set} "${ARG_NO_PACKAGE}" code dep_names ${targets})
   __px_install_prebuilt(${targets})
   string(APPEND find_deps "${code}")
   string(JOIN ", " names ${names})
   if(dep_names)
     string(JOIN ", " dep_names ${dep_names})
   endif()
-  if(NOT export)
+  if(ARG_NO_PACKAGE)
+    px_log_status("Install rules -> ${names} (NO_PACKAGE: no package for find_package, no headers)")
+    __px_setup_package("${dep_names}")
+    return()
+  elseif(NOT export)
     px_log_status("Install rules -> ${names} (no libs: no package for find_package)")
     __px_setup_package("${dep_names}")
     return()
@@ -177,8 +186,8 @@ endfunction()
 # libs, libs no other registered target links (tests aren't: a library
 # project's libs stay), and everything those link. A NO_INSTALL one an
 # installed target needs (in its interface, or a SHARED lib it links) stops
-# configure.
-function(__px_drop_no_install out)
+# configure. runtime_only (NO_PACKAGE): only a SHARED lib is needed.
+function(__px_drop_no_install out runtime_only)
   set(roots "")
   set(linked "")
   foreach(target IN LISTS ARGN)
@@ -212,7 +221,7 @@ function(__px_drop_no_install out)
     __px_link_closure(interface "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${kept})
     foreach(target IN LISTS dropped)
       get_target_property(type ${target} TYPE)
-      if(target IN_LIST interface OR (type STREQUAL "SHARED_LIBRARY" AND target IN_LIST reached))
+      if((target IN_LIST interface AND NOT runtime_only) OR (type STREQUAL "SHARED_LIBRARY" AND target IN_LIST reached))
         px_log_fatal("${target} is NO_INSTALL, but installed targets need it: install it too "
           "(drop NO_INSTALL), or make what links it NO_INSTALL as well")
       endif()
@@ -223,6 +232,26 @@ function(__px_drop_no_install out)
   if(unneeded)
     list(JOIN unneeded ", " names)
     px_log_status("Not installed (only NO_INSTALL targets link them: INSTALL keeps one) -> ${names}")
+  endif()
+  set(${out} ${kept} PARENT_SCOPE)
+endfunction()
+
+
+# NO_PACKAGE: STATIC and HEADER_ONLY libs are inside what links them.
+function(__px_drop_link_only out)
+  set(kept "")
+  set(dropped "")
+  foreach(target IN LISTS ARGN)
+    get_target_property(type ${target} TYPE)
+    if(type MATCHES "^(STATIC|INTERFACE)_LIBRARY$")
+      list(APPEND dropped ${target})
+    else()
+      list(APPEND kept ${target})
+    endif()
+  endforeach()
+  if(dropped)
+    list(JOIN dropped ", " names)
+    px_log_status("Not installed (NO_PACKAGE: linked into what uses them) -> ${names}")
   endif()
   set(${out} ${kept} PARENT_SCOPE)
 endfunction()
@@ -251,9 +280,10 @@ endfunction()
 
 
 # Each dep through its own install rules, run from its build dir (patches,
-# OPTIONS and build type kept), or px-installed headers.
-function(__px_install_deps export_set out_find out_names)
-  __px_needed_deps(interface runtime ${ARGN})
+# OPTIONS and build type kept), or px-installed headers. runtime_only: the
+# SHARED ones only.
+function(__px_install_deps export_set runtime_only out_find out_names)
+  __px_needed_deps(interface runtime "${runtime_only}" ${ARGN})
   set(find "")
   set(names "")
   set(done "")
@@ -332,11 +362,15 @@ function(__px_install_prebuilt)
 endfunction()
 
 
-# out_interface: consumers link them (static libs' $<LINK_ONLY:> included).
-# out_runtime: SHARED deps linked privately, for their runtime files.
-function(__px_needed_deps out_interface out_runtime)
-  __px_link_closure(interface "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${ARGN})
-  list(FILTER interface INCLUDE REGEX "^__px_dep_")
+# out_interface: consumers link them (static libs' $<LINK_ONLY:> included);
+# none when runtime_only. out_runtime: the other SHARED deps, for their
+# runtime files.
+function(__px_needed_deps out_interface out_runtime runtime_only)
+  set(interface "")
+  if(NOT runtime_only)
+    __px_link_closure(interface "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${ARGN})
+    list(FILTER interface INCLUDE REGEX "^__px_dep_")
+  endif()
   __px_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${ARGN})
   set(runtime "")
   foreach(item IN LISTS linked)

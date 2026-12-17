@@ -35,7 +35,19 @@ target_link_libraries(app PRIVATE myproj::util)
 Installed executables find px shared libraries next to them
 (`$ORIGIN/../lib`), so the tree can be moved anywhere. A macOS `GUI` exe's
 binary sits deeper, in `<app>.app/Contents/MacOS/`, and its RPATH reaches
-the same `lib/`.
+the same `lib/`. The install writes that RPATH into each binary it copies,
+so an installed exe or lib is not byte for byte the built one: sign or hash
+binaries after `px install`, not at build.
+
+## Apps: no package
+
+`px_setup_export(NO_PACKAGE)` is for an app whose libs serve only it: the
+install holds what runs (exes, `MODULE`s, SHARED libs, runtime files, the
+SHARED deps), and no headers, no `find_package` package, no STATIC or
+HEADER_ONLY libs (they are inside what links them). The configure log
+lists the libs it leaves out. SHARED deps still install through their own
+rules, which may add their headers. An app of exes only gets no package
+anyway, without it.
 
 ## What is installed
 
@@ -65,7 +77,8 @@ So, for a lib:
 
 `MODULE` libs follow the exes: nothing links them, so only `NO_INSTALL`
 keeps one out. A project whose libs are all left out gets no
-`find_package` package, as an app of exes only.
+`find_package` package, as an app of exes only. With `NO_PACKAGE`, STATIC
+and HEADER_ONLY libs are left out as well: [Apps](#apps-no-package).
 
 ```cmake
 px_make_exe(keygen NO_INSTALL DEPS myproj::crypto)  # internal tool

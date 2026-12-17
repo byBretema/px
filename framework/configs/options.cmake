@@ -3,16 +3,43 @@
 # A project's plain set() of one before px_post_project() is its default: it
 # seeds the cache on a build dir's first configure, then goes, so -D and px's
 # flags (which write the cache) win. Left in place it would hide them: a
-# normal variable shadows the cache entry of its name.
+# normal variable shadows the cache entry of its name. A later change of the
+# default (the project's, or px's own) reaches a build dir still holding the
+# old one; a value set by -D or a flag stays, warned once.
 macro(__px_option name type default doc)
-  if(DEFINED ${name} AND NOT DEFINED CACHE{${name}})
+  set(__px_default "${default}")
+  if(DEFINED CACHE{${name}})
+    # A probe in the cache: a normal variable still reads its own (CMP0126).
+    set(__px_cached "$CACHE{${name}}")
+    set(${name} __px_probe CACHE ${type} "${doc}" FORCE)
+    if(NOT "${${name}}" STREQUAL "__px_probe")
+      set(__px_default "${${name}}")
+    endif()
+    set(${name} "${__px_cached}" CACHE ${type} "${doc}" FORCE)
+    __px_follow_default(${name} ${type} "${doc}")
+  elseif(DEFINED ${name})
     set(__px_default "${${name}}")
-  else()
-    set(__px_default "${default}")
   endif()
+  set(__px_default_${name} "${__px_default}" CACHE INTERNAL "")
   unset(${name})
   set(${name} "${__px_default}" CACHE ${type} "${doc}")
   set_property(GLOBAL APPEND PROPERTY __px_options ${name})
+endmacro()
+
+# Build dirs made before px tracked defaults have no __px_default_<name>:
+# their values stay.
+macro(__px_follow_default name type doc)
+  set(__px_last "$CACHE{__px_default_${name}}")
+  if(DEFINED CACHE{__px_default_${name}} AND NOT __px_default STREQUAL __px_last
+      AND NOT __px_cached STREQUAL __px_default)
+    if(__px_cached STREQUAL __px_last)
+      set(${name} "${__px_default}" CACHE ${type} "${doc}" FORCE)
+      px_log_status("${name} -> ${__px_default} (its default changed from ${__px_last})")
+    else()
+      px_log_warning("${name}: its default is now '${__px_default}', but this build dir keeps "
+        "'${__px_cached}', set by -D or a px flag: -D ${name}=${__px_default} or --fresh follows it")
+    endif()
+  endif()
 endmacro()
 
 # End of configure: a set() after px_post_project() came too late. Most
@@ -58,11 +85,14 @@ set_property(CACHE PX_WARNINGS PROPERTY STRINGS strict baseline)
 __px_option(PX_USE_LTO BOOL ON "LTO in Release and RelWithDebInfo")
 
 
-__px_option(PX_DEPS_DIR        PATH   "$ENV{PX_DEPS_DIR}" "Where dependency sources are fetched")
+# Empty: $PX_DEPS_DIR, else .deps; read once, as the build dir's first value.
+__px_option(PX_DEPS_DIR        PATH   ""                "Where dependency sources are fetched")
 __px_option(PX_DEPS_BUILD_TYPE STRING Release           "Build type of dependencies (single-config generators only)")
 __px_option(PX_DEPS_WARNINGS   BOOL   OFF               "Deps' own compiler warnings (hidden: -w, /w)")
 
-if(NOT PX_DEPS_DIR)
+if(NOT PX_DEPS_DIR AND NOT "$ENV{PX_DEPS_DIR}" STREQUAL "")
+  set(PX_DEPS_DIR "$ENV{PX_DEPS_DIR}" CACHE PATH "" FORCE)
+elseif(NOT PX_DEPS_DIR)
   set(PX_DEPS_DIR "${CMAKE_SOURCE_DIR}/.deps" CACHE PATH "" FORCE)
 endif()
 

@@ -1,4 +1,7 @@
-# An app: exes only, so px_setup_export makes install rules but no package.
+# An app (NO_PACKAGE at the root): its SHARED lib installed for it to run,
+# no headers, nor the HEADER_ONLY lib that lib uses, no package.
+add_subdirectory(consts)
+add_subdirectory(engine)
 add_subdirectory(app)
 # GUI: a Windows GUI-subsystem exe, a macOS bundle.
 add_subdirectory(gui)

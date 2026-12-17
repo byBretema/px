@@ -3,6 +3,41 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## Unreleased
+
+From the 0.9.0 field report of the same Qt application.
+
+New:
+- `px_setup_export(NO_PACKAGE)`: an app's install, what runs only: no
+  headers, no `find_package` package, no STATIC or HEADER_ONLY libs, and of
+  the deps only the SHARED ones.
+- Exes get the `<project>::<name>` alias libs have: one name for a build
+  step's `COMMAND`/`DEPENDS` and generator expressions, nested too.
+- `px docs [<topic>]`: the docs ship with px, so they match the installed
+  release and read offline (`px docs migrating`).
+- A changed default of a `PX_*` option (the project's `set()` before
+  `px_post_project()`, or a new px's) reaches a build dir still holding the
+  old one, logged; a value set by `-D` or a flag stays, warned once. It no
+  longer takes `--fresh`.
+- `px migrate-check` leaves out the sources the old build generated (Qt's
+  `qrc_*.cpp`, `.rcc/`), and lists files of a common name that match only
+  by name (`main.cpp`) apart, instead of pairing them at random. A
+  directory whose sources are all on one side is one line
+  (`tests/ (13 sources)`).
+- Plain `px_runtime_files` are built with their directory's target, as
+  `GENERATED` ones (`px build --target app` has them).
+- Docs: plain system libs in `DEPS` (`${CMAKE_DL_LIBS}`; the rare `-z,undefs`
+  opt-out of `--no-undefined`), an SDK's include root, Qt
+  (`qt_add_qml_module` without `SOURCES`, `QT_QML_OUTPUT_DIRECTORY`),
+  installed binaries differ from built ones (RPATH), `px_log_*`
+  signatures, `verify_headers` ignores the PCH, and in the migration guide:
+  a list of the usual code changes, PCH, pinning the old recipe's commit,
+  `px crash` for a silent abort.
+
+Fixed:
+- A second plain `px_runtime_files()` call stopped configure
+  (`__px_runtime_files_0` already exists).
+
 ## 0.9.0
 
 From the 0.8.0 field report of the same Qt application.

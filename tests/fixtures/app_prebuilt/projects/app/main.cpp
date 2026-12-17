@@ -1,3 +1,5 @@
+#include "myproj/engine/engine.hpp"
+
 #include <dyn/dyn.hpp>
 #include <sdk/sdk.hpp>
 
@@ -25,5 +27,5 @@ int main(int argc, char** argv) {
     if (argc > 1) {
         return plug_ok(argv[1]) ? 0 : 1;
     }
-    return sdk::answer() == 42 && dyn::answer() == 7 ? 0 : 1;
+    return sdk::answer() == 42 && dyn::answer() == 7 && engine_answer() == 3 ? 0 : 1;
 }

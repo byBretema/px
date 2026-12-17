@@ -38,7 +38,9 @@ irm https://github.com/byBretema/px/releases/latest/download/install.ps1 | iex
 ```
 
 Or with uv directly: `uv tool install "git+https://github.com/byBretema/px@v<version>"`.
-`px self update` moves it to the latest release.
+`px self update` moves it to the latest release. `px docs` lists these docs
+and `px docs <topic>` prints one (`px docs migrating`): offline, and those of
+the installed release.
 
 ## Start a project
 

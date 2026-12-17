@@ -184,7 +184,9 @@ endfunction()
 #                    [DLL <file>] [DEFINES ...] [OPTIONAL])
 #
 #   DIR          the library's root, relative to the project's dir or absolute
-#   INCLUDE_DIR  include dir, relative to DIR (default include)
+#   INCLUDE_DIR  include dir, relative to DIR (default include): the root the
+#                SDK's docs include from (<sl/Camera.hpp>); code including its
+#                subdirs flatly ("Camera.hpp") is fixed, not given more dirs
 #   LIB          the library, relative to DIR (.so, .dylib, .a, .lib; with DLL,
 #                its import .lib); none: headers only
 #   DLL          Windows: the DLL, relative to DIR
@@ -267,8 +269,9 @@ endfunction()
 # path for that step's add_custom_command(OUTPUT), which must be in the same
 # CMakeLists.txt (configure stops without it): bin/<path> itself, or with
 # multi-config generators a plain path px copies to bin/<config>/<path>;
-# installed to bin/<path>. Built with the dir's target, or with `all` in a dir without
-# one.
+# installed to bin/<path>.
+# Both forms are built with the dir's target (so `px run <it>` has them), or
+# with `all` in a dir without one (deps.cmake).
 #-------------------------------------------------------------------------------
 
 function(px_runtime_files)
@@ -311,7 +314,7 @@ function(px_runtime_files)
       list(APPEND outputs "${output}")
     endforeach()
   endforeach()
-  __px_runtime_target(${outputs})
+  __px_defer_attach("${outputs}")
   # PROGRAMS: executable bits kept for tools; harmless on the rest.
   if(PROJECT_IS_TOP_LEVEL)
     if(files)
@@ -326,16 +329,33 @@ function(px_runtime_files)
 endfunction()
 
 
-# One target per call: custom command outputs belong to a target of their
-# own directory.
-function(__px_runtime_target)
-  get_property(n GLOBAL PROPERTY __px_runtime_files_n)
-  if(NOT n)
-    set(n 0)
+# Deferred to the end of the caller's dir: its px_make_* may come after.
+function(__px_defer_attach files)
+  cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_attach_runtime [[${files}]])")
+endfunction()
+
+
+# A target of their own: custom command outputs belong to a target of their
+# directory. The dir's target (one per dir) depends on it; without one (or a
+# header-only one), `all` builds it.
+function(__px_attach_runtime files)
+  get_property(count GLOBAL PROPERTY __px_runtime_files_n)
+  if(count STREQUAL "")
+    set(count 0)
   endif()
-  math(EXPR next "${n} + 1")
+  math(EXPR next "${count} + 1")
   set_property(GLOBAL PROPERTY __px_runtime_files_n ${next})
-  add_custom_target(__px_runtime_files_${n} ALL DEPENDS ${ARGN})
+  set(runtime_target __px_runtime_files_${count})
+  get_directory_property(target __px_target)
+  if(target)
+    get_target_property(type ${target} TYPE)
+  endif()
+  if(target AND NOT type STREQUAL "INTERFACE_LIBRARY")
+    add_custom_target(${runtime_target} DEPENDS ${files})
+    add_dependencies(${target} ${runtime_target})
+  else()
+    add_custom_target(${runtime_target} ALL DEPENDS ${files})
+  endif()
 endfunction()
 
 
@@ -373,9 +393,7 @@ macro(__px_runtime_generated)
 endmacro()
 
 
-# End of the caller's dir: a rule must write the file, and the dir's target
-# (one per dir) builds it, so `px run <it>` has it; no target (deps.cmake):
-# `all` does.
+# End of the caller's dir: a rule must write the file.
 function(__px_attach_generated written file var)
   get_source_file_property(generated "${written}" GENERATED)
   if(NOT generated)
@@ -383,15 +401,7 @@ function(__px_attach_generated written file var)
       "an add_custom_command whose OUTPUT is the path in ${var}, to "
       "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt")
   endif()
-  get_directory_property(target __px_target)
-  if(target)
-    get_target_property(type ${target} TYPE)
-  endif()
-  if(target AND NOT type STREQUAL "INTERFACE_LIBRARY")
-    target_sources(${target} PRIVATE "${file}")
-  else()
-    __px_runtime_target("${file}")
-  endif()
+  __px_attach_runtime("${file}")
 endfunction()
 
 

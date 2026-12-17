@@ -4,6 +4,23 @@ Moving an existing CMake (or vcpkg, qmake) project to px. Most of the work is
 in the layout and in what the old build did implicitly. The configure log
 names most pitfalls: read its warnings after each step.
 
+## What usually changes in the code
+
+Expect these, each covered below:
+
+- Includes: library headers as `"<project>/<lib>/<path>"`, and no `../`
+  includes into another target's directory.
+- Each target lists what it uses: includes the old build got through another
+  target or a shared include dir fail until the target lists the dep.
+- Shared libraries export only what is marked `<PROJECT>_<NAME>_API`; code
+  written for default visibility needs the marks or the old default back.
+- `Q_OBJECT` classes in headers several targets include move into a SHARED
+  library, so moc runs once.
+- Source paths baked into the code break at run time.
+- Files the old lists left out are compiled: `EXCLUDE` them.
+- Code that finds files by name or by what sits next to the exe: library
+  file names (`OUTPUT_NAME`), the output layout.
+
 ## Layout
 
 - `px init <name>` in a new directory, or `px init --force` in the old one
@@ -21,8 +38,12 @@ names most pitfalls: read its warnings after each step.
   (after `px build`) pairs each source with the old build's, by the longest
   matching path tail, so moved directories still pair, and lists the rest:
   a second file of a name the old build compiled once (the stale copy),
-  and old sources gone (not moved, or an `EXCLUDE` too many). `EXCLUDE`
-  what the old build didn't compile.
+  old sources gone (not moved, or an `EXCLUDE` too many), and files of a
+  common name (`main.cpp`) that match only by name, to check by hand. A
+  directory whose sources are all on one side (tests the old build never
+  compiled) is one line, `tests/ (13 sources)`.
+  Sources the old build generated (Qt's `qrc_*.cpp`) are left out.
+  `EXCLUDE` what the old build didn't compile.
 - Source paths baked into the code break silently: they compile, then fail
   at run time. Grep for them: defines holding the source dir, asset lists,
   hot-reload watchers, and `../` includes reaching another target's
@@ -58,6 +79,10 @@ headers: [Targets](targets.md)).
   nothing links (Qt's OpenSSL, plugins, data): `px_runtime_files`.
 - Tools a dep's build needs (nasm): `find_program(... REQUIRED)` before its
   import, or the build fails deep inside the dep.
+- `TAG` takes the commit the old recipe pinned, not the tag named in its
+  comment: a vcpkg port's `REF` is often a few commits past its version's
+  tag. `cmake/deps.lock` then records what you asked for, not what the old
+  build used.
 
 ## Install
 
@@ -66,7 +91,9 @@ but `NO_INSTALL` ones, and leaves out on its own a lib that only NO_INSTALL
 targets link, so an internal tool's helper libs vanish with it. Check the
 configure log's `Export` section after the first configure: it lists what is
 installed and what isn't, and why. A lib meant for other projects whose only
-user here is a NO_INSTALL tool or benchmark needs `INSTALL`. Details:
+user here is a NO_INSTALL tool or benchmark needs `INSTALL`. An app whose
+libs serve only it: `px_setup_export(NO_PACKAGE)`, so no headers and no
+`find_package` package are installed. Details:
 [What is installed](install.md#what-is-installed).
 
 ## Defaults that change behaviour
@@ -83,6 +110,11 @@ user here is a NO_INSTALL tool or benchmark needs `INSTALL`. Details:
 - LTO is on in Release: it can find ODR bugs the old build never showed
   (`-Wodr`). `LTO OFF` turns it off for one target.
 - C++23 unless `PX_CXX_STANDARD` says otherwise.
+- Precompiled headers are off: code that leaned on the old build's PCH for
+  its includes fails with what look like missing includes. List the header
+  with `PCH` on the target and `set(PX_USE_PCH ON)` before
+  `px_post_project()` until the includes are fixed ([Targets](targets.md)).
+  `verify_headers` keeps failing on those headers until then.
 
 ## Output layout is behaviour
 
@@ -91,6 +123,8 @@ as installed. An app that changes what it does by what sits next to it (a
 launcher, a licensing tool, plugins) behaves as installed from the first
 run. Keep such targets apart with
 `set_target_properties(<target> PROPERTIES RUNTIME_OUTPUT_DIRECTORY ...)`.
+The first sign is often a bare abort with nothing printed: `px crash <exe>`
+names the function that failed.
 
 ## Build dirs
 

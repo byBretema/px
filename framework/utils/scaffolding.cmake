@@ -39,14 +39,17 @@ include(${CMAKE_CURRENT_LIST_DIR}/sources.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/export.cmake)
 
 
-# Target names are global: prefixed when nested, and always for libs (used
-# through the <project>::<name> alias, which is also the installed name).
+# Target names are global: prefixed when nested, and always for libs. The
+# <project>::<name> alias names either kind anywhere a target is taken
+# (custom command COMMAND/DEPENDS, generator expressions), nested too; a lib's
+# is also its installed name.
 function(px_make_exe name)
   set(target ${name})
   if(NOT PROJECT_IS_TOP_LEVEL)
     set(target ${PROJECT_NAME}_${name})
   endif()
   __px_make_target(${target} EXE ${ARGN})
+  add_executable(${PROJECT_NAME}::${name} ALIAS ${target})
   __px_coverage_reported(${target})
   __px_register_export(${target})
   set(PX_TARGET ${target} PARENT_SCOPE)
