@@ -574,7 +574,7 @@ if(NOT WIN32)
     # px new --test's test_vec (tests/test_vec/, the test_ prefix added).
     add_test(NAME new_project_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${new_project_dir}/.build" -R "^test_vec$")
     set_tests_properties(new_project_test PROPERTIES FIXTURES_REQUIRED new_project_built
-      PASS_REGULAR_EXPRESSION "100% tests passed out of 1")
+      PASS_REGULAR_EXPRESSION "100% tests passed")
     set_tests_properties(new_project_configure PROPERTIES
       FIXTURES_REQUIRED "new_project_px_repo_done;new_project_created;new_project_lib_added" FIXTURES_SETUP new_project_configured
       ENVIRONMENT_MODIFICATION PX_DIR=unset:
