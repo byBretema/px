@@ -3,7 +3,7 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
-## Unreleased
+## 0.9.1
 
 From the 0.9.0 field report of the same Qt application.
 
