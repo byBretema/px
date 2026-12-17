@@ -16,9 +16,8 @@ find_package(myproj REQUIRED)    # with CMAKE_PREFIX_PATH pointing at the instal
 target_link_libraries(app PRIVATE myproj::util)
 ```
 
-- `NO_INSTALL` on a `px_make_exe`/`px_make_lib` keeps that target out
-  (internal tools); the configure log lists them. An installed target
-  needing one stops configure.
+- See [What is installed](#what-is-installed) for `NO_INSTALL`, `INSTALL`
+  and the libs left out on their own.
 - The package finds its bundled deps first, so an older copy elsewhere on the
   consumer's path isn't picked by mistake.
 - If the consumer has already loaded another version of a compiled dep (such
@@ -34,4 +33,43 @@ target_link_libraries(app PRIVATE myproj::util)
   Header-only deps don't hit this: px installs their headers itself.
 
 Installed executables find px shared libraries next to them
-(`$ORIGIN/../lib`), so the tree can be moved anywhere.
+(`$ORIGIN/../lib`), so the tree can be moved anywhere. A macOS `GUI` exe's
+binary sits deeper, in `<app>.app/Contents/MacOS/`, and its RPATH reaches
+the same `lib/`.
+
+## What is installed
+
+Every exe and lib of `projects/` is, but:
+
+- `NO_INSTALL` (exes, libs) keeps a target out: internal tools, a licence
+  generator, a benchmark. An installed target needing one (linking a
+  NO_INSTALL SHARED lib, or one in its interface) stops configure, naming
+  it.
+- A lib that only NO_INSTALL targets link is left out too: it ships
+  nothing anyone installed uses. The configure log lists it:
+  `Not installed (only NO_INSTALL targets link them: INSTALL keeps one) ->
+  myproj_crypto_utils`. This repeats down the links: a lib only that lib
+  links goes as well. Tests don't count as links.
+- `INSTALL` (libs) keeps a lib in all the same: a product lib whose only
+  user in this project is a NO_INSTALL tool or benchmark, but which is
+  meant for other projects' `find_package`.
+
+So, for a lib:
+
+| Linked by | Installed |
+|---|---|
+| nothing, or only tests | yes: a library project's libs are its product |
+| any installed exe or lib, directly or through other libs | yes |
+| only NO_INSTALL targets (or libs left out by this rule) | no, unless `INSTALL` |
+| (it is `NO_INSTALL`) | no |
+
+`MODULE` libs follow the exes: nothing links them, so only `NO_INSTALL`
+keeps one out. A project whose libs are all left out gets no
+`find_package` package, as an app of exes only.
+
+```cmake
+px_make_exe(keygen NO_INSTALL DEPS myproj::crypto)  # internal tool
+px_make_lib(crypto STATIC)                          # only keygen links it: not installed
+px_make_lib(codec SHARED INSTALL)                   # only a NO_INSTALL benchmark links it: kept
+```
+

@@ -17,32 +17,10 @@ CMakeUserPresets.json
 .claude/settings.local.json
 
 
-# --- C / C++ Compiled Artifacts & Tooling -------------------------------------
+# --- C / C++ Compiled Artifacts -----------------------------------------------
 
-# Objects & Libraries
-*.o
-*.obj
-*.a
-*.lib
-*.so
-*.dylib
-*.dll
-
-# Executables
-*.exe
-*.out
-*.app
-
-# Precompiled Headers
-*.gch
-*.pch
-
-# Debug, Linker, & Dependencies
-*.d
-*.pdb
-*.exp
-*.ilk
-*.dwo
+# None: px builds only into the dirs above. Globs such as *.so or *.dll would
+# also hide the binary SDKs px_import_prebuilt points at, which are committed.
 
 
 # --- Python -------------------------------------------------------------------

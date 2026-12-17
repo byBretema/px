@@ -1,0 +1,5 @@
+[
+  {"directory": "/old/build", "file": "/old/POET/SKEngine/StateData.cpp", "command": "c++ -c StateData.cpp"},
+  {"directory": "/old/build", "file": "../POET/SKEngine/Engine.cpp", "command": "c++ -c Engine.cpp"},
+  {"directory": "/old/build", "file": "/old/POET/Gone.cpp", "command": "c++ -c Gone.cpp"}
+]

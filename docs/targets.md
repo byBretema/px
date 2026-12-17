@@ -12,6 +12,7 @@ px_make_exe(app DEPS myproj::util fmt::fmt)
 px_make_lib(util STATIC DEPS glm::glm PRIVATE_DEPS fmt::fmt)
 px_make_lib(net SHARED PRIVATE_DEPS asio::asio)
 px_make_lib(math HEADER_ONLY DEPS glm::glm)
+px_make_lib(encoder MODULE DEPS svt::svt)
 px_make_test(test_util DEPS myproj::util)
 ```
 
@@ -69,7 +70,10 @@ px_make_test(test_util DEPS myproj::util)
   `INTERFACE` library), so a `Q_OBJECT` class there gets no metaobject
   (configure warns): make the lib SHARED, so the moc output lives in one
   lib. A STATIC one would copy it into every shared lib linking it, and
-  signals and `qobject_cast` compare those copies.
+  signals and `qobject_cast` compare those copies. Listing the headers in
+  a consumer's sources (`target_sources(${PX_TARGET} PRIVATE ...)`) makes
+  moc run there, with the same hazard: safe only while a single lib or exe
+  lists them, and configure still warns.
 - `LEGACY_INCLUDES [<subdirs>... | **]` (libs), for existing code with other
   include styles: targets linking the lib can also include its headers as
   `"util/<path>"` and `"<path>"`, also relative to each listed subdir, or
@@ -81,11 +85,32 @@ px_make_test(test_util DEPS myproj::util)
 - A library's file is `lib<project>_<name>` (`libmyproj_util.so`), unique
   across projects; the configure log lists each lib's file. Code loading it
   by name (plugins) can rename it:
-  `set_target_properties(myproj_util PROPERTIES OUTPUT_NAME util)`.
+  `set_target_properties(${PX_TARGET} PROPERTIES OUTPUT_NAME util)`.
+- `MODULE` (a plugin): a library the app loads at run time (`dlopen`,
+  `QPluginLoader`), which nothing links. Its file is `<name>`
+  (`libencoder.so`, `encoder.dll`), without the project prefix, since
+  loaders look it up by name; two of one name in a tree stop configure. It
+  builds next to the exes and installs to `bin/`; built into a subdir of
+  the exes' dir (`set_target_properties(${PX_TARGET} PROPERTIES
+  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/plugins)`), it
+  installs to the same subdir of `bin/`. On macOS each `GUI` exe's `.app`
+  bundle gets a copy too, in `Contents/PlugIns/` at the same subdir, where
+  bundles keep plugins and Qt looks for them: the loader looks in
+  `<exe dir>/plugins`, or `<exe dir>/../PlugIns/plugins` from a bundle
+  (Qt's plugin path covers both). These copies are px's, for Apple's tools:
+  `codesign` and notarization expect plugins there, so if Apple moves that
+  place, px moves the copies. px doesn't sign: that stays a step on the
+  installed bundle. With a multi-config generator a module's subdir follows
+  the config, as the exes do (`bin/Debug/plugins`). Never in the package for
+  `find_package`. `DEPS` only (nothing consumes it); its
+  `"<project>/<name>/export.hpp"` marks what the loader looks up
+  (`extern "C" MYPROJ_ENCODER_API int encoder_init();`). It may use symbols
+  of the exe loading it, so it links without `--no-undefined`. `px new
+  <name> --module`.
 - `GUI` (exes): a desktop app's exe. On Windows no console window opens
   (`main()` stays the entry point; stdout goes nowhere), on macOS it is an
   `.app` bundle (`px run` finds its binary, `px install` puts it in
-  `bin/`); Linux is unaffected.
+  `bin/`, the project's `MODULE`s inside it); Linux is unaffected.
 - `LTO ON|OFF` (compiled targets): this target's LTO in Release and
   profile. By default exes and SHARED libs have it, STATIC libs don't: an
   LTO archive holds compiler IR and links only with the same compiler.
@@ -97,18 +122,33 @@ px_make_test(test_util DEPS myproj::util)
   rcc patches after compiling them) never get it: px sets
   `CMAKE_INTERPROCEDURAL_OPTIMIZATION` to `OFF` for them and for deps, and
   configure warns if the project turns it on.
+- `PCH <headers>` (compiled targets): headers precompiled for the target's
+  sources, relative to its dir or `<system>` (`PCH pch.hpp <vector>`), never
+  reaching its consumers. Only with `PX_USE_PCH` (`px build --pch`), off by
+  default: a PCH speeds up cold builds (CI), while ccache already covers
+  warm ones, and building without it proves each file includes what it
+  uses. ccache is told to cache PCH compiles (`sloppiness`, and Clang's
+  `-fno-pch-timestamp`); under clang-tidy the PCH is left out, as it can't
+  read GCC's.
 - `NO_INSTALL` (exes, libs): built, but left out of `px install` and
   `px package` (internal tools, a licence generator). An installed target
   needing it (linking a NO_INSTALL SHARED lib, or one in its interface)
-  stops configure.
+  stops configure. A lib only NO_INSTALL targets link is left out as well
+  (the configure log names it); `INSTALL` (libs) keeps it:
+  [What is installed](install.md#what-is-installed).
 - Generated headers go in `${PX_GENERATED_DIR}` (the source tree is
   read-only after `px_post_project()`), which every target includes:
   `configure_file(version.hpp.in "${PX_GENERATED_DIR}/myproj/version.hpp")`,
   then `#include "myproj/version.hpp"`. Install them yourself if installed
   headers include them.
+- A test of a SHARED lib's unexported code can compile those `.cpp` files
+  itself (`target_sources(${PX_TARGET} PRIVATE ../../projects/util/x.cpp)`).
+  If it also links the lib, their statics exist twice (a singleton per
+  copy): then export what the test uses instead.
 - New directories must be added to `projects/CMakeLists.txt`
   (`add_subdirectory(<name>)`); `px new` does it for
-  you.
+  you. Tests are one per directory too, `tests/test_<name>/`:
+  `px new <name> --test` writes one and lists it in `tests/CMakeLists.txt`.
 
 What every target gets without asking:
 
@@ -129,3 +169,18 @@ What every target gets without asking:
 
 None of this leaks to dependencies (except ccache, mold, PIC and output dirs)
 or to the consumers of your installed libraries (except the C++ standard).
+
+## Qt
+
+- `find_package(Qt6 ...)` goes in `cmake/deps.cmake`, and
+  `qt_standard_project_setup()` after `px_post_project()`. px has set the
+  output dirs and install RPATH by then, so Qt keeps them (it only adds
+  `$ORIGIN` to the RPATH); it turns on `AUTOMOC` and `AUTOUIC`.
+- Qt's own commands take the real target, after its `px_make_*`:
+  `qt_add_qml_module(${PX_TARGET} URI MyProj.Util QML_FILES Main.qml)`. A
+  lib's is `<project>_<name>`, so its QML plugin target is
+  `<project>_<name>plugin` and its type info `<project>_<name>.qmltypes`.
+- px globs C and C++ files only: QML files, resources
+  (`qt_add_resources`) and shaders (`qt6_add_shaders`) stay listed.
+- Deploying Qt itself: `qt_generate_deploy_app_script()`, see
+  [Dependencies](dependencies.md).

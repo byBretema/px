@@ -43,12 +43,13 @@ Or with uv directly: `uv tool install "git+https://github.com/byBretema/px@v<ver
 ## Start a project
 
 ```sh
-px init hello           # in hello/, which names it ('-' made '_'; no name: the current dir)
+px init hello           # in hello/, which names it ('-' made '_'; no name: the current dir; --name: another)
 cd hello
 px set-remote git@github.com:me/hello.git   # its git origin (added or replaced)
 px new hello            # projects/hello/: an executable
 px run hello            # configure, build, run (args after --)
-px new util --lib       # projects/util/: a shared lib (or --static, --header)
+px new util --lib       # projects/util/: a shared lib (or --static, --header, --module)
+px new geo --test       # tests/test_geo/: a test (exit code 0 passes)
 px test                 # build and run tests/
 px build --release --asan   # checks and presets are flags (px build -h)
 px -h                   # everything else

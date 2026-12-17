@@ -24,6 +24,9 @@ endif()
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_targets_summary [[${PROJECT_NAME}]])")
+if(APPLE)
+  cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_bundle_modules [[${PROJECT_NAME}]])")
+endif()
 
 # Generated headers (configure_file, file(CONFIGURE)): the source tree is
 # read-only after px_post_project(), and every own target includes this.
@@ -38,4 +41,5 @@ if(NOT DEFINED CMAKE_INSTALL_RPATH)
   endif()
   file(RELATIVE_PATH __bin_to_lib "/${CMAKE_INSTALL_BINDIR}" "/${CMAKE_INSTALL_LIBDIR}")
   set(CMAKE_INSTALL_RPATH "${__origin}/${__bin_to_lib}" "${__origin}")
+  set(__px_default_rpath ON)
 endif()

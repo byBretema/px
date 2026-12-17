@@ -3,6 +3,61 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## 0.9.0
+
+From the 0.8.0 field report of the same Qt application.
+
+Breaking:
+- `BUILD_SHARED_LIBS` is each dep's own: one dep's `OPTIONS` value, or the
+  `ON` its `option()` declares (assimp, SVT-AV1), no longer reaches the
+  deps imported after it. A dep that got it from an earlier one now builds
+  as its own default: give it `OPTIONS BUILD_SHARED_LIBS=...`.
+- A lib that only `NO_INSTALL` targets link (an internal tool's helpers) is
+  no longer installed, nor the libs only it links; the configure log lists
+  them. `INSTALL` on `px_make_lib` keeps one (a product lib whose only user
+  here is a NO_INSTALL benchmark).
+
+New:
+- `px_make_lib(<name> MODULE)` (`px new <name> --module`): a plugin loaded at
+  run time, which nothing links. Named `<name>`, built next to the exes (or
+  in a subdir of their dir) and installed to the same place under `bin/`,
+  never exported; its `export.hpp` marks what the loader looks up. On
+  macOS, also copied into each `GUI` exe's bundle, `Contents/PlugIns/`.
+- `px init --name <name>`: the project's name, in place of its dir's.
+- `px new <name> --test`: a test in `tests/test_<name>/`, listed in
+  `tests/CMakeLists.txt`.
+- `px migrate-check <old compile_commands.json>`: the sources the px build
+  compiles against an old build's, paired across moved directories; lists
+  stale copies and sources gone.
+- `PCH <headers>` on `px_make_*`: precompiled headers, used only with
+  `PX_USE_PCH` (`px build --pch`, off by default), with the ccache settings
+  that let their compiles hit the cache, and left out under clang-tidy.
+- `px_runtime_files` takes directories, copied and installed as a whole.
+- `px_runtime_files(GENERATED <path> OUTPUT_VARIABLE <var>)`: a file a build
+  step writes, next to the exes, built with its directory's target and
+  installed with them; configure stops if no step writes it.
+- A plain `set(BUILD_SHARED_LIBS ...)`, which reaches every dep after it and
+  hides their `OPTIONS`, is warned.
+- `px_make_*` set `PX_TARGET` to the real target name, for `target_*` and
+  Qt's commands: an exe's name is prefixed once the project is nested, so a
+  plain name broke as a subproject.
+- The template's `.gitignore` no longer ignores `*.so`, `*.dll`, `*.exe`,
+  ...: px builds only into `.build/`, and the globs hid committed binary
+  SDKs. Existing projects: drop those lines from their own.
+- An empty cache entry a dep creates (assimp's `CMAKE_DEBUG_POSTFIX ""`) is
+  removed without a warning.
+- Docs: Qt (`qt_standard_project_setup()`, QML modules on px targets),
+  `cmake/deps.cmake`'s scope, tests of a lib's unexported code, what is
+  installed (`docs/install.md`), and in the migration guide: install,
+  `px migrate-check`, the warnings that stay until the code is fixed.
+
+Fixed:
+- macOS `GUI` exes installed as bundles find px's shared libs: their RPATH
+  starts from `Contents/MacOS/`.
+- Multi-config generators (Ninja Multi-Config, Visual Studio, Xcode): runtime
+  files, and a module built in a subdir of the exes' dir, land next to the
+  exes in `bin/<config>/`, not in `bin/`.
+
 ## 0.8.0
 
 From the 0.7.0 field report of the same Qt application.

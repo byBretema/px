@@ -8,6 +8,7 @@ px_import_dependency(fmt::fmt
               FMT_TEST=OFF
               FMT_DOC=OFF
               FMT_DEBUG_POSTFIX=
+              BUILD_SHARED_LIBS=OFF
 )
 
 px_import_dependency(utfcpp::utfcpp
@@ -28,3 +29,9 @@ px_import_dependency(argparse::argparse
   PATCH       ${CMAKE_CURRENT_LIST_DIR}/patches/argparse.patch
   OPTIONS     ARGPARSE_INSTALL=OFF
 )
+
+# fmt's BUILD_SHARED_LIBS=OFF and utfcpp's option(BUILD_SHARED_LIBS ON)
+# (utfcpp_cache.cmake) were theirs alone: nothing reaches later deps.
+if(DEFINED CACHE{BUILD_SHARED_LIBS})
+  px_log_fatal("BUILD_SHARED_LIBS left in the cache by a dep: $CACHE{BUILD_SHARED_LIBS}")
+endif()

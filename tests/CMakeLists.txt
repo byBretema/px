@@ -65,6 +65,20 @@ if(uv_exe)
   add_test(NAME px_cli_user_preset COMMAND ${px_cli} test --preset user_kit)
   set_tests_properties(px_cli_user_preset PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
     PASS_REGULAR_EXPRESSION "100% tests passed" FAIL_REGULAR_EXPRESSION "No such (build|test) preset")
+  # px migrate-check: the moved StateData.cpp pairs with its old path, the
+  # stale copy and the dropped Gone.cpp are named, generated sources skipped.
+  # new.json becomes the root compile_commands.json (ignored by git).
+  set(migrate "${CMAKE_CURRENT_BINARY_DIR}/migrate_check")
+  add_test(NAME px_cli_migrate_check_copy COMMAND ${CMAKE_COMMAND} -E copy_directory "${fixtures}/migrate_check" "${migrate}")
+  add_test(NAME px_cli_migrate_check_new
+    COMMAND ${CMAKE_COMMAND} -E copy "${migrate}/new.json" "${migrate}/compile_commands.json")
+  add_test(NAME px_cli_migrate_check COMMAND ${px_cli} migrate-check old.json)
+  set_tests_properties(px_cli_migrate_check_copy PROPERTIES FIXTURES_SETUP migrate_check_copied)
+  set_tests_properties(px_cli_migrate_check_new PROPERTIES
+    FIXTURES_REQUIRED migrate_check_copied FIXTURES_SETUP migrate_check_ready)
+  set_tests_properties(px_cli_migrate_check PROPERTIES FIXTURES_REQUIRED "px_cli;migrate_check_ready"
+    WORKING_DIRECTORY "${migrate}"
+    PASS_REGULAR_EXPRESSION "2 sources in both builds\nOnly in the new build:\n  projects/Other/StateData\\.cpp \\(the old build has 1 [^\n]*\nOnly in the old build[^\n]*\n  [^\n]*/old/POET/Gone\\.cpp")
 endif()
 
 # <name>_configure and <name>_build tests of SOURCE into BIN (default
@@ -89,7 +103,7 @@ endfunction()
 # Its tests check, where they apply: LSan reports test_leak, hardening aborts
 # test_hardened (fortify in Release, STL assertions in Debug), MSan reports
 # test_uninit.
-# - release_lto_asan: Release (LTO) with ASan + UBSan, used from a plain
+# - release_lto_asan: Release (LTO, PCH) with ASan + UBSan, used from a plain
 #   Release build, which has neither: installed archives must hold no LTO
 #   objects, and libs must bring the sanitizer runtime;
 # - multi_config: Ninja Multi-Config, every config built, tested and
@@ -109,7 +123,7 @@ foreach(variant IN LISTS variants)
   set(consumer_args "")
   set(configs "")
   if(variant STREQUAL "release_lto_asan")
-    set(args -D CMAKE_BUILD_TYPE=Release -D PX_ENABLE_ASAN=ON)
+    set(args -D CMAKE_BUILD_TYPE=Release -D PX_ENABLE_ASAN=ON -D PX_USE_PCH=ON)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
       list(APPEND args -D PX_ENABLE_UBSAN=ON)
     endif()
@@ -126,6 +140,7 @@ foreach(variant IN LISTS variants)
   endif()
   set(prefix "${libs}/.install/${variant}")
   add_fixture(${lib} SOURCE "${libs}" BIN "${bin}" AFTER prepared ARGS -D "CMAKE_INSTALL_PREFIX=${prefix}" ${args})
+  set_tests_properties(${lib}_configure PROPERTIES FAIL_REGULAR_EXPRESSION "CMAKE_DEBUG_POSTFIX;plain[ \n]+variable")
   set(installs ${lib}_install)
   set(consumer_prefix "${prefix}")
   if(configs)
@@ -220,7 +235,7 @@ foreach(request 1.0 0.0)
     PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version \"${request}\"")
 endforeach()
 
-# Misused px calls stop configure (or warn: import_genex_option, moc_header_only). Messages wrap at any space (long paths
+# Misused px calls stop configure (or warn: import_genex_option, moc_header_only, shared_plain). Messages wrap at any space (long paths
 # on Windows), so regexes match spaces as [ \n]+.
 foreach(case_regex
     "make_unknown|'DEP[ \n]+fmt::fmt'"
@@ -234,6 +249,11 @@ foreach(case_regex
     "no_install_needed|api_misuse_tool[ \n]+is[ \n]+NO_INSTALL,[ \n]+but[ \n]+installed"
     "lto_installed|LTO[ \n]+ON[ \n]+in[ \n]+an[ \n]+installed[ \n]+STATIC"
     "lto_value|LTO[ \n]+ON[ \n]+or[ \n]+LTO[ \n]+OFF,[ \n]+got[ \n]+'yes'"
+    "module_private_deps|a[ \n]+MODULE[ \n]+has[ \n]+no[ \n]+consumers"
+    "install_kept|Export[ \n]+generated[ \n]+\\(api_misuse[ \n]+::[ \n]+kept\\)"
+    "install_exe|INSTALL[ \n]+is[ \n]+for[ \n]+libs"
+    "generated_unwritten|nothing[ \n]+writes[ \n]+[^\n]*blit\\.spv"
+    "shared_plain|BUILD_SHARED_LIBS[ \n]+is[ \n]+set[ \n]+as[ \n]+a[ \n]+plain[ \n]+variable[ \n]+\\(OFF"
     "moc_header_only|Q_NAMESPACE[ \n]+in[ \n]+receiver\\.hpp")
   string(REPLACE "|" ";" case_regex "${case_regex}")
   list(GET case_regex 0 case)
@@ -243,6 +263,14 @@ foreach(case_regex
       -D CASE=${case} -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
   set_tests_properties(api_misuse_${case} PROPERTIES PASS_REGULAR_EXPRESSION "${regex}")
 endforeach()
+
+# The same with a multi-config generator: the step's path is still plain, so
+# configure catches it too.
+add_test(NAME api_misuse_generated_unwritten_multi_config
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B api_misuse_generated_unwritten_multi_config
+    -G "Ninja Multi-Config" -D CASE=generated_unwritten -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(api_misuse_generated_unwritten_multi_config PROPERTIES
+  PASS_REGULAR_EXPRESSION "nothing[ \n]+writes[ \n]+[^\n]*blit\\.spv")
 
 # Lib headers, in the header_visibility copy's .build/test: a target finds
 # only those of the libs it links (_unlinked fails on the include), and a
@@ -289,7 +317,8 @@ set(app "${CMAKE_CURRENT_BINARY_DIR}/app_prebuilt")
 add_fixture(app_prebuilt SOURCE "${app}" BIN "${app}/.build/test" AFTER "prepared;prebuilt_sdk_installed"
   ARGS -D "PX_TEST_SDK_DIR=${sdk_bin}/install")
 set_tests_properties(app_prebuilt_configure PROPERTIES
-  PASS_REGULAR_EXPRESSION "no libs: no package for find_package" FAIL_REGULAR_EXPRESSION "CMake Error")
+  PASS_REGULAR_EXPRESSION "only NO_INSTALL targets link them: INSTALL keeps one\\) -> myproj_helper.*no libs: no package for find_package"
+  FAIL_REGULAR_EXPRESSION "CMake Error")
 add_test(NAME app_prebuilt_run COMMAND "${app}/.build/test/bin/app${CMAKE_EXECUTABLE_SUFFIX}")
 add_test(NAME app_prebuilt_gui_run
   COMMAND ${CMAKE_COMMAND} -D "EXE_FILE=${app}/.build/test/exe/gui" -P "${CMAKE_CURRENT_SOURCE_DIR}/run_exe.cmake")
@@ -308,6 +337,62 @@ add_test(NAME app_prebuilt_runtime_file COMMAND ${CMAKE_COMMAND} -E md5sum "${ap
 add_test(NAME app_prebuilt_runtime_file_installed COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/plugin.txt")
 set_tests_properties(app_prebuilt_runtime_file PROPERTIES FIXTURES_REQUIRED app_prebuilt)
 set_tests_properties(app_prebuilt_runtime_file_installed PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
+add_test(NAME app_prebuilt_runtime_dir COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.build/test/bin/samples/scene/sample.txt")
+add_test(NAME app_prebuilt_runtime_dir_installed
+  COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/samples/scene/sample.txt")
+set_tests_properties(app_prebuilt_runtime_dir PROPERTIES FIXTURES_REQUIRED app_prebuilt)
+set_tests_properties(app_prebuilt_runtime_dir_installed PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
+# A MODULE: loaded from its subdir of bin/ in both trees (its RPATH reaching
+# lib/ when installed), and not in the export (no package, above).
+add_test(NAME app_prebuilt_module COMMAND "${app}/.build/test/bin/app${CMAKE_EXECUTABLE_SUFFIX}" "${app}/.build/test/bin/plugins")
+add_test(NAME app_prebuilt_module_installed
+  COMMAND "${app}/.install/test/bin/app${CMAKE_EXECUTABLE_SUFFIX}" "${app}/.install/test/bin/plugins")
+set_tests_properties(app_prebuilt_module PROPERTIES FIXTURES_REQUIRED app_prebuilt)
+set_tests_properties(app_prebuilt_module_installed PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
+# px_runtime_files(GENERATED): a file a build step writes, built with its
+# dir's target (app), next to the exes, and installed.
+add_test(NAME app_prebuilt_runtime_generated_with_target
+  COMMAND ${CMAKE_COMMAND} -D "BIN=${app}/.build/test" -D "FILE=${app}/.build/test/bin/generated/greeting.txt"
+    -D TARGET=app -P "${CMAKE_CURRENT_SOURCE_DIR}/built_with_target.cmake")
+add_test(NAME app_prebuilt_runtime_path COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.build/test/bin/generated/greeting.txt")
+add_test(NAME app_prebuilt_runtime_path_installed
+  COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/generated/greeting.txt")
+set_tests_properties(app_prebuilt_runtime_generated_with_target app_prebuilt_runtime_path PROPERTIES FIXTURES_REQUIRED app_prebuilt)
+# Not while it rebuilds the file: the install and the checks read it.
+set_tests_properties(app_prebuilt_runtime_generated_with_target PROPERTIES RESOURCE_LOCK app_prebuilt_greeting)
+set_tests_properties(app_prebuilt_runtime_path app_prebuilt_install PROPERTIES RESOURCE_LOCK app_prebuilt_greeting)
+set_tests_properties(app_prebuilt_runtime_path_installed PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
+# Multi-config (Ninja Multi-Config): exes in bin/<config>/, and the runtime
+# files, the generated one and the module's subdir with them; installed alike.
+set(app_multi "${app}/.build/multi_config")
+add_fixture(app_prebuilt_multi_config SOURCE "${app}" BIN "${app_multi}" AFTER "prepared;prebuilt_sdk_installed"
+  ARGS -G "Ninja Multi-Config" "-DCMAKE_CONFIGURATION_TYPES=Debug$<SEMICOLON>Release"
+    -D CMAKE_CROSS_CONFIGS=all -D CMAKE_DEFAULT_CONFIGS=all -D "PX_TEST_SDK_DIR=${sdk_bin}/install")
+add_test(NAME app_prebuilt_multi_config_install
+  COMMAND ${CMAKE_COMMAND} --install "${app_multi}" --config Debug --prefix "${app}/.install/multi_config")
+add_test(NAME app_prebuilt_multi_config_files COMMAND ${CMAKE_COMMAND} -E md5sum
+  "${app_multi}/bin/Debug/plugin.txt" "${app_multi}/bin/Debug/samples/scene/sample.txt"
+  "${app_multi}/bin/Debug/generated/greeting.txt" "${app_multi}/bin/Release/generated/greeting.txt")
+add_test(NAME app_prebuilt_multi_config_module
+  COMMAND "${app_multi}/bin/Debug/app${CMAKE_EXECUTABLE_SUFFIX}" "${app_multi}/bin/Debug/plugins")
+add_test(NAME app_prebuilt_multi_config_installed COMMAND ${CMAKE_COMMAND} -E md5sum
+  "${app}/.install/multi_config/bin/generated/greeting.txt" "${app}/.install/multi_config/bin/plugin.txt")
+add_test(NAME app_prebuilt_multi_config_module_installed
+  COMMAND "${app}/.install/multi_config/bin/app${CMAKE_EXECUTABLE_SUFFIX}" "${app}/.install/multi_config/bin/plugins")
+set_tests_properties(app_prebuilt_multi_config_install app_prebuilt_multi_config_files app_prebuilt_multi_config_module
+  PROPERTIES FIXTURES_REQUIRED app_prebuilt_multi_config)
+set_tests_properties(app_prebuilt_multi_config_install PROPERTIES FIXTURES_SETUP app_prebuilt_multi_config_installed)
+set_tests_properties(app_prebuilt_multi_config_installed app_prebuilt_multi_config_module_installed
+  PROPERTIES FIXTURES_REQUIRED app_prebuilt_multi_config_installed)
+# macOS: also in the GUI exe's bundle, Contents/PlugIns/<its bin/ subdir>.
+if(APPLE)
+  add_test(NAME app_prebuilt_module_bundle
+    COMMAND "${app}/.build/test/bin/app" "${app}/.build/test/bin/gui.app/Contents/PlugIns/plugins")
+  add_test(NAME app_prebuilt_module_bundle_installed
+    COMMAND "${app}/.install/test/bin/app" "${app}/.install/test/bin/gui.app/Contents/PlugIns/plugins")
+  set_tests_properties(app_prebuilt_module_bundle PROPERTIES FIXTURES_REQUIRED app_prebuilt)
+  set_tests_properties(app_prebuilt_module_bundle_installed PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
+endif()
 
 # PX_WARNINGS: a level px knows, shown in the configure log.
 add_test(NAME warnings_baseline
@@ -462,14 +547,19 @@ if(NOT WIN32)
       COMMAND sh -c "\"$0\" -E rm -rf new-proj && \"$1\" init new-proj" ${CMAKE_COMMAND} ${px_cli})
     set_tests_properties(new_project_hyphen PROPERTIES FIXTURES_REQUIRED px_cli
       PASS_REGULAR_EXPRESSION "Created new_proj \\(px")
+    # --name: the current dir, under another name.
+    add_test(NAME new_project_named
+      COMMAND sh -c "\"$0\" -E rm -rf named-dir && mkdir named-dir && cd named-dir && \"$1\" init --name poet && grep -q 'project(poet' CMakeLists.txt"
+        ${CMAKE_COMMAND} ${px_cli})
+    set_tests_properties(new_project_named PROPERTIES FIXTURES_REQUIRED px_cli)
     # Inside px's own checkout: its origin isn't the project's to set.
     add_test(NAME new_project_set_remote_refused COMMAND ${px_cli} set-remote https://example.com/newproj.git)
     set_tests_properties(new_project_set_remote_refused PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
       FIXTURES_REQUIRED new_project_created PASS_REGULAR_EXPRESSION "part of the repo at")
     # px new's script: the lib's header includes
-    # "newproj/util/export.hpp".
+    # "newproj/util/export.hpp"; a test in tests/test_vec.
     add_test(NAME new_project_add_lib
-      COMMAND sh -c "\"$0\" -D NAME=util -D TYPE=SHARED -P \"$1\" && \"$0\" -D NAME=app -D TYPE=EXE -P \"$1\""
+      COMMAND sh -c "\"$0\" -D NAME=util -D TYPE=SHARED -P \"$1\" && \"$0\" -D NAME=app -D TYPE=EXE -P \"$1\" && \"$0\" -D NAME=vec -D TYPE=TEST -P \"$1\""
         ${CMAKE_COMMAND} "${repo}/framework/utils/new_target.cmake")
     set_tests_properties(new_project_add_lib PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
       FIXTURES_REQUIRED new_project_created FIXTURES_SETUP new_project_lib_added)
@@ -479,7 +569,12 @@ if(NOT WIN32)
     set_tests_properties(new_project_create PROPERTIES
       FIXTURES_REQUIRED "px_cli;new_project_cleaned" FIXTURES_SETUP new_project_created)
     add_test(NAME new_project_build COMMAND ${CMAKE_COMMAND} --build "${new_project_dir}/.build" --target all verify_headers)
-    set_tests_properties(new_project_build PROPERTIES FIXTURES_REQUIRED new_project_configured ENVIRONMENT_MODIFICATION PX_DIR=unset:)
+    set_tests_properties(new_project_build PROPERTIES FIXTURES_REQUIRED new_project_configured ENVIRONMENT_MODIFICATION PX_DIR=unset:
+      FIXTURES_SETUP new_project_built)
+    # px new --test's test_vec (tests/test_vec/, the test_ prefix added).
+    add_test(NAME new_project_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${new_project_dir}/.build" -R "^test_vec$")
+    set_tests_properties(new_project_test PROPERTIES FIXTURES_REQUIRED new_project_built
+      PASS_REGULAR_EXPRESSION "100% tests passed out of 1")
     set_tests_properties(new_project_configure PROPERTIES
       FIXTURES_REQUIRED "new_project_px_repo_done;new_project_created;new_project_lib_added" FIXTURES_SETUP new_project_configured
       ENVIRONMENT_MODIFICATION PX_DIR=unset:

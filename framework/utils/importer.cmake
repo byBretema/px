@@ -121,6 +121,15 @@ function(px_import_dependency qualified)
   endif()
 
   __px_check_compilers(${qualified} ${ARG_COMPILERS})
+  # BUILD_SHARED_LIBS is each dep's own: its OPTIONS value or its default
+  # (an option() declaring it ON), never one an earlier dep left in the
+  # cache, so import order can't turn deps shared or static.
+  set(shared_was "")
+  if(DEFINED CACHE{BUILD_SHARED_LIBS})
+    set(shared_was "$CACHE{BUILD_SHARED_LIBS}")
+    set(shared_cached ON)
+  endif()
+  __px_warn_plain_shared("${shared_cached}" "${shared_was}")
   __px_set_options(${ARG_OPTIONS})
 
   string(REGEX REPLACE "^https?://[^/]+/|\\.git$" "" fetch_id "${url}")
@@ -145,6 +154,11 @@ function(px_import_dependency qualified)
     set(build_type "")
   endif()
   __px_build_dep(${qualified} ${fetch_id} "${src}" "${build_type}")
+  if(shared_cached)
+    set(BUILD_SHARED_LIBS "${shared_was}" CACHE BOOL "Build shared libraries" FORCE)
+  else()
+    unset(BUILD_SHARED_LIBS CACHE)
+  endif()
 
   __px_add_dependency(${qualified} ${ns} ${name} ${ARG_PACKAGE}
     "${src}" "${${fetch_id}_BINARY_DIR}" "${ARG_INCLUDE_DIR}" "${ARG_DEFINES}" "${build_type}" ${ARG_INSTALL_HEADERS})
@@ -240,48 +254,180 @@ endfunction()
 
 
 #-------------------------------------------------------------------------------
-# px_runtime_files(<files>...)
+# px_runtime_files(<files or dirs>...)
+# px_runtime_files(GENERATED <path> OUTPUT_VARIABLE <var>)
 #
 # Files the app loads at run time that nothing links (Qt's OpenSSL, plugins,
-# data): copied into the runtime output dir (bin/) at build, when changed, and
-# installed into bin/. Top-level project only for install, as px_setup_export.
+# data): copied into the runtime output dir (bin/, bin/<config>/ with
+# multi-config generators) at build, when changed, and
+# installed into bin/. A dir goes as a whole (bin/<dir>/), its files tracked
+# at configure: an added file needs no reconfigure by hand. Top-level project
+# only for install, as px_setup_export.
+# GENERATED: a file a build step writes (a compiled shader). <var> is the
+# path for that step's add_custom_command(OUTPUT), which must be in the same
+# CMakeLists.txt (configure stops without it): bin/<path> itself, or with
+# multi-config generators a plain path px copies to bin/<config>/<path>;
+# installed to bin/<path>. Built with the dir's target, or with `all` in a dir without
+# one.
 #-------------------------------------------------------------------------------
 
 function(px_runtime_files)
   if(NOT ARGN)
     px_log_fatal("px_runtime_files: needs files")
   endif()
+  if("GENERATED" IN_LIST ARGN)
+    __px_runtime_generated(${ARGN})
+    set(${__px_out} "${${__px_out}}" PARENT_SCOPE)
+    return()
+  endif()
   set(files "")
+  set(dirs "")
   set(names "")
   set(outputs "")
-  foreach(file IN LISTS ARGN)
-    cmake_path(ABSOLUTE_PATH file BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
-    list(APPEND files "${file}")
-    if(NOT EXISTS "${file}" OR IS_DIRECTORY "${file}")
-      px_log_fatal("px_runtime_files: ${file} is no file")
+  __px_runtime_dir(runtime)
+  foreach(path IN LISTS ARGN)
+    cmake_path(ABSOLUTE_PATH path BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
+    if(NOT EXISTS "${path}")
+      px_log_fatal("px_runtime_files: no such file or dir: ${path}")
     endif()
-    cmake_path(GET file FILENAME name)
-    set(output "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${name}")
-    add_custom_command(OUTPUT "${output}" DEPENDS "${file}"
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${file}" "${output}" VERBATIM)
-    list(APPEND outputs "${output}")
-    list(APPEND names "${name}")
+    cmake_path(GET path FILENAME name)
+    if(IS_DIRECTORY "${path}")
+      list(APPEND dirs "${path}")
+      list(APPEND names "${name}/")
+      file(GLOB_RECURSE copies CONFIGURE_DEPENDS RELATIVE "${path}" "${path}/*")
+      set(base "${path}")
+      set(out_base "${runtime}/${name}")
+    else()
+      list(APPEND files "${path}")
+      list(APPEND names "${name}")
+      set(copies "${name}")
+      cmake_path(GET path PARENT_PATH base)
+      set(out_base "${runtime}")
+    endif()
+    foreach(rel IN LISTS copies)
+      set(output "${out_base}/${rel}")
+      add_custom_command(OUTPUT "${output}" DEPENDS "${base}/${rel}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${base}/${rel}" "${output}" VERBATIM)
+      list(APPEND outputs "${output}")
+    endforeach()
   endforeach()
-  # One target per call: custom command outputs belong to a target of their
-  # own directory.
+  __px_runtime_target(${outputs})
+  # PROGRAMS: executable bits kept for tools; harmless on the rest.
+  if(PROJECT_IS_TOP_LEVEL)
+    if(files)
+      install(PROGRAMS ${files} DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif()
+    if(dirs)
+      install(DIRECTORY ${dirs} DESTINATION ${CMAKE_INSTALL_BINDIR} USE_SOURCE_PERMISSIONS)
+    endif()
+  endif()
+  list(JOIN names ", " names)
+  px_log_status("Runtime files -> ${names}")
+endfunction()
+
+
+# One target per call: custom command outputs belong to a target of their
+# own directory.
+function(__px_runtime_target)
   get_property(n GLOBAL PROPERTY __px_runtime_files_n)
   if(NOT n)
     set(n 0)
   endif()
   math(EXPR next "${n} + 1")
   set_property(GLOBAL PROPERTY __px_runtime_files_n ${next})
-  add_custom_target(__px_runtime_files_${n} ALL DEPENDS ${outputs})
-  # PROGRAMS: executable bits kept for tools; harmless on the rest.
-  if(PROJECT_IS_TOP_LEVEL)
-    install(PROGRAMS ${files} DESTINATION ${CMAKE_INSTALL_BINDIR})
+  add_custom_target(__px_runtime_files_${n} ALL DEPENDS ${ARGN})
+endfunction()
+
+
+# px_runtime_files(GENERATED ...). Sets __px_out (the var's name) and the var
+# in the caller, px_runtime_files, which passes it on.
+macro(__px_runtime_generated)
+  cmake_parse_arguments(__px_gen "" "GENERATED;OUTPUT_VARIABLE" "" ${ARGN})
+  if(__px_gen_UNPARSED_ARGUMENTS OR NOT __px_gen_GENERATED OR NOT __px_gen_OUTPUT_VARIABLE)
+    px_log_fatal("px_runtime_files(GENERATED <path in the exes' dir> OUTPUT_VARIABLE <var>), got '${ARGN}'")
   endif()
-  list(JOIN names ", " names)
-  px_log_status("Runtime files -> ${names}")
+  if(IS_ABSOLUTE "${__px_gen_GENERATED}" OR __px_gen_GENERATED MATCHES "(^|/)\\.\\.(/|$)")
+    px_log_fatal("px_runtime_files: GENERATED takes a path in the exes' dir (shaders/blit.spv), got '${__px_gen_GENERATED}'")
+  endif()
+  __px_runtime_dir(__px_dir)
+  set(__px_file "${__px_dir}/${__px_gen_GENERATED}")
+  set(__px_written "${__px_file}")
+  # Per config (bin/$<CONFIG>/): the step writes one plain path, which a
+  # missing step can be checked on at configure, and px copies it per config.
+  if(__px_file MATCHES "\\$<")
+    set(__px_written "${CMAKE_CURRENT_BINARY_DIR}/px_runtime/${__px_gen_GENERATED}")
+    add_custom_command(OUTPUT "${__px_file}" DEPENDS "${__px_written}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__px_written}" "${__px_file}" VERBATIM)
+  endif()
+  if(PROJECT_IS_TOP_LEVEL)
+    cmake_path(GET __px_gen_GENERATED PARENT_PATH __px_sub)
+    install(FILES "${__px_written}" DESTINATION "${CMAKE_INSTALL_BINDIR}/${__px_sub}")
+  endif()
+  # Deferred: the step's add_custom_command and the dir's px_make_* may come
+  # after this call.
+  cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_attach_generated
+    [[${__px_written}]] [[${__px_file}]] [[${__px_gen_OUTPUT_VARIABLE}]])")
+  px_log_status("Runtime files -> ${__px_gen_GENERATED} (generated)")
+  set(__px_out ${__px_gen_OUTPUT_VARIABLE})
+  set(${__px_out} "${__px_written}")
+endmacro()
+
+
+# End of the caller's dir: a rule must write the file, and the dir's target
+# (one per dir) builds it, so `px run <it>` has it; no target (deps.cmake):
+# `all` does.
+function(__px_attach_generated written file var)
+  get_source_file_property(generated "${written}" GENERATED)
+  if(NOT generated)
+    px_log_fatal("px_runtime_files(GENERATED): nothing writes ${written}. Add the step that does, "
+      "an add_custom_command whose OUTPUT is the path in ${var}, to "
+      "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt")
+  endif()
+  get_directory_property(target __px_target)
+  if(target)
+    get_target_property(type ${target} TYPE)
+  endif()
+  if(target AND NOT type STREQUAL "INTERFACE_LIBRARY")
+    target_sources(${target} PRIVATE "${file}")
+  else()
+    __px_runtime_target("${file}")
+  endif()
+endfunction()
+
+
+# The exes' dir: multi-config generators put them in a per-config subdir of
+# it (unless it holds a generator expression itself).
+function(__px_runtime_dir out)
+  set(dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+  if(__multi_config AND NOT dir MATCHES "\\$<")
+    string(APPEND dir "/$<CONFIG>")
+  endif()
+  set(${out} "${dir}" PARENT_SCOPE)
+endfunction()
+
+
+# A plain BUILD_SHARED_LIBS (set() without CACHE) wins over the cache entry
+# in every dep's scope: it reaches all deps imported after it, and hides their
+# OPTIONS BUILD_SHARED_LIBS=... Found by a probe value in the cache (a plain
+# variable still reads its own), then the entry put back. Once per configure.
+function(__px_warn_plain_shared cached was)
+  get_property(warned GLOBAL PROPERTY __px_plain_shared_warned)
+  if(warned OR NOT DEFINED BUILD_SHARED_LIBS)
+    return()
+  endif()
+  set(BUILD_SHARED_LIBS __px_probe CACHE STRING "" FORCE)
+  set(plain "${BUILD_SHARED_LIBS}")
+  if(cached)
+    set(BUILD_SHARED_LIBS "${was}" CACHE BOOL "Build shared libraries" FORCE)
+  else()
+    unset(BUILD_SHARED_LIBS CACHE)
+  endif()
+  if(NOT plain STREQUAL "__px_probe")
+    set_property(GLOBAL PROPERTY __px_plain_shared_warned ON)
+    px_log_warning("BUILD_SHARED_LIBS is set as a plain variable (${plain}, set() without CACHE): "
+      "it reaches every dep imported after it, and hides their OPTIONS BUILD_SHARED_LIBS=... "
+      "Drop it: give each dep its own OPTIONS BUILD_SHARED_LIBS=..., or -D BUILD_SHARED_LIBS=... for all")
+  endif()
 endfunction()
 
 
@@ -563,8 +709,12 @@ function(__px_guard_cache qualified)
         list(APPEND touched ${var})
       endif()
     elseif(var MATCHES "^(${own_target_vars})$")
+      # An empty one (assimp's CMAKE_DEBUG_POSTFIX "") changes no target:
+      # removed without a warning the project couldn't act on.
+      if(NOT "$CACHE{${var}}" STREQUAL "")
+        list(APPEND touched ${var})
+      endif()
       unset(${var} CACHE)
-      list(APPEND touched ${var})
     endif()
   endforeach()
   if(touched)

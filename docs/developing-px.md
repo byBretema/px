@@ -50,10 +50,12 @@ these setups in them, named after what they check:
   compiler's tool is installed (CI installs it);
 - `px_cli_*`: this checkout's `px` (`cli/`, `pyproject.toml`), installed
   editable into `.build/tests/px_cli/` with uv; `px list` in the
-  `libs_with_deps` copy;
+  `libs_with_deps` copy; `px migrate-check` on `fixtures/migrate_check`
+  (a moved source, a stale copy, a dropped one);
 - `new_project_*`: a project made by `px init newproj` (this checkout's
   template), its refusal of a dir that isn't empty, `px set-remote`'s
-  refusal inside px's own repo, plus a lib and an exe
+  refusal inside px's own repo, `px init --name` in the current dir, plus a
+  lib and an exe
   from `new_target.cmake`; its first configure fetches px at its tag from a
   local git repo of this checkout, then it builds, headers checked;
 - `template_compat`: a project from the latest released template of this

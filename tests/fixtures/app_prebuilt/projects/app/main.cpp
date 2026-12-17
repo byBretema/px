@@ -1,6 +1,29 @@
 #include <dyn/dyn.hpp>
 #include <sdk/sdk.hpp>
 
-int main() {
+#include <string>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
+// With a dir argument: loads the plug module from it, as a plugin loader would.
+static bool plug_ok(const std::string& dir) {
+#ifdef _WIN32
+    HMODULE lib = LoadLibraryA((dir + "/plug.dll").c_str());
+    auto answer = lib ? reinterpret_cast<int (*)()>(GetProcAddress(lib, "plug_answer")) : nullptr;
+#else
+    void* lib = dlopen((dir + "/libplug.so").c_str(), RTLD_NOW);
+    auto answer = lib ? reinterpret_cast<int (*)()>(dlsym(lib, "plug_answer")) : nullptr;
+#endif
+    return answer && answer() == 42;
+}
+
+int main(int argc, char** argv) {
+    if (argc > 1) {
+        return plug_ok(argv[1]) ? 0 : 1;
+    }
     return sdk::answer() == 42 && dyn::answer() == 7 ? 0 : 1;
 }

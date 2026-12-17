@@ -1,9 +1,10 @@
 # Targets: one per directory, its whole tree globbed.
 #
-#   px_make_exe(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [NO_INSTALL] [GUI])
-#   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...] [LTO ON|OFF]
-#               [NO_INSTALL] [LEGACY_INCLUDES [<subdirs>... | **]])
-#   px_make_test(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF])
+#   px_make_exe(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>] [NO_INSTALL] [GUI])
+#   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY|MODULE [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...]
+#               [LTO ON|OFF] [PCH <headers>] [NO_INSTALL | INSTALL]
+#               [LEGACY_INCLUDES [<subdirs>... | **]])
+#   px_make_test(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
 #
 # DEPS: used by public headers (libs) or at all (exes); PRIVATE_DEPS: by lib
 # sources only, and left out of a SHARED lib's installed package. EXCLUDE:
@@ -12,8 +13,20 @@
 # its kind's default (on, but off for STATIC libs, whose LTO archive links
 # only with the same compiler; installed ones can't have it); PX_USE_LTO is
 # the whole project's switch, and wins. NO_INSTALL: left out of
-# px_setup_export's install rules (internal tools). Every target includes
+# px_setup_export's install rules (internal tools); a lib only NO_INSTALL
+# targets link (tests aside) is left out too, unless INSTALL. Every target includes
 # PX_GENERATED_DIR (<project build>/px_generated), for configure_file outputs.
+# MODULE: a plugin, loaded at run time (dlopen, QPluginLoader), never linked:
+# its file is <name> (no project prefix: loaders find it by name), built in
+# the exes' dir and installed to bin/ (a subdir of it, set as its
+# LIBRARY_OUTPUT_DIRECTORY, kept), never exported; on macOS also into each GUI
+# exe's bundle, Contents/PlugIns/<that subdir>. DEPS only; export.hpp marks
+# the symbols its loader looks up.
+# PCH (compiled targets): headers precompiled for its sources (relative to
+# its dir, or <system> ones), PRIVATE; only with PX_USE_PCH (off: sources
+# must build without them) and never under clang-tidy.
+# PX_TARGET, set in the caller's scope: the real target name, for target_*
+# calls (prefixed when nested, so a plain name breaks as a subproject).
 # GUI (exes): no console window on Windows (main() still the entry point), an
 # .app bundle on macOS; nothing on Linux.
 # LEGACY_INCLUDES (libs, for code being migrated; warns): its headers also as
@@ -36,29 +49,37 @@ function(px_make_exe name)
   __px_make_target(${target} EXE ${ARGN})
   __px_coverage_reported(${target})
   __px_register_export(${target})
+  set(PX_TARGET ${target} PARENT_SCOPE)
 endfunction()
 
 
 function(px_make_lib name kind)
-  if(NOT kind MATCHES "^(SHARED|STATIC|HEADER_ONLY)$")
-    px_log_fatal("px_make_lib(${name}): type must be SHARED, STATIC or HEADER_ONLY, got '${kind}'")
+  if(NOT kind MATCHES "^(SHARED|STATIC|HEADER_ONLY|MODULE)$")
+    px_log_fatal("px_make_lib(${name}): type must be SHARED, STATIC, HEADER_ONLY or MODULE, got '${kind}'")
   endif()
   set(target ${PROJECT_NAME}_${name})
   __px_make_target(${target} ${kind} ${ARGN})
   __px_coverage_reported(${target})
+  # Linking the alias of a MODULE fails with CMake's own clear error.
   add_library(${PROJECT_NAME}::${name} ALIAS ${target})
   set_target_properties(${target} PROPERTIES EXPORT_NAME ${name})
-  __px_lib_headers(${target} ${name} ${kind})
+  if(kind STREQUAL "MODULE")
+    __px_module(${target} ${name})
+  else()
+    __px_lib_headers(${target} ${name} ${kind})
+  endif()
   __px_register_export(${target})
+  set(PX_TARGET ${target} PARENT_SCOPE)
 endfunction()
 
 
 function(px_make_test name)
-  if("NO_INSTALL" IN_LIST ARGN)
-    px_log_fatal("px_make_test(${name}): NO_INSTALL is for exes and libs (tests are never installed)")
+  if("NO_INSTALL" IN_LIST ARGN OR "INSTALL" IN_LIST ARGN)
+    px_log_fatal("px_make_test(${name}): tests are never installed (no NO_INSTALL or INSTALL)")
   endif()
   __px_make_target(${name} EXE ${ARGN})
   add_test(NAME ${name} COMMAND ${name})
+  set(PX_TARGET ${name} PARENT_SCOPE)
 endfunction()
 
 
@@ -77,11 +98,17 @@ endmacro()
 #-------------------------------------------------------------------------------
 
 function(__px_make_target target kind)
-  cmake_parse_arguments(ARG "NO_INSTALL;GUI" "LTO" "DEPS;PRIVATE_DEPS;EXCLUDE;LEGACY_INCLUDES" ${ARGN})
+  cmake_parse_arguments(ARG "NO_INSTALL;INSTALL;GUI" "LTO" "DEPS;PRIVATE_DEPS;EXCLUDE;LEGACY_INCLUDES;PCH" ${ARGN})
   set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
-    px_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS, EXCLUDE, LTO, NO_INSTALL, GUI, LEGACY_INCLUDES)")
+    px_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS, EXCLUDE, LTO, PCH, NO_INSTALL, INSTALL, GUI, LEGACY_INCLUDES)")
+  endif()
+  if(ARG_INSTALL AND kind STREQUAL "EXE")
+    px_log_fatal("${dir}: INSTALL is for libs (an exe is installed unless NO_INSTALL)")
+  endif()
+  if(ARG_INSTALL AND ARG_NO_INSTALL)
+    px_log_fatal("${dir}: INSTALL or NO_INSTALL, not both")
   endif()
   if(DEFINED ARG_LTO OR "LTO" IN_LIST ARG_KEYWORDS_MISSING_VALUES)
     if(NOT ARG_LTO MATCHES "^(ON|OFF)$")
@@ -91,8 +118,14 @@ function(__px_make_target target kind)
       px_log_fatal("${dir}: LTO is for compiled targets (a header-only lib compiles nothing)")
     endif()
   endif()
+  if((ARG_PCH OR "PCH" IN_LIST ARG_KEYWORDS_MISSING_VALUES) AND kind STREQUAL "HEADER_ONLY")
+    px_log_fatal("${dir}: PCH is for compiled targets (a header-only lib compiles nothing)")
+  endif()
   if(ARG_GUI AND NOT kind STREQUAL "EXE")
     px_log_fatal("${dir}: GUI is for exes")
+  endif()
+  if(kind STREQUAL "MODULE" AND (ARG_PRIVATE_DEPS OR ARG_LEGACY_INCLUDES OR "LEGACY_INCLUDES" IN_LIST ARG_KEYWORDS_MISSING_VALUES))
+    px_log_fatal("${dir}: a MODULE has no consumers: DEPS only (no PRIVATE_DEPS, LEGACY_INCLUDES)")
   endif()
   set(legacy "")
   if(ARG_LEGACY_INCLUDES OR "LEGACY_INCLUDES" IN_LIST ARG_KEYWORDS_MISSING_VALUES)
@@ -148,9 +181,15 @@ function(__px_make_target target kind)
     __px_check_moc_headers(${target} "${headers}")
   else()
     set(scope PUBLIC)
+    if(kind STREQUAL "MODULE")
+      set(scope PRIVATE)
+    endif()
     add_library(${target} ${kind} ${sources} ${headers})
   endif()
+  # The dir's one target, for px_runtime_files(GENERATED).
+  set_property(DIRECTORY PROPERTY __px_target ${target})
   set_property(TARGET ${target} PROPERTY __px_no_install ${ARG_NO_INSTALL})
+  set_property(TARGET ${target} PROPERTY __px_install ${ARG_INSTALL})
   if(NOT kind STREQUAL "HEADER_ONLY")
     __px_set_lto(${target} ${kind} "${ARG_LTO}")
   endif()
@@ -171,12 +210,22 @@ function(__px_make_target target kind)
   __px_setup_sanitizers(${target})
   __px_setup_hardening(${target})
   __px_setup_coverage(${target})
-  if(WIN32 AND kind MATCHES "^(EXE|SHARED)$")
+  if(ARG_PCH AND PX_USE_PCH AND NOT PX_USE_CLANG_TIDY)
+    target_precompile_headers(${target} PRIVATE ${ARG_PCH})
+    # ccache can't hash Clang's PCH timestamp: every compile would miss.
+    if(__px_ccache AND CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+      target_compile_options(${target} PRIVATE "SHELL:-Xclang -fno-pch-timestamp")
+    endif()
+  endif()
+  if(WIN32 AND kind MATCHES "^(EXE|SHARED|MODULE)$")
     __px_copy_runtime_dlls(${target})
   endif()
 
+  # A MODULE may use symbols of the exe loading it: no --no-undefined.
   if(kind STREQUAL "SHARED")
     __px_no_undefined(${target})
+  endif()
+  if(kind MATCHES "^(SHARED|MODULE)$")
     # Deferred, so links added after px_make_lib count. EVAL: DEFER would
     # expand ${target} only when the call runs.
     cmake_language(EVAL CODE
@@ -245,8 +294,9 @@ function(__px_check_moc_headers target headers)
   if(found)
     list(JOIN found ", " found)
     px_log_warning("${target}: header-only, but with Q_OBJECT, Q_GADGET or Q_NAMESPACE in ${found}, "
-      "and AUTOMOC never runs on a header-only (INTERFACE) lib: nothing generates their "
-      "meta-objects. Make it SHARED, so one lib owns the moc output (STATIC would copy it into every "
+      "and AUTOMOC never runs on a header-only (INTERFACE) lib: only a target listing them in its "
+      "own sources gets their meta-objects, each its own copy (signals and qobject_cast compare "
+      "them). Make it SHARED, so one lib owns the moc output (STATIC would copy it into every "
       "shared lib linking it).")
   endif()
 endfunction()
@@ -338,6 +388,90 @@ function(__px_lib_headers target name kind)
 endfunction()
 
 
+# A MODULE's own export.hpp, as a compiled lib's ("<project>/<name>/export.hpp",
+# <PROJECT>_<NAME>_API), for its sources only: nothing includes its headers.
+# Built next to the exes, where loaders look, unless the project moves it.
+function(__px_module target name)
+  set(root "${CMAKE_CURRENT_BINARY_DIR}/px_include")
+  string(MAKE_C_IDENTIFIER "${PROJECT_NAME}_${name}" id)
+  string(TOUPPER "${id}" id)
+  include(GenerateExportHeader)
+  generate_export_header(${target} BASE_NAME ${id} EXPORT_MACRO_NAME ${id}_API
+    EXPORT_FILE_NAME "${root}/${PROJECT_NAME}/${name}/export.hpp")
+  target_include_directories(${target} PRIVATE "${root}")
+  set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
+  if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+  endif()
+endfunction()
+
+
+# Its dir relative to the exes' ("" when there or outside it: bin/ itself).
+function(__px_module_subdir target out)
+  set(rel "")
+  get_target_property(dir ${target} LIBRARY_OUTPUT_DIRECTORY)
+  # Multi-config: per config (__px_module_config_dir).
+  string(REPLACE "/$<CONFIG>" "" dir "${dir}")
+  if(dir AND CMAKE_RUNTIME_OUTPUT_DIRECTORY AND NOT dir MATCHES "\\$<")
+    file(RELATIVE_PATH rel "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" "${dir}")
+    if(rel MATCHES "^\\.\\.")
+      set(rel "")
+    endif()
+  endif()
+  set(${out} "${rel}" PARENT_SCOPE)
+endfunction()
+
+
+# The project's GUI exes: .app bundles on macOS.
+function(__px_bundles out)
+  set(found "")
+  foreach(target IN LISTS ARGN)
+    get_target_property(type ${target} TYPE)
+    get_target_property(bundle ${target} MACOSX_BUNDLE)
+    if(type STREQUAL "EXECUTABLE" AND bundle)
+      list(APPEND found ${target})
+    endif()
+  endforeach()
+  set(${out} ${found} PARENT_SCOPE)
+endfunction()
+
+
+function(__px_bundle_name exe out)
+  get_target_property(name ${exe} OUTPUT_NAME)
+  if(NOT name)
+    set(name ${exe})
+  endif()
+  set(${out} "${name}.app" PARENT_SCOPE)
+endfunction()
+
+
+# macOS (deferred, end of the project's configure): a bundle loads plugins
+# from Contents/PlugIns, so each MODULE is also copied there in every GUI
+# exe's bundle, at the subdir it has in bin/ (bin/plugins/x.so is
+# <app>.app/Contents/PlugIns/plugins/x.so). Off macOS, GUI exes are plain.
+function(__px_bundle_modules project)
+  get_property(targets GLOBAL PROPERTY __px_export_${project})
+  __px_bundles(bundles ${targets})
+  if(NOT bundles)
+    return()
+  endif()
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    if(NOT type STREQUAL "MODULE_LIBRARY")
+      continue()
+    endif()
+    __px_module_subdir(${target} rel)
+    foreach(exe IN LISTS bundles)
+      set(dest "$<TARGET_BUNDLE_CONTENT_DIR:${exe}>/PlugIns/${rel}")
+      add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${dest}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${target}>" "${dest}"
+        VERBATIM)
+    endforeach()
+  endforeach()
+endfunction()
+
+
 # LEGACY_INCLUDES: "<name>/<path>" through stubs of their own (as px_include,
 # without the project), and the lib's dir and listed subdirs: build only, and
 # only for targets linking it. Off: the stubs go.
@@ -403,6 +537,11 @@ function(__px_targets_summary project)
     else()
       __px_lib_file(file ${target} ${type})
     endif()
+    if(type STREQUAL "MODULE_LIBRARY")
+      __px_module_config_dir(${target})
+      __px_check_module_file(${target} "${file}")
+      string(APPEND file " (module)")
+    endif()
     if(type STREQUAL "SHARED_LIBRARY")
       math(EXPR shared "${shared} + 1")
       # Unset reads NOTFOUND, booleans as 1/ON/TRUE: print words.
@@ -452,15 +591,43 @@ function(__px_targets_summary project)
 endfunction()
 
 
+# Multi-config generators append the config to a plain output dir: a module
+# in bin/plugins would land in bin/plugins/Debug, off the exes' bin/Debug.
+function(__px_module_config_dir target)
+  get_target_property(dir ${target} LIBRARY_OUTPUT_DIRECTORY)
+  __px_module_subdir(${target} rel)
+  if(__multi_config AND rel AND NOT dir MATCHES "\\$<" AND NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY MATCHES "\\$<")
+    set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/${rel}")
+  endif()
+endfunction()
+
+
+# Modules drop the project prefix, so two projects' modules of one name
+# (nested px projects) would overwrite each other's file.
+function(__px_check_module_file target file)
+  get_target_property(dir ${target} LIBRARY_OUTPUT_DIRECTORY)
+  set(key "${dir}/${file}")
+  get_property(owner GLOBAL PROPERTY "__px_module_file_${key}")
+  if(owner)
+    px_log_fatal("${target} and ${owner} both build ${key}: rename one, or set its OUTPUT_NAME")
+  endif()
+  set_property(GLOBAL PROPERTY "__px_module_file_${key}" ${target})
+endfunction()
+
+
 # The file name a compiled lib builds to, from the properties CMake names it
 # by (a plugin's PREFIX ""). Per-config names (OUTPUT_NAME_<CONFIG>) aren't
 # followed.
 function(__px_lib_file out target type)
   if(type STREQUAL "STATIC_LIBRARY")
-    set(kind STATIC)
+    set(vars CMAKE_STATIC_LIBRARY)
     set(artifact ARCHIVE)
+  elseif(type STREQUAL "MODULE_LIBRARY")
+    # A library artifact on every platform, DLLs included.
+    set(vars CMAKE_SHARED_MODULE)
+    set(artifact LIBRARY)
   else()
-    set(kind SHARED)
+    set(vars CMAKE_SHARED_LIBRARY)
     set(artifact LIBRARY)
     # A DLL is a runtime artifact.
     if(WIN32)
@@ -480,7 +647,7 @@ function(__px_lib_file out target type)
     if(is_set)
       get_target_property(${part} ${target} ${part})
     else()
-      set(${part} "${CMAKE_${kind}_LIBRARY_${part}}")
+      set(${part} "${${vars}_${part}}")
     endif()
   endforeach()
   set(${out} "${PREFIX}${name}${SUFFIX}" PARENT_SCOPE)

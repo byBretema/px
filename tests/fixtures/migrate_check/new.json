@@ -1,0 +1,7 @@
+[
+  {"directory": ".", "file": "projects/SKEngine/StateData.cpp", "command": "c++ -c StateData.cpp"},
+  {"directory": ".", "file": "projects/SKEngine/Engine.cpp", "command": "c++ -c Engine.cpp"},
+  {"directory": ".", "file": "projects/Other/StateData.cpp", "command": "c++ -c StateData.cpp"},
+  {"directory": ".", "file": ".build/debug/projects/SKEngine/mocs_compilation.cpp", "command": "c++ -c mocs_compilation.cpp"},
+  {"directory": ".", "file": "x/SKEngine_autogen/mocs_compilation.cpp", "command": "c++ -c mocs_compilation.cpp"}
+]

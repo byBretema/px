@@ -1,8 +1,8 @@
 # px_setup_export([PACKAGES <find_package names>...])
 #
-# Install rules of every px_make_* target but NO_INSTALL ones, and of the deps
-# they need, and, when
-# there are libs, a package for find_package(<PROJECT_NAME>). PACKAGES: system
+# Install rules of every px_make_* target but NO_INSTALL ones (and the libs
+# only those link, unless INSTALL), and of the deps they need, and, when there
+# are libs, a package for find_package(<PROJECT_NAME>). PACKAGES: system
 # packages installed targets need. Top-level project only.
 
 include_guard(DIRECTORY)
@@ -50,6 +50,10 @@ function(px_setup_export)
     endif()
   endforeach()
 
+  set(bundles "")
+  if(APPLE)
+    __px_bundles(bundles ${targets})
+  endif()
   set(names "")
   foreach(target IN LISTS targets)
     get_target_property(name ${target} EXPORT_NAME)
@@ -57,6 +61,14 @@ function(px_setup_export)
       set(name ${target})
     endif()
     list(APPEND names ${name})
+    get_target_property(type ${target} TYPE)
+    if(type STREQUAL "MODULE_LIBRARY")
+      __px_install_module(${target} ${bundles})
+      continue()
+    endif()
+    if(target IN_LIST bundles AND __px_default_rpath)
+      __px_bundle_rpath(${target})
+    endif()
     set(includes "")
     get_target_property(prefix ${target} __px_include_prefix)
     if(prefix)
@@ -128,31 +140,89 @@ function(__px_setup_package dep_names)
 endfunction()
 
 
-# NO_INSTALL targets out; one an installed target needs (in its interface,
-# or a SHARED lib it links) stops configure.
+# Installed where it builds, relative to the exes: bin/, or bin/<subdir> for
+# one built in a subdir of the exes' dir (bin/plugins). On macOS also into
+# each installed GUI bundle (ARGN): <app>.app/Contents/PlugIns/<subdir>, as
+# at build (__px_bundle_modules). px's RPATH (to lib/) follows each depth: a
+# missing RPATH entry is skipped, so one list serves every copy.
+function(__px_install_module target)
+  __px_module_subdir(${target} rel)
+  set(dests "${CMAKE_INSTALL_BINDIR}/${rel}")
+  foreach(exe IN LISTS ARGN)
+    __px_bundle_name(${exe} bundle)
+    list(APPEND dests "${CMAKE_INSTALL_BINDIR}/${bundle}/Contents/PlugIns/${rel}")
+  endforeach()
+  set(rpath "")
+  foreach(dest IN LISTS dests)
+    file(RELATIVE_PATH to_lib "/${dest}" "/${CMAKE_INSTALL_LIBDIR}")
+    list(APPEND rpath "${__origin}/${to_lib}")
+    install(TARGETS ${target} LIBRARY DESTINATION "${dest}")
+  endforeach()
+  if(__px_default_rpath)
+    set_target_properties(${target} PROPERTIES INSTALL_RPATH "${rpath};${__origin}")
+  endif()
+endfunction()
+
+
+# A bundle's binary is <app>.app/Contents/MacOS/<app>: px's RPATH to lib/
+# from there, not from bin/.
+function(__px_bundle_rpath exe)
+  __px_bundle_name(${exe} bundle)
+  file(RELATIVE_PATH to_lib "/${CMAKE_INSTALL_BINDIR}/${bundle}/Contents/MacOS" "/${CMAKE_INSTALL_LIBDIR}")
+  set_target_properties(${exe} PROPERTIES INSTALL_RPATH "${__origin}/${to_lib};${__origin}")
+endfunction()
+
+
+# NO_INSTALL targets out, and the libs only they link: kept are exes, INSTALL
+# libs, libs no other registered target links (tests aren't: a library
+# project's libs stay), and everything those link. A NO_INSTALL one an
+# installed target needs (in its interface, or a SHARED lib it links) stops
+# configure.
 function(__px_drop_no_install out)
+  set(roots "")
+  set(linked "")
+  foreach(target IN LISTS ARGN)
+    __px_link_closure(closure "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${target})
+    list(REMOVE_ITEM closure ${target})
+    list(APPEND linked ${closure})
+  endforeach()
+  foreach(target IN LISTS ARGN)
+    get_target_property(no_install ${target} __px_no_install)
+    get_target_property(install ${target} __px_install)
+    get_target_property(type ${target} TYPE)
+    if(NOT no_install AND (install OR type MATCHES "^(EXECUTABLE|MODULE_LIBRARY)$" OR NOT target IN_LIST linked))
+      list(APPEND roots ${target})
+    endif()
+  endforeach()
+  __px_link_closure(reached "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${roots})
   set(kept "")
   set(dropped "")
+  set(unneeded "")
   foreach(target IN LISTS ARGN)
     get_target_property(no_install ${target} __px_no_install)
     if(no_install)
       list(APPEND dropped ${target})
-    else()
+    elseif(target IN_LIST reached)
       list(APPEND kept ${target})
+    else()
+      list(APPEND unneeded ${target})
     endif()
   endforeach()
   if(dropped)
     __px_link_closure(interface "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${kept})
-    __px_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${kept})
     foreach(target IN LISTS dropped)
       get_target_property(type ${target} TYPE)
-      if(target IN_LIST interface OR (type STREQUAL "SHARED_LIBRARY" AND target IN_LIST linked))
+      if(target IN_LIST interface OR (type STREQUAL "SHARED_LIBRARY" AND target IN_LIST reached))
         px_log_fatal("${target} is NO_INSTALL, but installed targets need it: install it too "
           "(drop NO_INSTALL), or make what links it NO_INSTALL as well")
       endif()
     endforeach()
     list(JOIN dropped ", " names)
     px_log_status("Not installed (NO_INSTALL) -> ${names}")
+  endif()
+  if(unneeded)
+    list(JOIN unneeded ", " names)
+    px_log_status("Not installed (only NO_INSTALL targets link them: INSTALL keeps one) -> ${names}")
   endif()
   set(${out} ${kept} PARENT_SCOPE)
 endfunction()

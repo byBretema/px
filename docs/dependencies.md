@@ -48,6 +48,13 @@ How sources are handled:
 - A dep's CMake can't change your targets: cache entries it sets that would
   reach them (a `CACHE FORCE` of `CMAKE_CXX_FLAGS`, a `CMAKE_CXX_STANDARD`)
   are undone, and the configure log warns, naming the dep.
+- Shared or static is each dep's own default (`BUILD_SHARED_LIBS`; most
+  build static, some declare it `ON`: assimp, SVT-AV1). Say it in its
+  `OPTIONS` (`BUILD_SHARED_LIBS=OFF`) when it matters: that dep only, as
+  px removes what one dep left in the cache before the next, so import
+  order changes nothing. A plain `set(BUILD_SHARED_LIBS ...)` (no `CACHE`)
+  would still reach every later dep and hide their `OPTIONS`: configure
+  warns. `-D BUILD_SHARED_LIBS=...` sets it for every dep without its own.
 - System libraries that can't be fetched (Qt, Boost): a plain
   `find_package()` in `cmake/deps.cmake`, then link their targets in `DEPS`.
 - A tool a dep's build needs (an assembler such as nasm): check it before
@@ -111,6 +118,22 @@ and installs them there:
 
 ```cmake
 px_runtime_files("${OPENSSL_ROOT_DIR}/bin/libssl-3-x64.dll" "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+```
+
+A directory goes as a whole (`px_runtime_files(SampleProject)`: `bin/SampleProject/`);
+a file added to it is picked up by the next build. A file a build step
+writes is no source px can copy: `GENERATED <path> OUTPUT_VARIABLE <var>`
+gives the path the step writes, puts the file at `<path>` in the exes' dir
+(`bin/<config>/` with a multi-config generator), builds it with the directory's target
+(`px run app` has it; `all` where the directory has none), and installs it to
+`bin/<path>`. The step that writes it is yours, in the same `CMakeLists.txt`
+(configure stops without it):
+
+```cmake
+px_make_exe(app)
+px_runtime_files(GENERATED shaders/blit.spv OUTPUT_VARIABLE spv)
+add_custom_command(OUTPUT "${spv}" COMMAND glslc "${CMAKE_CURRENT_SOURCE_DIR}/blit.frag" -o "${spv}"
+  DEPENDS blit.frag)
 ```
 
 Qt's own DLLs, plugins and QML modules are deployed by Qt's

@@ -37,6 +37,7 @@ CHECKS = {
     "stl_assertions": ("PX_ENABLE_STL_ASSERTIONS", "STL assertions beyond Debug"),
     "tidy": ("PX_USE_CLANG_TIDY", "clang-tidy while building (.clang-tidy)"),
     "lto": ("PX_USE_LTO", "LTO in release and profile (on by default)"),
+    "pch": ("PX_USE_PCH", "precompiled headers of targets with PCH (cold builds: CI)"),
 }
 
 
@@ -370,17 +371,80 @@ def cmd_crash(p, args, rest):
 
 
 def cmd_new(p, args, rest):
-    kind = "SHARED" if args.lib else "STATIC" if args.static else "HEADER_ONLY" if args.header else "EXE"
+    kind = ("SHARED" if args.lib else "STATIC" if args.static else "HEADER_ONLY" if args.header
+            else "MODULE" if args.module else "TEST" if args.test else "EXE")
     p.script("new_target.cmake", f"NAME={args.name}", f"TYPE={kind}")
+
+
+def sources(db, skip=None):
+    """A compile_commands.json's own sources: generated ones (moc, CMakeFiles) and skip's tree left out."""
+    try:
+        entries = json.loads(Path(db).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        die(f"can't read {db}: {e}")
+    found = set()
+    for entry in entries:
+        path = Path(entry["directory"], entry["file"]).resolve()
+        if any(part == "CMakeFiles" or part.endswith("_autogen") for part in path.parts):
+            continue
+        if skip and path.is_relative_to(skip):
+            continue
+        found.add(path)
+    return found
+
+
+def cmd_migrate_check(p, args, rest):
+    """Pairs each source of the new build with the old build's of the same name
+    whose path ends the same way (longest common tail first): layouts move."""
+    new_db = p.root / "compile_commands.json"
+    if not new_db.is_file():
+        die(f"no {new_db}: `px build` writes it")
+    old = sources(args.old)
+    new = sources(new_db, p.root / ".build")
+    by_name = {}
+    for path in old | new:
+        by_name.setdefault(path.name, ([], []))[path in new].append(path)
+
+    def tail(a, b):
+        n = 0
+        while n < min(len(a.parts), len(b.parts)) and a.parts[-1 - n] == b.parts[-1 - n]:
+            n += 1
+        return n
+
+    matched, extra, missing = 0, [], []
+    for name, (olds, news) in sorted(by_name.items()):
+        pairs = sorted(((tail(o, n), o, n) for o in olds for n in news), key=lambda t: -t[0])
+        olds, news = set(olds), set(news)
+        for _, o, n in pairs:
+            if o in olds and n in news:
+                olds.discard(o)
+                news.discard(n)
+                matched += 1
+        extra += [(n, by_name[name][0]) for n in sorted(news)]
+        missing += sorted(olds)
+
+    print(f"px: {matched} sources in both builds")
+    if extra:
+        print("Only in the new build:")
+        for path, olds in extra:
+            note = f" (the old build has {len(olds)} of that name: a stale copy? EXCLUDE or delete it)" if olds else ""
+            print(f"  {(path.relative_to(p.root) if path.is_relative_to(p.root) else path).as_posix()}{note}")
+    if missing:
+        print("Only in the old build (not moved, or an EXCLUDE too many?):")
+        for path in missing:
+            print(f"  {path.as_posix()}")
+    if extra or missing:
+        sys.exit(1)
 
 
 def cmd_init(args):
     dest = Path(args.name or ".").resolve()
     # Also the prefix of the project's lib targets (<name>_<lib>) and their
     # namespace (<name>::<lib>): a C identifier reads best there.
-    name = dest.name.replace("-", "_")
+    given = args.project_name or dest.name
+    name = given.replace("-", "_")
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
-        die(f"the project's name (its dir's, '-' made '_'): a letter, then letters, digits or '_'; got '{dest.name}'")
+        die(f"the project's name (--name, else its dir's; '-' made '_'): a letter, then letters, digits or '_'; got '{given}'")
     if not args.force and dest.is_dir() and any(e.name != ".git" for e in dest.iterdir()):
         if not sys.stdin.isatty():
             die(f"{dest} isn't empty: --force to add the template's files, keeping the ones it has")
@@ -516,16 +580,21 @@ def parser():
     s = sub.add_parser("init", help="new project in <name>/, or in the current dir",
                        description="New px project in <name>/, or in the current dir, named after its dir.")
     s.add_argument("name", nargs="?", help="made in <name>/, which also names it and its lib namespace (- made _)")
+    s.add_argument("--name", dest="project_name", metavar="NAME",
+                   help="the project's name and lib namespace, in place of its dir's")
     s.add_argument("-f", "--force", action="store_true",
                    help="go on in a dir that isn't empty: the template's files are added, its own kept")
     s.set_defaults(func=None)
 
-    s = add("new", cmd_new, "new target in projects/<name>/: an executable unless a lib kind is given")
+    s = add("new", cmd_new, "new target in projects/<name>/: an executable unless a lib kind is given; "
+            "--test: tests/test_<name>/")
     s.add_argument("name")
     kind = s.add_mutually_exclusive_group()
     kind.add_argument("--lib", action="store_true", help="shared library")
     kind.add_argument("--static", action="store_true", help="static library")
     kind.add_argument("--header", action="store_true", help="header-only library")
+    kind.add_argument("--module", action="store_true", help="plugin, loaded at run time (dlopen, QPluginLoader)")
+    kind.add_argument("--test", action="store_true", help="test in tests/test_<name>/ (test_ added if missing)")
 
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, checks])
@@ -543,6 +612,9 @@ def parser():
     group.add_argument("--deps", action="store_true", help="the fetched deps (.deps/) only")
     group.add_argument("--all", action="store_true", help="build outputs and deps")
 
+    add("migrate-check", cmd_migrate_check,
+        "compare the sources this build compiles with an old build's compile_commands.json").add_argument(
+        "old", help="the old build's compile_commands.json")
     add("upgrade", cmd_upgrade, "update the project's cmake/px/ to this px's release (newer px: px self update)")
     add("set-remote", cmd_set_remote, "set the project's git remote origin (added, or replaced)").add_argument("url")
     add("format", cmd_format, "clang-format over projects/ and tests/").add_argument(

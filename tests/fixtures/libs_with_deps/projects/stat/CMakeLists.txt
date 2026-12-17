@@ -1,1 +1,11 @@
-px_make_lib(stat STATIC PRIVATE_DEPS fmt::fmt)
+px_make_lib(stat STATIC PRIVATE_DEPS fmt::fmt PCH <vector> <string>)
+# PCH only with PX_USE_PCH (libs_release_lto_asan), never under clang-tidy.
+get_target_property(pch ${PX_TARGET} PRECOMPILE_HEADERS)
+if(PX_USE_PCH AND NOT PX_USE_CLANG_TIDY)
+  set(want "<vector>;<string>")
+else()
+  set(want "pch-NOTFOUND")
+endif()
+if(NOT pch STREQUAL want)
+  px_log_fatal("stat's PRECOMPILE_HEADERS: '${pch}', expected '${want}'")
+endif()

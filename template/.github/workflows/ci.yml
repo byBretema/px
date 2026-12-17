@@ -30,7 +30,8 @@ jobs:
       - uses: actions/checkout@v7
 
       # libclang-rt: Clang's sanitizer runtimes; clang-tidy runs in the Clang
-      # build (.clang-tidy). System packages your deps need go here too.
+      # build (.clang-tidy). System packages your deps need go here too
+      # (qt6-base-dev, or an action installing a newer Qt).
       - name: Install tools
         run: |
           sudo apt-get update
@@ -52,10 +53,12 @@ jobs:
           key: ccache-${{ matrix.compiler }}-${{ github.sha }}
           restore-keys: ccache-${{ matrix.compiler }}-
 
+      # PCH (targets with one): GCC builds with it; the Clang build runs
+      # clang-tidy, which leaves it out, so it checks each file's includes.
       - name: Configure
         run: >
           cmake --preset debug -D PX_WARNINGS_AS_ERRORS=ON -D PX_ENABLE_ASAN=ON -D PX_ENABLE_UBSAN=ON
-          -D PX_USE_CLANG_TIDY=${{ matrix.compiler == 'clang' && 'ON' || 'OFF' }}
+          -D PX_USE_PCH=ON -D PX_USE_CLANG_TIDY=${{ matrix.compiler == 'clang' && 'ON' || 'OFF' }}
 
       - name: Build
         run: cmake --build --preset debug

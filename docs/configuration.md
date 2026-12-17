@@ -22,6 +22,7 @@ warning level.
 | `--stl-assertions` | `-D PX_ENABLE_STL_ASSERTIONS=ON` | Standard library bounds checks in every config, not only Debug. |
 | `--no-lto` | `-D PX_USE_LTO=OFF` | LTO is on in release and profile by default; one target: `LTO OFF` on its `px_make_*` (STATIC libs: off unless `LTO ON`). |
 | `--tidy` | `-D PX_USE_CLANG_TIDY=ON` | clang-tidy while building, see [Static analysis](#static-analysis). |
+| `--pch` | `-D PX_USE_PCH=ON` | Precompiled headers of targets with `PCH` ([Targets](targets.md)): for cold builds (CI). |
 
 ```sh
 px build --asan --ubsan    # = cmake --preset debug -D PX_ENABLE_ASAN=ON -D PX_ENABLE_UBSAN=ON
@@ -131,6 +132,7 @@ Options, settable with `-D` or in a preset:
 | `PX_USE_CLANG_TIDY` | `OFF` | clang-tidy on own targets while building (`px build --tidy`), see [Static analysis](#static-analysis). |
 | `PX_ENABLE_COVERAGE` | `OFF` | Coverage instrumentation and the `coverage` target (`px coverage`), see [Coverage](#coverage). |
 | `PX_USE_LTO` | `ON` | LTO in Release and RelWithDebInfo, when supported (`px build --no-lto`). |
+| `PX_USE_PCH` | `OFF` | Precompiled headers of targets with `PCH` (`px build --pch`); ccache is told to cache their compiles. |
 | `PX_DEPS_DIR` | `.deps/` | Where dependency sources live (or `$PX_DEPS_DIR`). |
 | `PX_DEPS_BUILD_TYPE` | `Release` | Build type of dependencies. On Windows they keep the project's CRT (`/MDd` in Debug): MSVC can't link objects of two CRTs. |
 | `PX_DEPS_WARNINGS` | `OFF` | Deps' own compiler warnings, hidden by default (`-w`, `/w`; MSVC: their own warning levels removed first). |
@@ -160,7 +162,8 @@ Everything is set from your project, never by editing px. The root
 `px_post_project()`, which sets the toolchain and checks, runs
 `cmake/deps.cmake` (so a variable a `find_package` there needs, such as Qt's
 `QT_NO_PRIVATE_MODULE_WARNING`, is set at its top or before
-`px_post_project()`), then sets the defaults of your targets. Then:
+`px_post_project()`; it runs in the root's scope, so its variables, such as
+an SDK dir, reach `projects/`), then sets the defaults of your targets. Then:
 
 - The options above: `-D`, or a preset's `cacheVariables`. A project's own
   default: a plain `set(PX_WARNINGS baseline)` before `px_post_project()`.
@@ -186,8 +189,10 @@ Everything is set from your project, never by editing px. The root
 - After `px_post_project()`, any variable px sets for your targets can be set
   again (`set(CMAKE_CXX_VISIBILITY_PRESET default)`). LTO is the exception:
   px sets it on each target, so use `PX_USE_LTO` or `LTO ON|OFF`.
-- After a `px_make_*`, plain `target_*` calls on it. The real target name is
-  `<project>_<name>` for libs (`myproj_util`), or the name for exes and tests.
+- After a `px_make_*`, plain `target_*` calls on it through `${PX_TARGET}`,
+  which it sets to the real target name: `<project>_<name>` for libs
+  (`myproj_util`) and for exes in a nested project, the name otherwise. A
+  plain name breaks once the project is a subproject.
 
 ## Formatting
 

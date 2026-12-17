@@ -6,18 +6,23 @@ names most pitfalls: read its warnings after each step.
 
 ## Layout
 
-- `px init <name>` in a new directory, or `px init --force` in the old one:
-  its own files are kept and listed, for merging the template's in by hand.
+- `px init <name>` in a new directory, or `px init --force` in the old one
+  (`--name <name>` when the directory's name isn't the project's): its own
+  files are kept and listed, for merging the template's in by hand.
 - One target per directory under `projects/`, one test per directory under
-  `tests/`. Nested test trees flatten into names
+  `tests/` (`px new <name> --test` makes one). Nested test trees flatten into names
   (`tests/core/math/geo.cpp` becomes `tests/core_math_geo/`). A
   `CMakeLists.txt` inside a target's tree (a standalone tool in a docs
   folder) stops configure: move it out, make it a test, or `EXCLUDE` its
   directory.
 - Sources are globbed, so files the old lists left out are compiled now:
   dead code, another platform's files, a stale copy of a file kept under
-  another folder. Compare each old list with its directory by full path,
-  not file name, and `EXCLUDE` what the old build didn't compile.
+  another folder. `px migrate-check <old build>/compile_commands.json`
+  (after `px build`) pairs each source with the old build's, by the longest
+  matching path tail, so moved directories still pair, and lists the rest:
+  a second file of a name the old build compiled once (the stale copy),
+  and old sources gone (not moved, or an `EXCLUDE` too many). `EXCLUDE`
+  what the old build didn't compile.
 - Source paths baked into the code break silently: they compile, then fail
   at run time. Grep for them: defines holding the source dir, asset lists,
   hot-reload watchers, and `../` includes reaching another target's
@@ -29,20 +34,40 @@ names most pitfalls: read its warnings after each step.
   includes move, `LEGACY_INCLUDES` (or `LEGACY_INCLUDES **`, every directory
   holding a header) keeps `"<path>"` working; configure warns, naming the
   libraries.
-- A library's file is `lib<project>_<name>`. Code loading one by name
-  (`QPluginLoader`, deploy scripts) needs
-  `set_target_properties(<project>_<name> PROPERTIES OUTPUT_NAME <name>)`.
+- A library's file is `lib<project>_<name>`. A plugin nothing links
+  (loaded with `QPluginLoader`, `dlopen`) is a `MODULE`, named `<name>` and
+  built next to the exes. Other code loading a lib by name (deploy scripts,
+  a licence check) needs
+  `set_target_properties(${PX_TARGET} PROPERTIES OUTPUT_NAME <name>)` after
+  its `px_make_lib`.
+
+Two warnings stay on every configure until the code is fixed, on purpose:
+they mark migration debt, and nothing silences them. `LEGACY_INCLUDES`
+goes once the includes are `"<project>/<lib>/<path>"`; a header-only lib
+with `Q_OBJECT` once it is SHARED (meanwhile one consumer can list its
+headers: [Targets](targets.md)).
 
 ## Dependencies
 
 - Each fetched dep is one `px_import_dependency` in `cmake/deps.cmake`. A
   vcpkg overlay port's patches apply unchanged as `PATCH`; a dep without
   CMake gets one from a `.cmake` `PATCH` ([Dependencies](dependencies.md)).
-- System libraries (Qt, Boost, OpenSSL): `find_package()` there.
+- System libraries (Qt, Boost, OpenSSL): `find_package()` there. Qt
+  specifics: [Targets](targets.md#qt).
 - Binary-only SDKs: `px_import_prebuilt`. Files loaded at run time that
   nothing links (Qt's OpenSSL, plugins, data): `px_runtime_files`.
 - Tools a dep's build needs (nasm): `find_program(... REQUIRED)` before its
   import, or the build fails deep inside the dep.
+
+## Install
+
+The old install rules (or none) don't carry over: px installs every target
+but `NO_INSTALL` ones, and leaves out on its own a lib that only NO_INSTALL
+targets link, so an internal tool's helper libs vanish with it. Check the
+configure log's `Export` section after the first configure: it lists what is
+installed and what isn't, and why. A lib meant for other projects whose only
+user here is a NO_INSTALL tool or benchmark needs `INSTALL`. Details:
+[What is installed](install.md#what-is-installed).
 
 ## Defaults that change behaviour
 

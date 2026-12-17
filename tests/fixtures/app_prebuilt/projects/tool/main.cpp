@@ -1,3 +1,5 @@
+#include "myproj/helper/helper.hpp"
+
 int main() {
-    return 0;
+    return helper();
 }
