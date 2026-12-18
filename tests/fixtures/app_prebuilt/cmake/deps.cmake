@@ -20,3 +20,5 @@ px_import_prebuilt(missing::missing DIR sdk/missing OPTIONAL)
 # a dir without a target: two targets of their own, built by `all`.
 px_runtime_files(runtime/plugin.txt)
 px_runtime_files(runtime/samples)
+# The same into a subdir of bin/, a file and a dir.
+px_runtime_files(runtime/plugin.txt runtime/samples DESTINATION extra/data)

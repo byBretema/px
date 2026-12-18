@@ -5,9 +5,13 @@
 #               [LTO ON|OFF] [PCH <headers>] [NO_INSTALL | INSTALL]
 #               [LEGACY_INCLUDES [<subdirs>... | **]])
 #   px_make_test(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
+#   px_make_tests([DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
 #
 # DEPS: used by public headers (libs) or at all (exes); PRIVATE_DEPS: by lib
-# sources only, and left out of a SHARED lib's installed package. EXCLUDE:
+# sources only, and left out of a SHARED lib's installed package. A dep
+# prefixed windows:, linux:, macos: or unix: (not Windows) links on that OS
+# only (windows:winmm); $<COMPILE_ONLY:ns::t> and $<LINK_ONLY:ns::t> keep
+# px's wrapper of an imported dep (its INCLUDE_DIR, DEFINES). EXCLUDE:
 # globs relative to the target dir (win32/*.cpp, *_mac.cpp) left out of it,
 # headers too; a dir leaves out its whole tree. LTO: this target's own, over
 # its kind's default (on, but off for STATIC libs, whose LTO archive links
@@ -27,6 +31,11 @@
 # must build without them) and never under clang-tidy.
 # PX_TARGET, set in the caller's scope: the real target name, for target_*
 # calls (prefixed when nested, so a plain name breaks as a subproject).
+# px_make_tests (tests/CMakeLists.txt, as Cargo's tests/): each source file
+# directly in the dir is a test of its own, test_<stem> (a stem starting with
+# test_ kept), all linking DEPS. common/ (without a CMakeLists.txt) is shared:
+# its sources compiled once and linked by each, its headers included as
+# "common/<path>". Subdirs with a CMakeLists.txt stay px_make_test dirs.
 # GUI (exes): no console window on Windows (main() still the entry point), an
 # .app bundle on macOS; nothing on Linux.
 # LEGACY_INCLUDES (libs, for code being migrated; warns): its headers also as
@@ -82,7 +91,87 @@ function(px_make_test name)
   endif()
   __px_make_target(${name} EXE ${ARGN})
   add_test(NAME ${name} COMMAND ${name})
+  set_property(GLOBAL APPEND PROPERTY __px_tests_${PROJECT_NAME} ${name})
   set(PX_TARGET ${name} PARENT_SCOPE)
+endfunction()
+
+
+function(px_make_tests)
+  cmake_parse_arguments(ARG "" "LTO" "DEPS;EXCLUDE;PCH" ${ARGN})
+  set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
+  if(ARG_UNPARSED_ARGUMENTS)
+    list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
+    px_log_fatal("px_make_tests: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, EXCLUDE, LTO, PCH)")
+  endif()
+  set(options "")
+  if(DEFINED ARG_LTO OR "LTO" IN_LIST ARG_KEYWORDS_MISSING_VALUES)
+    set(options LTO "${ARG_LTO}")
+  endif()
+
+  __px_ext_patterns(patterns "${dir}" ${__source_exts})
+  file(GLOB tests CONFIGURE_DEPENDS ${patterns})
+  set(common_files "")
+  if(IS_DIRECTORY "${dir}/common" AND NOT EXISTS "${dir}/common/CMakeLists.txt")
+    __px_ext_patterns(patterns "${dir}/common" ${__source_exts} ${__header_exts})
+    file(GLOB_RECURSE common_files CONFIGURE_DEPENDS ${patterns})
+  endif()
+  # Top-level headers go with each test (or common): AUTOMOC scans sources only.
+  __px_ext_patterns(patterns "${dir}" ${__header_exts})
+  file(GLOB headers CONFIGURE_DEPENDS ${patterns})
+  foreach(glob IN LISTS ARG_EXCLUDE)
+    set(pattern "${dir}/${glob}")
+    if(IS_DIRECTORY "${pattern}")
+      string(APPEND pattern "/*")
+    endif()
+    file(GLOB_RECURSE excluded "${pattern}")
+    if(NOT excluded)
+      px_log_warning("${dir}: EXCLUDE ${glob} matches no file")
+      continue()
+    endif()
+    foreach(var tests common_files headers)
+      if(${var})
+        list(REMOVE_ITEM ${var} ${excluded})
+      endif()
+    endforeach()
+  endforeach()
+
+  set(common "")
+  set(common_sources ${common_files})
+  list(FILTER common_sources INCLUDE REGEX "\\.(${__source_ext_regex})$")
+  if(common_sources)
+    set(common ${PROJECT_NAME}_tests_common)
+    __px_make_target(${common} STATIC DEPS ${ARG_DEPS} ${options} PCH ${ARG_PCH}
+      __SOURCES ${common_files} ${headers})
+    set(headers "")
+  else()
+    list(APPEND headers ${common_files})
+  endif()
+
+  set(names "")
+  set(pch ${ARG_PCH})
+  set(first "")
+  foreach(file IN LISTS tests)
+    cmake_path(GET file STEM stem)
+    set(name test_${stem})
+    if(stem MATCHES "^test_")
+      set(name ${stem})
+    endif()
+    __px_make_target(${name} EXE DEPS ${ARG_DEPS} ${common} ${options} PCH ${pch} __SOURCES ${file} ${headers})
+    add_test(NAME ${name} COMMAND ${name})
+    set_property(GLOBAL APPEND PROPERTY __px_tests_${PROJECT_NAME} ${name})
+    list(APPEND names ${name})
+    # One PCH for all: the first test's, reused (same flags, same deps).
+    if(pch AND PX_USE_PCH AND NOT PX_USE_CLANG_TIDY)
+      set(first ${name})
+      set(pch "")
+    elseif(first)
+      target_precompile_headers(${name} REUSE_FROM ${first})
+    endif()
+  endforeach()
+  if(names)
+    list(JOIN names ", " names)
+    px_log_status("One-file tests -> ${names}")
+  endif()
 endfunction()
 
 
@@ -101,7 +190,8 @@ endmacro()
 #-------------------------------------------------------------------------------
 
 function(__px_make_target target kind)
-  cmake_parse_arguments(ARG "NO_INSTALL;INSTALL;GUI" "LTO" "DEPS;PRIVATE_DEPS;EXCLUDE;LEGACY_INCLUDES;PCH" ${ARGN})
+  # __SOURCES (px_make_tests): these files, not the dir's tree.
+  cmake_parse_arguments(ARG "NO_INSTALL;INSTALL;GUI" "LTO" "DEPS;PRIVATE_DEPS;EXCLUDE;LEGACY_INCLUDES;PCH;__SOURCES" ${ARGN})
   set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
@@ -138,11 +228,25 @@ function(__px_make_target target kind)
     set(legacy . ${ARG_LEGACY_INCLUDES})
   endif()
 
-  file(GLOB_RECURSE nested CONFIGURE_DEPENDS "${dir}/*/CMakeLists.txt")
-  __px_ext_patterns(patterns "${dir}" ${__source_exts})
-  file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${patterns})
-  __px_ext_patterns(patterns "${dir}" ${__header_exts})
-  file(GLOB_RECURSE headers CONFIGURE_DEPENDS ${patterns})
+  if(DEFINED ARG___SOURCES)
+    set(sources ${ARG___SOURCES})
+    list(FILTER sources INCLUDE REGEX "\\.(${__source_ext_regex})$")
+    set(headers ${ARG___SOURCES})
+    list(FILTER headers EXCLUDE REGEX "\\.(${__source_ext_regex})$")
+    set(nested "")
+    set(ARG_EXCLUDE "")
+  else()
+    file(GLOB_RECURSE nested CONFIGURE_DEPENDS "${dir}/*/CMakeLists.txt")
+    __px_ext_patterns(patterns "${dir}" ${__source_exts})
+    file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${patterns})
+    __px_ext_patterns(patterns "${dir}" ${__header_exts})
+    file(GLOB_RECURSE headers CONFIGURE_DEPENDS ${patterns})
+    # Icon, version info: Windows binaries only, ignored elsewhere.
+    if(WIN32 AND kind MATCHES "^(EXE|SHARED|MODULE)$")
+      file(GLOB_RECURSE rc CONFIGURE_DEPENDS "${dir}/*.rc")
+      list(APPEND sources ${rc})
+    endif()
+  endif()
   foreach(glob IN LISTS ARG_EXCLUDE)
     set(pattern "${dir}/${glob}")
     if(IS_DIRECTORY "${pattern}")
@@ -190,7 +294,9 @@ function(__px_make_target target kind)
     add_library(${target} ${kind} ${sources} ${headers})
   endif()
   # The dir's one target, for px_runtime_files(GENERATED).
-  set_property(DIRECTORY PROPERTY __px_target ${target})
+  if(NOT DEFINED ARG___SOURCES)
+    set_property(DIRECTORY PROPERTY __px_target ${target})
+  endif()
   set_property(TARGET ${target} PROPERTY __px_no_install ${ARG_NO_INSTALL})
   set_property(TARGET ${target} PROPERTY __px_install ${ARG_INSTALL})
   if(NOT kind STREQUAL "HEADER_ONLY")
@@ -296,7 +402,8 @@ function(__px_check_moc_headers target headers)
   endforeach()
   if(found)
     list(JOIN found ", " found)
-    px_log_warning("${target}: header-only, but with Q_OBJECT, Q_GADGET or Q_NAMESPACE in ${found}, "
+    __px_log_warning_once(moc_${target} "${target}: header-only, with Q_OBJECT, Q_GADGET or Q_NAMESPACE in ${found}"
+      "${target}: header-only, but with Q_OBJECT, Q_GADGET or Q_NAMESPACE in ${found}, "
       "and AUTOMOC never runs on a header-only (INTERFACE) lib: only a target listing them in its "
       "own sources gets their meta-objects, each its own copy (signals and qobject_cast compare "
       "them). Make it SHARED, so one lib owns the moc output (STATIC would copy it into every "
@@ -305,14 +412,41 @@ function(__px_check_moc_headers target headers)
 endfunction()
 
 
-# Through the px wrapper even when the dep owns the ns::target name.
+# Through the px wrapper even when the dep owns the ns::target name, also
+# inside $<COMPILE_ONLY:> and $<LINK_ONLY:>. An OS prefix (windows:winmm)
+# links on that OS only.
 function(__px_link_deps target scope)
   foreach(dep IN LISTS ARGN)
+    set(os "")
+    # linux:${CMAKE_DL_LIBS} where it's empty: nothing to link.
+    if(dep MATCHES "^(windows|linux|macos|unix):$")
+      continue()
+    elseif(dep MATCHES "^(windows|linux|macos|unix):([^:].*)$")
+      set(os ${CMAKE_MATCH_1})
+      set(dep "${CMAKE_MATCH_2}")
+    endif()
+    set(wrap "")
+    if(dep MATCHES "^\\$<(COMPILE_ONLY|LINK_ONLY):([^<>$]+)>$")
+      set(wrap ${CMAKE_MATCH_1})
+      set(dep "${CMAKE_MATCH_2}")
+    endif()
     __px_dep_wrapper(wrapper ${dep})
     if(TARGET ${wrapper})
       set(dep ${wrapper})
     endif()
-    target_link_libraries(${target} ${scope} ${dep})
+    if(wrap)
+      set(dep "$<${wrap}:${dep}>")
+    endif()
+    if(os STREQUAL "windows")
+      set(dep "$<$<PLATFORM_ID:Windows>:${dep}>")
+    elseif(os STREQUAL "linux")
+      set(dep "$<$<PLATFORM_ID:Linux>:${dep}>")
+    elseif(os STREQUAL "macos")
+      set(dep "$<$<PLATFORM_ID:Darwin>:${dep}>")
+    elseif(os STREQUAL "unix")
+      set(dep "$<$<NOT:$<PLATFORM_ID:Windows>>:${dep}>")
+    endif()
+    target_link_libraries(${target} ${scope} "${dep}")
   endforeach()
 endfunction()
 
@@ -453,6 +587,7 @@ endfunction()
 # exe's bundle, at the subdir it has in bin/ (bin/plugins/x.so is
 # <app>.app/Contents/PlugIns/plugins/x.so). Off macOS, GUI exes are plain.
 function(__px_bundle_modules project)
+  set(__px_deferred ON)
   get_property(targets GLOBAL PROPERTY __px_export_${project})
   __px_bundles(bundles ${targets})
   if(NOT bundles)
@@ -524,6 +659,8 @@ endfunction()
 # code loading it by name needs; visibility, when shared libs could disagree
 # on an inline function's static locals; one nudge for all LEGACY_INCLUDES.
 function(__px_targets_summary project)
+  set(__px_deferred ON)
+  __px_write_target_list(${project})
   get_property(targets GLOBAL PROPERTY __px_export_${project})
   set(lines "")
   set(shared 0)
@@ -587,10 +724,38 @@ function(__px_targets_summary project)
   endif()
   if(legacy)
     list(JOIN legacy ", " legacy)
-    px_log_warning("LEGACY_INCLUDES on ${legacy}: targets linking them can include their headers as "
+    __px_log_warning_once(legacy_includes "LEGACY_INCLUDES on ${legacy}"
+      "LEGACY_INCLUDES on ${legacy}: targets linking them can include their headers as "
       "\"<lib>/<path>\" and \"<path>\", names other libs can shadow, which installed headers don't "
       "have. Move to \"${project}/<lib>/<path>\" and drop it.")
   endif()
+endfunction()
+
+
+# <build>/px_targets.txt, read by `px list`: what this configure really
+# made, one "<exe|lib|test> <name> [<lib kind>]" per line. Top level only.
+function(__px_write_target_list project)
+  if(NOT project STREQUAL CMAKE_PROJECT_NAME)
+    return()
+  endif()
+  get_property(targets GLOBAL PROPERTY __px_export_${project})
+  get_property(tests GLOBAL PROPERTY __px_tests_${project})
+  set(out "")
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    if(type STREQUAL "EXECUTABLE")
+      string(APPEND out "exe ${target}\n")
+    else()
+      get_target_property(name ${target} EXPORT_NAME)
+      string(REGEX REPLACE "_LIBRARY$" "" type "${type}")
+      string(REPLACE "INTERFACE" "HEADER_ONLY" type "${type}")
+      string(APPEND out "lib ${name} ${type}\n")
+    endif()
+  endforeach()
+  foreach(test IN LISTS tests)
+    string(APPEND out "test ${test}\n")
+  endforeach()
+  file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/px_targets.txt" CONTENT "${out}")
 endfunction()
 
 
@@ -691,6 +856,7 @@ endfunction()
 # Static deps' symbols (fmt) stay private to the shared lib, so they can't
 # clash with a consumer's copies. MSVC DLLs export only dllexport'd ones.
 function(__px_hide_static_deps target)
+  set(__px_deferred ON)
   if(MSVC)
     return()
   endif()

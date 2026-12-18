@@ -11,7 +11,7 @@ cmake/deps.cmake      the third-party dependencies, one block each
 cmake/deps.lock       the commit each one resolved to (written by configure)
 cmake/patches/        local changes to dependencies
 projects/<name>/      one target per directory: an exe or a lib
-tests/<name>/         one test per directory
+tests/*.cpp           one test per file (tests/common/ shared), or tests/<name>/
 vendor/               third-party code you copy in (on the include path)
 .github/workflows/    CI: GCC and Clang, ASan, UBSan, warnings as errors, format
 
@@ -51,7 +51,11 @@ first of:
    `__px_version` in `cmake/px/px.cmake` (the release of its `cmake/px/`);
 3. `PX_GIT_TAG` (default `v<version>`) of `PX_GIT_REPOSITORY`, fetched once into
    the deps dir as `px-<tag>`. A fetched copy is never updated, so the tag
-   must not move.
+   must not move. The `px` command, installed from that tag of that repo,
+   ships the same `framework/`: `px init` and the first `px` command that
+   configures copy it there instead, so a project on the installed release
+   fetches nothing, and plain `cmake --preset` finds that copy too. A
+   `PX_DEPS_DIR` set only in a preset isn't seen by `px`: that dir fetches.
 
 ## Upgrading px
 
@@ -87,7 +91,7 @@ changes (the CHANGELOG lists them).
 From 1.0 on, a release keeps working with the projects of an older one of the
 same major. What that covers:
 - functions: `px_pre_project`, `px_post_project`, `px_make_exe`,
-  `px_make_lib`, `px_make_test`, `px_setup_testing`, `px_setup_export`,
+  `px_make_lib`, `px_make_test`, `px_make_tests`, `px_setup_testing`, `px_setup_export`,
   `px_import_dependency`, `px_import_prebuilt`, `px_dep_source_dir`,
   `px_runtime_files`, with their keywords
   (`DEPS`, `PRIVATE_DEPS`, `EXCLUDE`, `LTO`, `NO_INSTALL`, `GUI`,

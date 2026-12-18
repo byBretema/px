@@ -39,6 +39,8 @@ elseif(CASE STREQUAL "shared_plain")
 elseif(CASE STREQUAL "generated_unwritten")
   # No add_custom_command writes it.
   px_runtime_files(GENERATED shaders/blit.spv OUTPUT_VARIABLE spv)
+elseif(CASE STREQUAL "runtime_destination_outside")
+  px_runtime_files(CMakeLists.txt DESTINATION ../etc)
 elseif(CASE STREQUAL "export_header")
   add_subdirectory(export_header)
 elseif(CASE STREQUAL "no_install_needed")
