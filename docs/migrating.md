@@ -20,15 +20,35 @@ Expect these, each covered below:
 - Files the old lists left out are compiled: `EXCLUDE` them.
 - Code that finds files by name or by what sits next to the exe: library
   file names (`OUTPUT_NAME`), the output layout.
+- An old export macro switched by a define the old build set
+  (`SKCORE_LIBRARY`): point it at px's instead of setting the define, in
+  the lib's existing macro header:
+
+  ```cpp
+  #include "myproj/core/export.hpp"
+  #define CORE_EXPORT MYPROJ_CORE_API  // was: #ifdef CORE_LIBRARY ... Q_DECL_EXPORT
+  ```
+
+  `MYPROJ_CORE_API` exports while the lib builds, imports elsewhere, and is
+  empty for a STATIC one.
+- Tests compiling an exe's `.cpp` files again (`../../projects/app/x.cpp`):
+  move the exe's logic into a lib, keep a thin `main.cpp`, and link the lib.
+  Recompiling a SHARED lib's files into a test that also links it gives two
+  copies of its statics.
+- Per-OS blocks (`if(WIN32) target_sources(... app.rc)`, `set(os_libs ...)`)
+  go: `.rc` files are globbed on Windows, system libs take an OS prefix
+  (`windows:winmm`, [Targets](targets.md)).
 
 ## Layout
 
 - `px init <name>` in a new directory, or `px init --force` in the old one
   (`--name <name>` when the directory's name isn't the project's): its own
   files are kept and listed, for merging the template's in by hand.
-- One target per directory under `projects/`, one test per directory under
-  `tests/` (`px new <name> --test` makes one). Nested test trees flatten into names
-  (`tests/core/math/geo.cpp` becomes `tests/core_math_geo/`). A
+- One target per directory under `projects/`. One-file tests go straight
+  into `tests/` (`px_make_tests`, one deps list for all, `tests/common/`
+  shared; `px new <name> --test` makes one), a test with its own deps into
+  a directory (`px_make_test`). Nested test trees flatten into names
+  (`tests/core/math/geo.cpp` becomes `tests/core_math_geo.cpp`). A
   `CMakeLists.txt` inside a target's tree (a standalone tool in a docs
   folder) stops configure: move it out, make it a test, or `EXCLUDE` its
   directory.
@@ -62,8 +82,10 @@ Expect these, each covered below:
   `set_target_properties(${PX_TARGET} PROPERTIES OUTPUT_NAME <name>)` after
   its `px_make_lib`.
 
-Two warnings stay on every configure until the code is fixed, on purpose:
-they mark migration debt, and nothing silences them. `LEGACY_INCLUDES`
+Two warnings stay until the code is fixed, on purpose: they mark migration
+debt, and nothing silences them. Each prints in full on a build dir's first
+configure and when its text changes, then as one `px warning:` line
+(`--fresh` shows it in full again). `LEGACY_INCLUDES`
 goes once the includes are `"<project>/<lib>/<path>"`; a header-only lib
 with `Q_OBJECT` once it is SHARED (meanwhile one consumer can list its
 headers: [Targets](targets.md)).

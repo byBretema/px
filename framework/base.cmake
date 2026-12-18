@@ -14,7 +14,7 @@ set(__base_dir ${CMAKE_CURRENT_LIST_DIR})
 # later releases will be gated on it.
 macro(px_pre_project)
 
-  __px_log_level_to_notice()
+  __px_log_level_to(NOTICE)
 
   cmake_parse_arguments(__px_pre "" "PX_VERSION" "" ${ARGN})
   if(__px_pre_UNPARSED_ARGUMENTS)
@@ -98,9 +98,9 @@ macro(px_post_project)
 
   include(${__base_dir}/utils/importer.cmake)
   if(PX_DEPS_WARNINGS)
-    px_log_status("Compiler warnings of deps -> shown (PX_DEPS_WARNINGS)")
+    px_log_status("Warnings and messages of deps -> shown (PX_DEPS_WARNINGS)")
   else()
-    px_log_status("Compiler warnings of deps -> hidden (-D PX_DEPS_WARNINGS=ON shows them)")
+    px_log_status("Warnings and messages of deps -> hidden, errors shown (-D PX_DEPS_WARNINGS=ON shows them)")
   endif()
   include(${PROJECT_SOURCE_DIR}/cmake/deps.cmake OPTIONAL)
 

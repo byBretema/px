@@ -22,10 +22,15 @@ px_make_test(test_util DEPS myproj::util)
   files. Consumers don't see them, and a SHARED lib's private deps don't ship
   in its installed package.
 - A target sees only what it lists: no dep reaches a target by accident.
-- System libraries without a target go in by name: `PRIVATE_DEPS winmm`
-  (on Windows only: inside `if(WIN32)`). For `dlopen`/`dladdr` list
-  `${CMAKE_DL_LIBS}`: glibc before 2.34 needs it, and it's empty on macOS
-  and Windows. A SHARED lib missing one fails its own link
+- System libraries without a target go in by name. An OS prefix links one
+  on that OS only: `PRIVATE_DEPS windows:winmm windows:dxgi macos:"-framework Cocoa"`
+  (`windows:`, `linux:`, `macos:`, `unix:` = not Windows). For
+  `dlopen`/`dladdr` list `linux:${CMAKE_DL_LIBS}`: glibc before 2.34 needs
+  it, and it's empty on macOS and Windows.
+- `$<COMPILE_ONLY:fmt::fmt>` (its headers and defines, no linking: a plugin
+  using its host's interface, a PCH including a dep) and
+  `$<LINK_ONLY:fmt::fmt>` work in `DEPS`/`PRIVATE_DEPS` with an imported
+  dep's `INCLUDE_DIR` and `DEFINES` kept. A SHARED lib missing one fails its own link
   (`--no-undefined`, Linux; Windows and macOS do the same by default), not
   the exe's. Rare: a SHARED lib meant to use symbols it doesn't link (an
   `LD_PRELOAD` hook, a callback the app defines) adds
@@ -66,6 +71,8 @@ px_make_test(test_util DEPS myproj::util)
   ones from its own root (`"geo/vec.hpp"`) work too: its directory is on
   its private include path. `verify_headers` builds each public header on
   its own.
+- On Windows, `.rc` files in an exe's, SHARED or MODULE lib's directory
+  (icon, version info) are compiled into it; other OSes ignore them.
 - `EXCLUDE <globs>` leaves files out, headers too: globs relative to the
   target directory (`*_mac.cpp`, `win32/*.cpp`), and a directory leaves out
   its whole tree. For another platform's sources:
@@ -161,8 +168,24 @@ px_make_test(test_util DEPS myproj::util)
   copy): then export what the test uses instead.
 - New directories must be added to `projects/CMakeLists.txt`
   (`add_subdirectory(<name>)`); `px new` does it for
-  you. Tests are one per directory too, `tests/test_<name>/`:
-  `px new <name> --test` writes one and lists it in `tests/CMakeLists.txt`.
+  you.
+- Tests, as Cargo's `tests/`: each source file directly in `tests/` is a
+  test of its own, `test_<stem>` (`geo.cpp` is `test_geo`; a stem starting
+  with `test_` stays as it is), all linking the deps `px_make_tests` lists
+  once in `tests/CMakeLists.txt`:
+
+  ```cmake
+  px_make_tests(DEPS myproj::util myproj::geo)
+  ```
+
+  `tests/common/` holds what they share: its sources are compiled once and
+  linked by each test, its headers included as `"common/<file>"`. Each test
+  links every lib listed, used or not; a static lib adds only the code a test
+  calls, a SHARED one is loaded at its start. A test needing other deps or
+  its own files gets a directory, `tests/test_<name>/` with `px_make_test`,
+  listed in `tests/CMakeLists.txt` (`add_subdirectory(test_<name>)`).
+  `px new <name> --test` writes a one-file test, `tests/test_<name>.cpp`
+  (adding `px_make_tests()` to `tests/CMakeLists.txt` when it's missing).
 
 What every target gets without asking:
 
@@ -190,6 +213,10 @@ or to the consumers of your installed libraries (except the C++ standard).
   `qt_standard_project_setup()` after `px_post_project()`. px has set the
   output dirs and install RPATH by then, so Qt keeps them (it only adds
   `$ORIGIN` to the RPATH); it turns on `AUTOMOC` and `AUTOUIC`.
+- On Windows the Qt DLLs a target links (`Qt6Core.dll`) are copied next to
+  each exe and shared lib at build, as for every shared dep: a `POST_BUILD`
+  copy of them goes. Plugins and QML modules Qt loads at run time aren't
+  linked: `windeployqt` or Qt's deploy script ships them.
 - Qt's own commands take the real target, after its `px_make_*`:
   `qt_add_qml_module(${PX_TARGET} URI MyProj.Util QML_FILES Main.qml)`. A
   lib's is `<project>_<name>`, so its QML plugin target is

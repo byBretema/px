@@ -102,6 +102,7 @@ endfunction()
 
 # Deferred to the end of the top-level dir: every target exists by then.
 function(__px_coverage_target)
+  set(__px_deferred ON)
 
   get_property(targets GLOBAL PROPERTY __px_coverage_targets)
   get_property(reported GLOBAL PROPERTY __px_coverage_reported)

@@ -3,6 +3,42 @@
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
 
+## Unreleased
+
+New:
+- One-file tests, as Cargo's `tests/`: `px_make_tests(DEPS ...)` in
+  `tests/CMakeLists.txt` makes each source file there a test of its own
+  (`test_<stem>`), all linking those deps; `tests/common/` is compiled once
+  and linked by each. New projects' `tests/CMakeLists.txt` calls it, and
+  `px new <name> --test` writes `tests/test_<name>.cpp` (adding the call
+  when missing) instead of a directory; test directories (`px_make_test`)
+  still work.
+- `px_runtime_files(... DESTINATION <subdir>)`: files and dirs go under
+  `bin/<subdir>/`, built and installed, instead of `bin/` itself.
+- An OS prefix in `DEPS`/`PRIVATE_DEPS` (`windows:winmm`, `linux:`,
+  `macos:`, `unix:`) links a dep on that OS only.
+- `.rc` files are globbed into exes, SHARED and MODULE libs on Windows.
+- `$<COMPILE_ONLY:ns::t>` and `$<LINK_ONLY:ns::t>` in `DEPS` keep px's
+  wrapper of an imported dep (its `INCLUDE_DIR`, `DEFINES`).
+
+Changed:
+- Warnings px raises at the end of configure (`LEGACY_INCLUDES`, options
+  set after `px_post_project()`) print as one `px warning:` line, without a
+  call stack that only named px's own files. The `LEGACY_INCLUDES` and
+  header-only `Q_OBJECT` warnings print in full on a build dir's first
+  configure and when their text changes, then as one line.
+- A dep's configure prints only its errors; `PX_DEPS_WARNINGS` shows its
+  messages and warnings too.
+- `px list` reads what the last configure made (`<build>/px_targets.txt`:
+  lib kinds, no target a `return()` skipped); before one, the
+  CMakeLists.txt text, and says so.
+
+Fixed:
+- A project's first configure no longer fetches px from its git repo when
+  the installed `px` is that release: `px init` and the first `px` command
+  that configures copy the `framework/` the command ships into
+  `.deps/px-v<version>`, where plain `cmake --preset` finds it too.
+
 ## 0.9.1
 
 From the 0.9.0 field report of the same Qt application.

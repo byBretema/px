@@ -42,9 +42,11 @@ How sources are handled:
 - `px_dep_source_dir(<ns>::<target> <var>)` gives the dep's (patched)
   checkout, for headers outside its `INCLUDE_DIR`:
   `target_include_directories(<target> SYSTEM PRIVATE "${<var>}/code")`.
-- A dep builds without compiler warnings: they're its own, not yours to
-  fix (`-isystem` hides them only in its headers your code includes).
-  `-D PX_DEPS_WARNINGS=ON` shows them, to debug a dep.
+- A dep builds without compiler warnings, and its configure prints only its
+  errors: they're its own, not yours to fix (`-isystem` hides them only in
+  its headers your code includes). `-D PX_DEPS_WARNINGS=ON` shows both, to
+  debug a dep or see what it left out (SVT-AV1 without nasm builds without
+  its assembly, and says so only there).
 - A dep's CMake can't change your targets: cache entries it sets that would
   reach them (a `CACHE FORCE` of `CMAKE_CXX_FLAGS`, a `CMAKE_CXX_STANDARD`)
   are undone, and the configure log warns, naming the dep.
@@ -99,7 +101,7 @@ endif()
 |---|---|
 | `DIR` | The library's root, relative to the project or absolute. |
 | `INCLUDE_DIR` | Its include dir, relative to `DIR` (default `include`): one, the root its docs include from. |
-| `LIB` | The library file, relative to `DIR`: `.so`/`.dylib` shared, `.a`/`.lib` static, the import `.lib` with `DLL`. None: headers only. |
+| `LIB` | The library file, relative to `DIR`: `.so`/`.dylib` shared, `.a`/`.lib` static, the import `.lib` with `DLL`. None: headers only. An import `.lib` whose DLL the SDK's own installer puts on `PATH`: `LIB` only, and px neither copies nor installs a DLL. |
 | `DLL` | Windows: the DLL, relative to `DIR`. |
 | `DEFINES` | Preprocessor definitions for targets using it. |
 | `OPTIONAL` | A missing `DIR` is skipped: no target, so guard its users with `if(TARGET ndi::ndi)`. |
@@ -127,7 +129,10 @@ px_runtime_files("${OPENSSL_ROOT_DIR}/bin/libssl-3-x64.dll" "${OPENSSL_ROOT_DIR}
 ```
 
 A directory goes as a whole (`px_runtime_files(SampleProject)`: `bin/SampleProject/`);
-a file added to it is picked up by the next build. A file a build step
+a file added to it is picked up by the next build. `DESTINATION <subdir>`
+puts them under `bin/<subdir>/` instead, in the build and install trees
+(`px_runtime_files(third_party/fonts/ui.ttf DESTINATION fonts)`:
+`bin/fonts/ui.ttf`; a directory as `bin/<subdir>/<dir>/`). A file a build step
 writes is no source px can copy: `GENERATED <path> OUTPUT_VARIABLE <var>`
 gives the path the step writes, puts the file at `<path>` in the exes' dir
 (`bin/<config>/` with a multi-config generator), builds it with the directory's target

@@ -46,6 +46,7 @@ endmacro()
 # options are read during it; PX_WARNINGS* per target, so the set() would
 # win over -D and px's flags for the targets made after it.
 function(__px_late_options)
+  set(__px_deferred ON)
   get_property(names GLOBAL PROPERTY __px_options)
   list(REMOVE_DUPLICATES names)
   set(late "")
@@ -88,7 +89,7 @@ __px_option(PX_USE_LTO BOOL ON "LTO in Release and RelWithDebInfo")
 # Empty: $PX_DEPS_DIR, else .deps; read once, as the build dir's first value.
 __px_option(PX_DEPS_DIR        PATH   ""                "Where dependency sources are fetched")
 __px_option(PX_DEPS_BUILD_TYPE STRING Release           "Build type of dependencies (single-config generators only)")
-__px_option(PX_DEPS_WARNINGS   BOOL   OFF               "Deps' own compiler warnings (hidden: -w, /w)")
+__px_option(PX_DEPS_WARNINGS   BOOL   OFF               "Deps' own warnings and messages: compiler (hidden: -w, /w) and configure (errors only)")
 
 if(NOT PX_DEPS_DIR AND NOT "$ENV{PX_DEPS_DIR}" STREQUAL "")
   set(PX_DEPS_DIR "$ENV{PX_DEPS_DIR}" CACHE PATH "" FORCE)

@@ -66,7 +66,7 @@ if(NOT line STREQUAL "set(__px_version ${PX_VERSION})")
   message(FATAL_ERROR "px upgrade left cmake/px/px.cmake at '${line}', not ${PX_VERSION}")
 endif()
 # The format check: template_compat_format, as CI's compiler jobs lack the pinned clang-format.
-foreach(args "new util --static" "new app" "build" "run app" "build --strict" "test" "list")
+foreach(args "new util --static" "new app" "new geo --test" "build" "run app" "build --strict" "test" "list")
   separate_arguments(args)
   run("${PX}" ${args})
 endforeach()

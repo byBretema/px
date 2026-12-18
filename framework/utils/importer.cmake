@@ -256,7 +256,7 @@ endfunction()
 
 
 #-------------------------------------------------------------------------------
-# px_runtime_files(<files or dirs>...)
+# px_runtime_files(<files or dirs>... [DESTINATION <subdir>])
 # px_runtime_files(GENERATED <path> OUTPUT_VARIABLE <var>)
 #
 # Files the app loads at run time that nothing links (Qt's OpenSSL, plugins,
@@ -265,6 +265,7 @@ endfunction()
 # installed into bin/. A dir goes as a whole (bin/<dir>/), its files tracked
 # at configure: an added file needs no reconfigure by hand. Top-level project
 # only for install, as px_setup_export.
+# DESTINATION: into bin/<subdir>/ instead (fonts/, a dir as bin/<subdir>/<dir>/).
 # GENERATED: a file a build step writes (a compiled shader). <var> is the
 # path for that step's add_custom_command(OUTPUT), which must be in the same
 # CMakeLists.txt (configure stops without it): bin/<path> itself, or with
@@ -283,12 +284,28 @@ function(px_runtime_files)
     set(${__px_out} "${${__px_out}}" PARENT_SCOPE)
     return()
   endif()
+  cmake_parse_arguments(ARG "" "DESTINATION" "" ${ARGN})
+  if("DESTINATION" IN_LIST ARG_KEYWORDS_MISSING_VALUES OR NOT ARG_UNPARSED_ARGUMENTS)
+    px_log_fatal("px_runtime_files(<files or dirs>... [DESTINATION <subdir>]), got '${ARGN}'")
+  endif()
+  set(dest "${CMAKE_INSTALL_BINDIR}")
+  set(prefix "")
+  __px_runtime_dir(runtime)
+  if(DEFINED ARG_DESTINATION)
+    if(IS_ABSOLUTE "${ARG_DESTINATION}" OR ARG_DESTINATION MATCHES "(^|/)\\.\\.(/|$)")
+      px_log_fatal("px_runtime_files: DESTINATION takes a dir in the exes' dir (fonts), got '${ARG_DESTINATION}'")
+    endif()
+    cmake_path(NORMAL_PATH ARG_DESTINATION)
+    string(REGEX REPLACE "/+$" "" ARG_DESTINATION "${ARG_DESTINATION}")
+    set(runtime "${runtime}/${ARG_DESTINATION}")
+    set(dest "${dest}/${ARG_DESTINATION}")
+    set(prefix "${ARG_DESTINATION}/")
+  endif()
   set(files "")
   set(dirs "")
   set(names "")
   set(outputs "")
-  __px_runtime_dir(runtime)
-  foreach(path IN LISTS ARGN)
+  foreach(path IN LISTS ARG_UNPARSED_ARGUMENTS)
     cmake_path(ABSOLUTE_PATH path BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
     if(NOT EXISTS "${path}")
       px_log_fatal("px_runtime_files: no such file or dir: ${path}")
@@ -296,13 +313,13 @@ function(px_runtime_files)
     cmake_path(GET path FILENAME name)
     if(IS_DIRECTORY "${path}")
       list(APPEND dirs "${path}")
-      list(APPEND names "${name}/")
+      list(APPEND names "${prefix}${name}/")
       file(GLOB_RECURSE copies CONFIGURE_DEPENDS RELATIVE "${path}" "${path}/*")
       set(base "${path}")
       set(out_base "${runtime}/${name}")
     else()
       list(APPEND files "${path}")
-      list(APPEND names "${name}")
+      list(APPEND names "${prefix}${name}")
       set(copies "${name}")
       cmake_path(GET path PARENT_PATH base)
       set(out_base "${runtime}")
@@ -318,10 +335,10 @@ function(px_runtime_files)
   # PROGRAMS: executable bits kept for tools; harmless on the rest.
   if(PROJECT_IS_TOP_LEVEL)
     if(files)
-      install(PROGRAMS ${files} DESTINATION ${CMAKE_INSTALL_BINDIR})
+      install(PROGRAMS ${files} DESTINATION ${dest})
     endif()
     if(dirs)
-      install(DIRECTORY ${dirs} DESTINATION ${CMAKE_INSTALL_BINDIR} USE_SOURCE_PERMISSIONS)
+      install(DIRECTORY ${dirs} DESTINATION ${dest} USE_SOURCE_PERMISSIONS)
     endif()
   endif()
   list(JOIN names ", " names)
@@ -339,6 +356,7 @@ endfunction()
 # directory. The dir's target (one per dir) depends on it; without one (or a
 # header-only one), `all` builds it.
 function(__px_attach_runtime files)
+  set(__px_deferred ON)
   get_property(count GLOBAL PROPERTY __px_runtime_files_n)
   if(count STREQUAL "")
     set(count 0)
@@ -395,6 +413,7 @@ endmacro()
 
 # End of the caller's dir: a rule must write the file.
 function(__px_attach_generated written file var)
+  set(__px_deferred ON)
   get_source_file_property(generated "${written}" GENERATED)
   if(NOT generated)
     px_log_fatal("px_runtime_files(GENERATED): nothing writes ${written}. Add the step that does, "
@@ -569,6 +588,7 @@ endfunction()
 # Deferred to the end of the top-level configure: nested px projects import
 # their deps after the parent's deps.cmake. Rewritten only when it changes.
 function(__px_write_lock file)
+  set(__px_deferred ON)
   get_property(lines GLOBAL PROPERTY __px_lock_out)
   if(NOT lines AND NOT EXISTS "${file}")
     return()
@@ -628,7 +648,13 @@ function(__px_build_dep qualified fetch_id src build_type)
     set(__px_was_${var} "$CACHE{${var}}")
   endforeach()
 
-  __px_log_level_to_notice()
+  # Its configure says only its errors, unless PX_DEPS_WARNINGS (CMake's own
+  # deprecation notes about its CMakeLists.txt aren't message()s: they stay).
+  if(PX_DEPS_WARNINGS)
+    __px_log_level_to(NOTICE)
+  else()
+    __px_log_level_to(ERROR)
+  endif()
   FetchContent_MakeAvailable(${fetch_id})
   __px_log_level_restore()
   __px_quiet_dep("${${fetch_id}_SOURCE_DIR}")

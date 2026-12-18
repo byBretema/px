@@ -58,6 +58,9 @@ these setups in them, named after what they check:
   lib and an exe
   from `new_target.cmake`; its first configure fetches px at its tag from a
   local git repo of this checkout, then it builds, headers checked;
+  `new_project_seed_*`: px installed by uv from that repo's tag, whose
+  `px init` and `px config` copy its own `framework/` into `.deps/`
+  (nothing fetched);
 - `template_compat`: a project from the latest released template of this
   px's major (minor in 0.x), upgraded by `px upgrade` to this checkout, then
   driven by `px` (a lib and an exe from `px new`, build, run, strict build,

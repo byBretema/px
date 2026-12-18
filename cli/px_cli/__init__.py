@@ -19,12 +19,13 @@ from typing import NoReturn
 
 VERSION = distribution("px-cli").version
 UPSTREAM = "https://github.com/byBretema/px.git"
-# template/, docs/ and CHANGELOG.md, copied into the package when it's built
-# (pyproject.toml); an editable install uses the checkout's.
+# template/, docs/, framework/ and CHANGELOG.md, copied into the package when
+# it's built (pyproject.toml); an editable install uses the checkout's.
 HERE = Path(__file__).parent
 SHIPPED = HERE if (HERE / "template").is_dir() else HERE.parents[1]
 TEMPLATE = SHIPPED / "template"
 DOCS = SHIPPED / "docs"
+FRAMEWORK = SHIPPED / "framework"
 
 # Flag -> cache option. Given ones reconfigure; the build dir's cache keeps
 # them until given again. CMake rejects bad combinations.
@@ -79,6 +80,49 @@ def git():
     return shutil.which("git") or die("git not found: px needs it")
 
 
+def origin():
+    """PEP 610's record of where uv installed px from: a git repo at a tag."""
+    try:
+        return json.loads(distribution("px-cli").read_text("direct_url.json") or "{}")
+    except ValueError:
+        return {}
+
+
+def repository(loader):
+    """The git repo a project's cmake/px/px.cmake fetches px from."""
+    repo = os.environ.get("PX_GIT_REPOSITORY")
+    if not repo:
+        m = re.search(r"\n  set\(PX_GIT_REPOSITORY ([^)\n]+)\)", loader)
+        repo = m.group(1) if m else UPSTREAM
+    return repo
+
+
+def repo_key(url):
+    return re.sub(r"(\.git)?/*$", "", url.removeprefix("git+"))
+
+
+def seed(root, loader):
+    """A project's first configure loads px from <deps>/px-v<version>, fetched
+    there if missing (cmake/px/px.cmake). Installed from that tag of that repo,
+    this px ships the same framework/: copied there, nothing is fetched, and
+    plain `cmake --preset` finds it too."""
+    if os.environ.get("PX_DIR") or pinned(loader) != VERSION or not (FRAMEWORK / "pxConfig.cmake").is_file():
+        return
+    installed = origin()
+    if (installed.get("vcs_info", {}).get("requested_revision") != f"v{VERSION}"
+            or repo_key(installed.get("url", "")) != repo_key(repository(loader))):
+        return
+    dest = Path(os.environ.get("PX_DEPS_DIR") or root / ".deps") / f"px-v{VERSION}"
+    if (dest / "framework/pxConfig.cmake").is_file():
+        return
+    # Beside it first: a configure never finds half a copy.
+    tmp = dest.with_name(dest.name + ".seed")
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(FRAMEWORK, tmp / "framework")
+    shutil.rmtree(dest, ignore_errors=True)
+    tmp.rename(dest)
+
+
 class Project:
     def __init__(self, args):
         self.args = args
@@ -116,12 +160,8 @@ class Project:
             print(f"px: this project is on px {version}, this px is {VERSION}; uvx (uv) runs the matching one",
                   file=sys.stderr)
             return
-        repo = os.environ.get("PX_GIT_REPOSITORY")
-        if not repo:
-            m = re.search(r"\n  set\(PX_GIT_REPOSITORY ([^)\n]+)\)", self.loader)
-            repo = m.group(1) if m else UPSTREAM
         os.environ["PX_CLI_DELEGATED"] = "1"
-        cmd = [uvx, "--from", f"git+{repo}@v{version}", "px", *argv]
+        cmd = [uvx, "--from", f"git+{repository(self.loader)}@v{version}", "px", *argv]
         sys.exit(subprocess.run(cmd).returncode)
 
     @property
@@ -164,6 +204,7 @@ class Project:
         if (not always and self.preset == preset and build_dir and (Path(build_dir) / "CMakeCache.txt").is_file()
                 and not self.checks() and not self.fresh()):
             return
+        seed(self.root, self.loader)
         banner("CONFIG")
         call(["cmake", "-S", self.root, "--preset", self.preset, *self.checks(), *self.fresh()], cwd=self.root)
 
@@ -220,6 +261,17 @@ class Project:
             return ["-k"]
         die(f"-k: not known for the {generator or 'unknown'} generator: pass its own flag after `--`")
 
+    def tests(self):
+        """tests/<name>/ dirs, and with px_make_tests each source file in tests/."""
+        tests = self.root / "tests"
+        names = [d.parent.name for d in tests.glob("*/CMakeLists.txt")]
+        cml = tests / "CMakeLists.txt"
+        if cml.is_file() and "px_make_tests(" in cml.read_text(errors="replace"):
+            for f in tests.iterdir():
+                if f.suffix in (".cpp", ".cc", ".cxx", ".c"):
+                    names.append(f.stem if f.stem.startswith("test_") else f"test_{f.stem}")
+        return sorted(names)
+
     def names(self, pattern):
         """Dirs under projects/ whose CMakeLists.txt holds pattern."""
         out = []
@@ -237,9 +289,17 @@ def cmd_list(p, args, rest):
         if items:
             print(f"{title}:\n" + "".join(f"    {i}\n" for i in items))
 
-    section("Executables (px run <name>)", p.names("px_make_exe("))
-    section("Libraries", p.names("px_make_lib("))
-    section("Tests (px test <name>)", sorted(d.parent.name for d in (p.root / "tests").glob("*/CMakeLists.txt")))
+    listed = Path(p.active[1]) / "px_targets.txt" if p.active[1] else None
+    if listed and listed.is_file():
+        rows = [line.split() for line in listed.read_text().splitlines() if line.strip()]
+        section("Executables (px run <name>)", sorted(r[1] for r in rows if r[0] == "exe"))
+        section("Libraries", sorted(f"{r[1]} ({r[2].lower().replace('_', '-')})" for r in rows if r[0] == "lib"))
+        section("Tests (px test <name>)", sorted(r[1] for r in rows if r[0] == "test"))
+    else:
+        section("Executables (px run <name>)", p.names("px_make_exe("))
+        section("Libraries", p.names("px_make_lib("))
+        section("Tests (px test <name>)", p.tests())
+        print("No target list from a configure yet: read from the CMakeLists.txt files (`px config` writes the real one)\n")
     out = subprocess.run(["cmake", "--list-presets"], cwd=p.root, capture_output=True, text=True).stdout
     presets = re.findall(r'^\s+"([^"]+)"', out, re.M)
     section("Presets (* active; --preset <name>)", [("* " if n == p.preset else "  ") + n for n in presets])
@@ -569,6 +629,8 @@ def cmd_init(args):
     inside = subprocess.run([git_exe, "-C", dest, "rev-parse", "--is-inside-work-tree"], capture_output=True)
     if inside.returncode:
         call([git_exe, "init", "-q", dest])
+    # Before any configure: an IDE's (plain cmake) finds px offline too.
+    seed(dest, loader.read_text(encoding="utf-8", errors="replace"))
     print(f"Created {name} (px v{VERSION}) in {dest}. Next:")
     if args.name:
         print(f"  cd {args.name}")
@@ -577,14 +639,10 @@ def cmd_init(args):
 
 def cmd_self_update(args):
     uv = shutil.which("uv") or die("uv not found: px is installed and updated with uv (https://docs.astral.sh/uv/)")
-    # PEP 610's record of where uv installed px from: a git repo at a tag.
-    try:
-        origin = json.loads(distribution("px-cli").read_text("direct_url.json") or "{}")
-    except ValueError:
-        origin = {}
-    if "vcs_info" not in origin:
+    installed = origin()
+    if "vcs_info" not in installed:
         die("this px isn't installed from a git repo (an editable or a path install): update it from there")
-    repo = origin["url"]
+    repo = installed["url"]
 
     tag = args.version
     if tag and tag[0].isdigit():
@@ -667,14 +725,14 @@ def parser():
     s.set_defaults(func=None)
 
     s = add("new", cmd_new, "new target in projects/<name>/: an executable unless a lib kind is given; "
-            "--test: tests/test_<name>/")
+            "--test: tests/test_<name>.cpp")
     s.add_argument("name")
     kind = s.add_mutually_exclusive_group()
     kind.add_argument("--lib", action="store_true", help="shared library")
     kind.add_argument("--static", action="store_true", help="static library")
     kind.add_argument("--header", action="store_true", help="header-only library")
     kind.add_argument("--module", action="store_true", help="plugin, loaded at run time (dlopen, QPluginLoader)")
-    kind.add_argument("--test", action="store_true", help="test in tests/test_<name>/ (test_ added if missing)")
+    kind.add_argument("--test", action="store_true", help="test in tests/test_<name>.cpp (test_ added if missing)")
 
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, checks])

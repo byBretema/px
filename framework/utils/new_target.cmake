@@ -1,7 +1,8 @@
 # cmake -D NAME=<name> -D TYPE=<EXE|SHARED|STATIC|HEADER_ONLY|MODULE|TEST> -P <px>/utils/new_target.cmake
 # Scaffolds projects/<NAME> and adds it to projects/CMakeLists.txt; a TEST
-# goes to tests/test_<NAME> (the test_ prefix added if missing), listed in
-# tests/CMakeLists.txt.
+# is one file, tests/test_<NAME>.cpp (the test_ prefix added if missing), a
+# test of its own through tests/CMakeLists.txt's px_make_tests() (added there
+# when missing).
 
 cmake_minimum_required(VERSION 3.28)
 
@@ -23,7 +24,7 @@ endif()
 if(NOT TYPE MATCHES "^(EXE|SHARED|STATIC|HEADER_ONLY|MODULE|TEST)$")
   message(FATAL_ERROR "invalid type: '${TYPE}' (use EXE, SHARED, STATIC, HEADER_ONLY, MODULE or TEST)")
 endif()
-if(EXISTS "${dir}")
+if(EXISTS "${dir}" OR (TYPE STREQUAL "TEST" AND EXISTS "${dir}.cpp"))
   message(FATAL_ERROR "already exists: ${dir}")
 endif()
 
@@ -37,8 +38,21 @@ string(MAKE_C_IDENTIFIER "${CMAKE_MATCH_2}_${NAME}" id)
 string(TOUPPER "${id}" id)
 
 if(TYPE STREQUAL "TEST")
-  file(WRITE "${dir}/CMakeLists.txt" "px_make_test(${NAME})\n")
-  file(WRITE "${dir}/${NAME}.cpp" "// Exit code 0 passes; anything else (or a crash) fails.\nint main() {\n    return 0;\n}\n")
+  file(WRITE "${dir}.cpp" "// Exit code 0 passes; anything else (or a crash) fails.\nint main() {\n    return 0;\n}\n")
+  set(list_file "${projects}/CMakeLists.txt")
+  set(content "")
+  if(EXISTS "${list_file}")
+    file(READ "${list_file}" content)
+  endif()
+  if(NOT content MATCHES "(^|\n)[ \t]*px_make_tests\\(")
+    if(content AND NOT content MATCHES "\n$")
+      string(APPEND content "\n")
+    endif()
+    file(WRITE "${list_file}" "${content}# Each source file here is a test of its own, linking DEPS.\npx_make_tests()\n")
+  endif()
+  file(RELATIVE_PATH rel "${root}" "${dir}.cpp")
+  message(STATUS "created test: ${NAME} (${rel}; its deps: px_make_tests(DEPS ...) in tests/CMakeLists.txt)")
+  return()
 elseif(TYPE STREQUAL "EXE")
   file(WRITE "${dir}/CMakeLists.txt" "px_make_exe(${NAME})\n")
   file(WRITE "${dir}/main.cpp" "int main() {\n    return 0;\n}\n")

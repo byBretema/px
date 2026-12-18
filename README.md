@@ -51,7 +51,7 @@ px set-remote git@github.com:me/hello.git   # its git origin (added or replaced)
 px new hello            # projects/hello/: an executable
 px run hello            # configure, build, run (args after --)
 px new util --lib       # projects/util/: a shared lib (or --static, --header, --module)
-px new geo --test       # tests/test_geo/: a test (exit code 0 passes)
+px new geo --test       # tests/test_geo.cpp: a test (exit code 0 passes)
 px test                 # build and run tests/
 px build --release --asan   # checks and presets are flags (px build -h)
 px -h                   # everything else
@@ -71,7 +71,9 @@ the installed `px` (another major, or minor in 0.x), `px` runs that
 release's through `uvx`.
 
 The first configure fetches px (the release it was made from) into `.deps/`, unless px is
-installed or `PX_DIR` points at a px `framework/` dir. A template copy inside
+installed or `PX_DIR` points at a px `framework/` dir. The `px` command
+installed from that release copies its own there instead (`px init`, or
+the first `px` command that configures), so nothing is fetched. A template copy inside
 this repo needs `PX_DIR=<repo>/framework`.
 
 ## How it works
@@ -79,7 +81,7 @@ this repo needs `PX_DIR=<repo>/framework`.
 ```
 cmake/deps.cmake      third-party deps, one px_import_dependency() block each
 projects/<name>/      one target per directory, every source in it compiled
-tests/<name>/         one test per directory
+tests/*.cpp           one test per file (tests/common/ shared), or tests/<name>/
 ```
 
 ```cmake

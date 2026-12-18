@@ -56,6 +56,13 @@ if(uv_exe)
   add_test(NAME px_cli_venv COMMAND ${uv_exe} venv -q --allow-existing "${px_venv}")
   add_test(NAME px_cli_install COMMAND ${uv_exe} pip install -q --python "${px_venv}" -e "${repo}")
   add_test(NAME px_cli_list COMMAND ${px_cli} list)
+  # After a preset configure, from its px_targets.txt (lib kinds): one-file
+  # tests (px_make_tests) by their test names.
+  add_test(NAME px_cli_list_one_file_tests COMMAND ${px_cli} list)
+  set_tests_properties(px_cli_list_one_file_tests PROPERTIES FIXTURES_REQUIRED "px_cli;template_example_project_configure_done"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
+    PASS_REGULAR_EXPRESSION "core \\(header-only\\)\n\nTests[^\n]*\n +test_app\n +test_core\n +test_format_int\n +test_format_str\n"
+    FAIL_REGULAR_EXPRESSION "No target list")
   set_tests_properties(px_cli_venv PROPERTIES FIXTURES_SETUP px_cli_venv_done)
   set_tests_properties(px_cli_install PROPERTIES FIXTURES_REQUIRED px_cli_venv_done FIXTURES_SETUP px_cli)
   set_tests_properties(px_cli_list PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
@@ -153,7 +160,7 @@ foreach(variant IN LISTS variants)
   endif()
   set(prefix "${libs}/.install/${variant}")
   add_fixture(${lib} SOURCE "${libs}" BIN "${bin}" AFTER prepared ARGS -D "CMAKE_INSTALL_PREFIX=${prefix}" ${args})
-  set_tests_properties(${lib}_configure PROPERTIES FAIL_REGULAR_EXPRESSION "CMAKE_DEBUG_POSTFIX;plain[ \n]+variable")
+  set_tests_properties(${lib}_configure PROPERTIES FAIL_REGULAR_EXPRESSION "CMAKE_DEBUG_POSTFIX;plain[ \n]+variable;a dep's configure warning")
   set(installs ${lib}_install)
   set(consumer_prefix "${prefix}")
   if(configs)
@@ -266,6 +273,7 @@ foreach(case_regex
     "install_kept|Export[ \n]+generated[ \n]+\\(api_misuse[ \n]+::[ \n]+kept\\)"
     "install_exe|INSTALL[ \n]+is[ \n]+for[ \n]+libs"
     "generated_unwritten|nothing[ \n]+writes[ \n]+[^\n]*blit\\.spv"
+    "runtime_destination_outside|DESTINATION[ \n]+takes[ \n]+a[ \n]+dir[ \n]+in[ \n]+the[ \n]+exes'[ \n]+dir"
     "shared_plain|BUILD_SHARED_LIBS[ \n]+is[ \n]+set[ \n]+as[ \n]+a[ \n]+plain[ \n]+variable[ \n]+\\(OFF"
     "moc_header_only|Q_NAMESPACE[ \n]+in[ \n]+receiver\\.hpp")
   string(REPLACE "|" ";" case_regex "${case_regex}")
@@ -294,8 +302,11 @@ set(visibility "${CMAKE_CURRENT_BINARY_DIR}/header_visibility")
 set(visibility_bin "${visibility}/.build/test")
 add_fixture(header_visibility SOURCE "${visibility}" BIN "${visibility_bin}" AFTER prepared)
 # The configure log names each lib's file, as built (noheaders: PREFIX "").
+# LEGACY_INCLUDES' warning in full on a fresh configure, stackless (raised
+# at the end of configure), then one line (_stale_reconfigure).
 set_tests_properties(header_visibility_configure PROPERTIES
-  PASS_REGULAR_EXPRESSION "myproj::noheaders -> myproj_noheaders\\." FAIL_REGULAR_EXPRESSION "CMake Error")
+  PASS_REGULAR_EXPRESSION "myproj::noheaders -> myproj_noheaders\\."
+  FAIL_REGULAR_EXPRESSION "CMake Error|LEGACY_INCLUDES on a \\(in full|CMake Warning[^\n]*\n[^\n]*LEGACY_INCLUDES")
 add_test(NAME header_visibility_unlinked COMMAND ${CMAKE_COMMAND} --build "${visibility_bin}" --target unlinked)
 add_test(NAME header_visibility_stale COMMAND ${CMAKE_COMMAND} -E rm "${visibility}/projects/a/old.hpp")
 add_test(NAME header_visibility_stale_reconfigure COMMAND ${CMAKE_COMMAND} "${visibility_bin}")
@@ -307,7 +318,8 @@ set_tests_properties(header_visibility_stale PROPERTIES
   FIXTURES_REQUIRED header_visibility FIXTURES_SETUP header_visibility_deleted
   DEPENDS header_visibility_unlinked)
 set_tests_properties(header_visibility_stale_reconfigure PROPERTIES
-  FIXTURES_REQUIRED header_visibility_deleted FIXTURES_SETUP header_visibility_reconfigured)
+  FIXTURES_REQUIRED header_visibility_deleted FIXTURES_SETUP header_visibility_reconfigured
+  PASS_REGULAR_EXPRESSION "px warning: LEGACY_INCLUDES on a \\(in full after --fresh\\)\n")
 set_tests_properties(header_visibility_stale_gone PROPERTIES
   FIXTURES_REQUIRED header_visibility_reconfigured WILL_FAIL TRUE)
 add_test(NAME header_visibility_excluded
@@ -339,6 +351,12 @@ add_test(NAME app_prebuilt_gui_run
 add_test(NAME app_prebuilt_install COMMAND ${CMAKE_COMMAND} --install "${app}/.build/test" --prefix "${app}/.install/test")
 set_tests_properties(app_prebuilt_run app_prebuilt_gui_run app_prebuilt_install PROPERTIES FIXTURES_REQUIRED app_prebuilt)
 set_tests_properties(app_prebuilt_install PROPERTIES FIXTURES_SETUP app_prebuilt_installed)
+# Windows: the app's app.rc, globbed, gives the exe its version info.
+if(WIN32)
+  add_test(NAME app_prebuilt_rc COMMAND powershell -NoProfile -Command
+    "(Get-Item '${app}/.build/test/bin/app.exe').VersionInfo.FileDescription")
+  set_tests_properties(app_prebuilt_rc PROPERTIES FIXTURES_REQUIRED app_prebuilt PASS_REGULAR_EXPRESSION "px fixture app")
+endif()
 # Its NO_INSTALL exe: built, but not in the install tree, which has the app.
 add_test(NAME app_prebuilt_no_install_built COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.build/test/bin/tool${CMAKE_EXECUTABLE_SUFFIX}")
 add_test(NAME app_prebuilt_installed_app COMMAND "${app}/.install/test/bin/app${CMAKE_EXECUTABLE_SUFFIX}")
@@ -368,6 +386,13 @@ add_test(NAME app_prebuilt_runtime_dir_installed
   COMMAND ${CMAKE_COMMAND} -E md5sum "${app}/.install/test/bin/samples/scene/sample.txt")
 set_tests_properties(app_prebuilt_runtime_dir PROPERTIES FIXTURES_REQUIRED app_prebuilt)
 set_tests_properties(app_prebuilt_runtime_dir_installed PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
+# DESTINATION: under bin/extra/data/ in both trees.
+foreach(tree build install)
+  add_test(NAME app_prebuilt_runtime_destination_${tree} COMMAND ${CMAKE_COMMAND} -E md5sum
+    "${app}/.${tree}/test/bin/extra/data/plugin.txt" "${app}/.${tree}/test/bin/extra/data/samples/scene/sample.txt")
+endforeach()
+set_tests_properties(app_prebuilt_runtime_destination_build PROPERTIES FIXTURES_REQUIRED app_prebuilt)
+set_tests_properties(app_prebuilt_runtime_destination_install PROPERTIES FIXTURES_REQUIRED app_prebuilt_installed)
 # A MODULE: loaded from its subdir of bin/ in both trees (its RPATH reaching
 # lib/ when installed), and not in the export (no package, above).
 add_test(NAME app_prebuilt_module COMMAND "${app}/.build/test/bin/app${CMAKE_EXECUTABLE_SUFFIX}" "${app}/.build/test/bin/plugins")
@@ -547,6 +572,14 @@ if(NOT WIN32)
 
   add_full_project(template_example_project)
 
+  # px_make_tests: tests/format_int.cpp is test_format_int, test_format_str.cpp
+  # keeps its name; both link the common/ lib (run by _test above).
+  add_test(NAME template_example_project_one_file_tests COMMAND ${CMAKE_CTEST_COMMAND} --preset ${PX_TEST_PRESET} -N)
+  set_tests_properties(template_example_project_one_file_tests PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
+    FIXTURES_REQUIRED template_example_project_build_done
+    PASS_REGULAR_EXPRESSION "test_format_int\n[^\n]*test_format_str\n" FAIL_REGULAR_EXPRESSION "test_test_")
+
   # The root compile_commands.json: own sources only, none of a dep's (fmt).
   add_test(NAME template_example_project_compile_commands COMMAND ${CMAKE_COMMAND} -E cat compile_commands.json)
   set_tests_properties(template_example_project_compile_commands PROPERTIES
@@ -619,15 +652,50 @@ if(NOT WIN32)
     add_test(NAME new_project_build COMMAND ${CMAKE_COMMAND} --build "${new_project_dir}/.build" --target all verify_headers)
     set_tests_properties(new_project_build PROPERTIES FIXTURES_REQUIRED new_project_configured ENVIRONMENT_MODIFICATION PX_DIR=unset:
       FIXTURES_SETUP new_project_built)
-    # px new --test's test_vec (tests/test_vec/, the test_ prefix added).
+    # px new --test's test_vec (tests/test_vec.cpp, the test_ prefix added).
     add_test(NAME new_project_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${new_project_dir}/.build" -R "^test_vec$")
     set_tests_properties(new_project_test PROPERTIES FIXTURES_REQUIRED new_project_built
       PASS_REGULAR_EXPRESSION "100% tests passed")
+    # No preset configure (no .build/active_preset): px list reads the
+    # CMakeLists.txt files, and says so.
+    add_test(NAME new_project_list COMMAND ${px_cli} list)
+    set_tests_properties(new_project_list PROPERTIES WORKING_DIRECTORY "${new_project_dir}" FIXTURES_REQUIRED new_project_built
+      PASS_REGULAR_EXPRESSION "app\n.*util\n.*test_vec\n.*No target list from a configure yet")
     set_tests_properties(new_project_configure PROPERTIES
       FIXTURES_REQUIRED "new_project_px_repo_done;new_project_created;new_project_lib_added" FIXTURES_SETUP new_project_configured
       ENVIRONMENT_MODIFICATION PX_DIR=unset:
       PASS_REGULAR_EXPRESSION "px +-> ${px_version_regex} \\([^)]*/\\.deps/px-v${px_version_regex}/framework\\)\n[^\n]*Project +-> newproj\n"
       FAIL_REGULAR_EXPRESSION "CMake Error")
+
+    # px installed by uv from the px repo's tag, as install.sh does: `px init`
+    # copies its own framework/ into the project's .deps, so `px config`
+    # fetches nothing.
+    set(seed_tools "${CMAKE_CURRENT_BINARY_DIR}/px_seed_tools")
+    set(seed_dir "${CMAKE_CURRENT_BINARY_DIR}/seedproj")
+    if(WIN32)
+      set(px_repo_url "file:///${px_repo}")
+      set(seed_px "${seed_tools}/bin/px.exe")
+    else()
+      set(px_repo_url "file://${px_repo}")
+      set(seed_px "${seed_tools}/bin/px")
+    endif()
+    add_test(NAME new_project_seed_install COMMAND ${CMAKE_COMMAND} -E env
+      "UV_TOOL_DIR=${seed_tools}/tools" "UV_TOOL_BIN_DIR=${seed_tools}/bin"
+      ${uv_exe} tool install -q --force "git+${px_repo_url}@v${PX_VERSION}")
+    add_test(NAME new_project_seed_clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${seed_dir}")
+    add_test(NAME new_project_seed_create COMMAND ${seed_px} init seedproj)
+    add_test(NAME new_project_seed_configure COMMAND ${seed_px} config)
+    set_tests_properties(new_project_seed_install PROPERTIES
+      FIXTURES_REQUIRED new_project_px_repo_done FIXTURES_SETUP new_project_seed_installed)
+    set_tests_properties(new_project_seed_clean PROPERTIES FIXTURES_SETUP new_project_seed_cleaned)
+    set_tests_properties(new_project_seed_create PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+      FIXTURES_REQUIRED "new_project_seed_installed;new_project_seed_cleaned" FIXTURES_SETUP new_project_seed_created
+      ENVIRONMENT_MODIFICATION "PX_DIR=unset:;PX_GIT_REPOSITORY=set:${px_repo_url}")
+    set_tests_properties(new_project_seed_configure PROPERTIES WORKING_DIRECTORY "${seed_dir}"
+      FIXTURES_REQUIRED new_project_seed_created
+      ENVIRONMENT_MODIFICATION "PX_DIR=unset:;PX_GIT_REPOSITORY=set:${px_repo_url}"
+      PASS_REGULAR_EXPRESSION "px +-> ${px_version_regex} \\([^)]*/seedproj/\\.deps/px-v${px_version_regex}/framework\\)\n"
+      FAIL_REGULAR_EXPRESSION "Fetching px|CMake Error")
 
     # A project from the latest released template of this major (minor in
     # 0.x), upgraded by `px upgrade` to this checkout, then used through px:
