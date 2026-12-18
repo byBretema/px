@@ -124,7 +124,8 @@ then `ctest --test-dir .build/tests -j 4`.
 2. `just publish_tag X.Y.Z`: sets the version in `framework/version.cmake`,
    `pyproject.toml`, the template's `cmake/px/px.cmake` (`__px_version`) and its
    `px_pre_project(PX_VERSION X.Y)`, commits everything
-   as `vX.Y.Z`, tags it and pushes the branch and the tag.
+   as `vX.Y.Z`, tags it and pushes the branch and the tag. CI runs once,
+   for the tag: the branch push of a `vX.Y.Z` commit skips its jobs.
 3. CI checks that the tag matches `framework/version.cmake`. Once every job
    passes (macOS doesn't run: start it by hand to check a release there), it
    publishes a GitHub Release: the version's CHANGELOG section as

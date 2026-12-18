@@ -25,6 +25,9 @@ on:
         type: boolean
         default: false
 
+# `just publish_tag` pushes its commit ("v<X.Y.Z>") to main and the tag
+# together: only the tag's run checks it (format, build and windows skip
+# that main push; the rest already skip branches).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -45,6 +48,7 @@ jobs:
 
   format:
     name: format
+    if: ${{ !(github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'v') && contains(github.event.head_commit.message, '.') && !contains(github.event.head_commit.message, ' ')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -62,6 +66,7 @@ jobs:
 
   build:
     name: ${{ matrix.compiler }}
+    if: ${{ !(github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'v') && contains(github.event.head_commit.message, '.') && !contains(github.event.head_commit.message, ' ')) }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -123,7 +128,7 @@ jobs:
   # driver leaves Linux-only tests out. Slow runners: not on pull requests.
   windows:
     name: windows-${{ matrix.compiler }}
-    if: github.event_name != 'pull_request'
+    if: ${{ github.event_name != 'pull_request' && !(github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'v') && contains(github.event.head_commit.message, '.') && !contains(github.event.head_commit.message, ' ')) }}
     runs-on: windows-2025
     strategy:
       fail-fast: false
