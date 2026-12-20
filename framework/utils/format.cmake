@@ -44,7 +44,10 @@ if(pin)
 endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/sources.cmake")
-__px_ext_patterns(patterns "${root}/projects;${root}/tests" ${__px_source_exts} ${__px_header_exts})
+# Objective-C++/C too, whatever the host: the tree is the same everywhere.
+set(exts ${__px_source_exts} ${__px_objc_exts} ${__px_header_exts})
+list(REMOVE_DUPLICATES exts)
+__px_ext_patterns(patterns "${root}/projects;${root}/tests" ${exts})
 file(GLOB_RECURSE sources ${patterns})
 if(NOT sources)
   message(STATUS "nothing to format")

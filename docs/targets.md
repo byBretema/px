@@ -82,6 +82,14 @@ px_make_test(test_util DEPS myproj::util)
   ones from its own root (`"geo/vec.hpp"`) work too: its directory is on
   its private include path. `verify_headers` builds each public header on
   its own.
+- Files px picks up: sources `.cpp .cc .cxx .c`; headers `.hpp .hh .hxx .h`
+  and `.inl .ipp .tpp .tcc` (inline and template definitions a header
+  includes: forwarded and installed like the others, but `verify_headers`
+  doesn't build them on their own).
+- On macOS, `.mm` and `.m` files (Objective-C++, Objective-C) are compiled
+  too, and px enables those languages when `projects/` or `tests/` holds
+  any; other OSes ignore them, so the same tree configures everywhere.
+  `EXCLUDE` keeps one out of a target on macOS too.
 - On Windows, `.rc` files in an exe's, SHARED or MODULE lib's directory
   (icon, version info) are compiled into it; other OSes ignore them.
 - `EXCLUDE <globs>` leaves files out, headers too: globs relative to the

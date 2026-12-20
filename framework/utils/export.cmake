@@ -401,7 +401,7 @@ endfunction()
 # INCLUDE_DIR may be the repo root: non-API dirs dropped. Per file, as
 # install(DIRECTORY FILES_MATCHING) also creates every other dir, empty.
 function(__px_install_dep_headers root)
-  __px_ext_patterns(patterns "${root}" ${__px_header_exts} inl ipp tcc)
+  __px_ext_patterns(patterns "${root}" ${__px_header_exts})
   file(GLOB_RECURSE files RELATIVE "${root}" ${patterns})
   list(FILTER files EXCLUDE REGEX "(^|/)(\\.git|tests?|examples?|docs?|bench(mark)?s?)/")
   set(dirs "")

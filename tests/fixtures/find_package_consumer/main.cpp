@@ -7,5 +7,6 @@
 #endif
 
 int main() {
-    return hdr::valid(shl::make(1) + st::make(2)) ? 0 : 1;
+    const auto s = shl::make(1) + st::make(2);
+    return hdr::valid(s) && hdr::length(s) == s.size() ? 0 : 1;
 }
