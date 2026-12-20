@@ -30,8 +30,16 @@ New:
 - `.rc` files are globbed into exes, SHARED and MODULE libs on Windows.
 - `$<COMPILE_ONLY:ns::t>` and `$<LINK_ONLY:ns::t>` in `DEPS` keep px's
   wrapper of an imported dep (its `INCLUDE_DIR`, `DEFINES`).
+- `PX_LINKER` (`auto`, `default`, `wild`, `mold`, `lld`) replaces
+  `PX_USE_MOLD`: `auto` takes the first of wild, mold and lld that links
+  here, LTO objects included when the build uses LTO, else the compiler's
+  own. From `PX_VERSION 0.10`; before, `auto` looks for mold only.
+  `PX_USE_MOLD=OFF` still means the compiler's linker, with a deprecation
+  warning.
 
 Changed:
+- ccache's cache is ccache's own (`CCACHE_DIR`, `ccache.conf`), not
+  `<project>/.cache/ccache`. From `PX_VERSION 0.10`.
 - Warnings px raises at the end of configure (`LEGACY_INCLUDES`, options
   set after `px_post_project()`) print as one `px warning:` line, without a
   call stack that only named px's own files. The `LEGACY_INCLUDES` and
@@ -45,6 +53,11 @@ Changed:
   CMakeLists.txt text, and says so.
 
 Fixed:
+- ccache and px's linker no longer override a project's choice: a compiler
+  launcher set by the project, the toolchain, `-D` or the environment
+  (`CMAKE_<LANG>_COMPILER_LAUNCHER`: sccache, distcc) is kept, per
+  language, and so is a linker (`CMAKE_LINKER_TYPE`, `-fuse-ld=` or
+  `--ld-path=` in the flags, `LDFLAGS`).
 - A project's first configure no longer fetches px from its git repo when
   the installed `px` is that release: `px init` and the first `px` command
   that configures copy the `framework/` the command ships into

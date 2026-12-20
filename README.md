@@ -3,7 +3,7 @@
 A C++ project template that takes the CMake boilerplate off your hands. You
 write code in directories, list the libraries each target uses, and px takes
 care of the rest: fetching and patching dependencies, compiler warnings,
-sanitizers, ccache and mold, `compile_commands.json`, install rules and
+sanitizers, ccache and a fast linker (wild, mold or lld), `compile_commands.json`, install rules and
 packages. A px project works alone, as a monorepo, or as a subproject of any
 CMake project.
 
@@ -18,7 +18,7 @@ docs/         the details
 ## Requirements
 
 - CMake 3.28+, Ninja, git, a C++23 compiler.
-- Optional: [uv](https://docs.astral.sh/uv/) (installs the `px` command), ccache, mold, clang-format,
+- Optional: [uv](https://docs.astral.sh/uv/) (installs the `px` command), ccache, wild, mold or lld, clang-format,
   clang-tidy, a coverage tool ([Coverage](docs/configuration.md#coverage)).
 
 Linux is the primary platform (CI: Ubuntu 24.04, GCC and Clang); Windows

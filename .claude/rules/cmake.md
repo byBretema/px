@@ -33,7 +33,7 @@ paths:
 - Dep install options defaulting OFF as a subproject go ON in `OPTIONS` (harmless: only run when needed). No usable install rules: `INSTALL_HEADERS` (automatic for header-only targets linking nothing) or keep it out of installed interfaces.
 - `OPTIONS` use `CACHE FORCE`: the only way to override dep cache entries before `add_subdirectory`.
 - Dep build type: plain `set(CMAKE_BUILD_TYPE)` in function scope, not `CACHE FORCE` (reconfigure loops).
-- Toolchain settings (ccache, mold, PIC, output dirs) set before deps so they reach them.
+- Toolchain settings (ccache, the linker, PIC, output dirs) set before deps so they reach them; ccache and the linker only where the project, toolchain or environment set none; a nested px project keeps its parent px project's.
 - Patches: `cmake/patches/<ns>.patch` (git diff, preferred) or `<ns>.cmake` script, several in order; see `cmake/patches/README.md`.
 - A dep's configure must not change own targets: cache entries are snapshotted around `FetchContent_MakeAvailable` and restored (`__px_guard_cache`).
 - No `CMAKE_DEBUG_POSTFIX`: conflicts with per-dep build types.

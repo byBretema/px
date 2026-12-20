@@ -318,6 +318,57 @@ set_tests_properties(compat_oldest_logged PROPERTIES
   PASS_REGULAR_EXPRESSION "Compat  -> ${PX_COMPAT_OLDEST}'s behaviour, the oldest this px keeps"
   FAIL_REGULAR_EXPRESSION "CMake Error")
 
+# Linker and launcher are px's defaults (configs/linker.cmake, cache.cmake):
+# the project's or environment's win. ELF only (px picks no linker elsewhere).
+if(NOT WIN32 AND NOT APPLE)
+  set(linker_args -G Ninja -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK= -D COMPAT=${px_major_minor})
+  foreach(case_args_regex
+      "user|-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=bfd|Linker +-> set by the project or toolchain \\(-fuse-ld=bfd in CMAKE_EXE_LINKER_FLAGS\\)"
+      "user_ignores_px_linker|-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=bfd,-DPX_LINKER=mold|PX_LINKER=mold[ \n]+is[ \n]+ignored"
+      "default|-DPX_LINKER=default|Linker +-> the compiler's own \\(PX_LINKER=default\\)"
+      "unknown_refused|-DPX_LINKER=gold|auto, default, wild, mold or lld, got 'gold'"
+      "use_mold_off|-DPX_USE_MOLD=OFF|PX_USE_MOLD is replaced by PX_LINKER.*-- Linker +-> the compiler's own \\(PX_LINKER=default\\)")
+    string(REPLACE "|" ";" case_args_regex "${case_args_regex}")
+    list(GET case_args_regex 0 case)
+    list(GET case_args_regex 1 args)
+    list(GET case_args_regex 2 regex)
+    string(REPLACE "," ";" args "${args}")
+    add_test(NAME linker_${case}
+      COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B linker_${case} ${linker_args} ${args})
+    set_tests_properties(linker_${case} PROPERTIES PASS_REGULAR_EXPRESSION "${regex}")
+  endforeach()
+  # Auto probes wild, mold, lld; a project written for 0.9 only mold (compat_linker_*).
+  add_test(NAME compat_linker_old
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_linker_old -G Ninja
+      -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+  set_tests_properties(compat_linker_old PROPERTIES
+    PASS_REGULAR_EXPRESSION "Linker +-> (mold \\(|the compiler's own \\(mold: [^,]*\\)\n)")
+  add_test(NAME compat_linker_new
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_linker_new ${linker_args})
+  set_tests_properties(compat_linker_new PROPERTIES
+    PASS_REGULAR_EXPRESSION "Linker +-> (wild \\(|mold \\([^\n]*over wild|lld \\([^\n]*over wild|the compiler's own \\(wild: [^\n]*mold: [^\n]*lld: )")
+  add_test(NAME launcher_user
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B launcher_user ${linker_args}
+      -D CMAKE_CXX_COMPILER_LAUNCHER=env)
+  set_tests_properties(launcher_user PROPERTIES
+    PASS_REGULAR_EXPRESSION "Launcher: set by the project or environment \\(CXX: env\\)"
+    FAIL_REGULAR_EXPRESSION "ccache: enabled for [^\n]*CXX")
+  # ccache's own cache dir; before 0.10 the project's .cache/ccache.
+  find_program(ccache_exe ccache)
+  if(ccache_exe)
+    add_test(NAME compat_ccache_dir_old
+      COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_ccache_dir_old -G Ninja
+        -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+    add_test(NAME compat_ccache_dir_new
+      COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_ccache_dir_new ${linker_args})
+    set_tests_properties(compat_ccache_dir_old PROPERTIES
+      PASS_REGULAR_EXPRESSION "cache dir: [^\n]*/api_misuse/\\.cache/ccache\\)")
+    set_tests_properties(compat_ccache_dir_new PROPERTIES
+      PASS_REGULAR_EXPRESSION "cache dir: ccache's own\\)")
+    set(ccache_dir_tests compat_ccache_dir_old compat_ccache_dir_new)
+  endif()
+endif()
+
 # Misused px calls stop configure (or warn: import_genex_option, moc_header_only, shared_plain). Messages wrap at any space (long paths
 # on Windows), so regexes match spaces as [ \n]+.
 foreach(case_regex
@@ -390,7 +441,7 @@ add_test(NAME header_visibility_excluded
 add_test(NAME header_visibility_hidden_symbol COMMAND ${CMAKE_COMMAND} --build "${visibility_bin}" --target myproj_hidden_user)
 set_tests_properties(header_visibility_excluded PROPERTIES FIXTURES_REQUIRED header_visibility WILL_FAIL TRUE)
 set_tests_properties(header_visibility_hidden_symbol PROPERTIES FIXTURES_REQUIRED header_visibility
-  PASS_REGULAR_EXPRESSION "undefined reference|undefined symbol|Undefined symbols|unresolved external")
+  PASS_REGULAR_EXPRESSION "undefined reference|[Uu]ndefined symbol|unresolved external")
 
 # An app (px_setup_export(NO_PACKAGE)) using a prebuilt library
 # (px_import_prebuilt; from fixtures/prebuilt_sdk, installed first), and an
@@ -776,3 +827,7 @@ endif()
 # One ccache for all, outside the fixture sources.
 get_property(tests DIRECTORY PROPERTY TESTS)
 set_tests_properties(${tests} PROPERTIES ENVIRONMENT "CCACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/ccache")
+# These check where ccache's cache goes without it.
+if(ccache_dir_tests)
+  set_tests_properties(${ccache_dir_tests} PROPERTIES ENVIRONMENT_MODIFICATION "CCACHE_DIR=unset:")
+endif()

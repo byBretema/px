@@ -204,7 +204,7 @@ What every target gets without asking:
 - a SHARED lib keeps the symbols of static deps it links (such as fmt) to
   itself, so they can't clash with a consumer's own copy.
 
-None of this leaks to dependencies (except ccache, mold, PIC and output dirs)
+None of this leaks to dependencies (except ccache, the linker, PIC and output dirs)
 or to the consumers of your installed libraries (except the C++ standard).
 
 ## Qt

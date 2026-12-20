@@ -1,24 +1,66 @@
-# ccache (PX_USE_CCACHE).
+# ccache (PX_USE_CCACHE), a default: a compiler launcher the project, the
+# toolchain, -D or the environment (CMAKE_<LANG>_COMPILER_LAUNCHER) set wins,
+# per language (sccache, distcc). ccache keeps its own cache dir and config
+# (CCACHE_DIR, ccache.conf); before 0.10, <source>/.cache/ccache unless
+# CCACHE_DIR was set.
 
-if(PX_USE_CCACHE)
+set(__ccache_langs "")
+set(__ccache_user "")
+set(__ccache_inherited "")
+foreach(__lang C CXX)
+  if(DEFINED CMAKE_${__lang}_COMPILER_LAUNCHER AND NOT "${CMAKE_${__lang}_COMPILER_LAUNCHER}" STREQUAL "")
+    # A parent px project's ccache (__px_ccache_launcher inherited) is kept:
+    # one cache, one config for the whole tree.
+    if("${CMAKE_${__lang}_COMPILER_LAUNCHER}" STREQUAL "${__px_ccache_launcher}")
+      list(APPEND __ccache_inherited ${__lang})
+    else()
+      list(JOIN CMAKE_${__lang}_COMPILER_LAUNCHER " " __launcher)
+      list(APPEND __ccache_user "${__lang}: ${__launcher}")
+    endif()
+  else()
+    list(APPEND __ccache_langs ${__lang})
+  endif()
+endforeach()
+list(JOIN __ccache_user ", " __ccache_user)
+if(__ccache_inherited)
+  list(JOIN __ccache_inherited ", " __ccache_inherited)
+  px_log_status("ccache: the parent px project's for ${__ccache_inherited}")
+endif()
+
+# Clang's PCH timestamp (scaffolding.cmake) matters to any ccache in front of C++.
+set(__px_ccache OFF)
+if(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache")
+  set(__px_ccache ON)
+endif()
+
+if(__ccache_user)
+  px_log_status("Launcher: set by the project or environment (${__ccache_user})")
+endif()
+if(PX_USE_CCACHE AND __ccache_langs)
   find_program(__ccache_found ccache)
   if(__ccache_found)
+    set(__ccache_args "")
+    __px_compat_before(0.10 __px_old)
     set(__ccache_dir "$ENV{CCACHE_DIR}")
-    if(NOT __ccache_dir)
+    if(__px_old AND NOT __ccache_dir)
       set(__ccache_dir "${CMAKE_SOURCE_DIR}/.cache/ccache")
+      file(MAKE_DIRECTORY "${__ccache_dir}")
+      list(APPEND __ccache_args "cache_dir=${__ccache_dir}")
+    elseif(NOT __ccache_dir)
+      set(__ccache_dir "ccache's own")
     endif()
-    px_log_status("ccache: enabled (${__ccache_found}, cache_dir=${__ccache_dir})")
-    file(MAKE_DIRECTORY "${__ccache_dir}")
-    # On the command line: ENV{} set here doesn't reach the build.
-    set(__ccache_args "cache_dir=${__ccache_dir}")
-    # A PCH is force-included, its defines and time macros unhashed, and
-    # built just before the compiles using it ("include file too new").
     if(PX_USE_PCH)
       list(APPEND __ccache_args "sloppiness=pch_defines,time_macros,include_file_mtime,include_file_ctime")
     endif()
-    set(CMAKE_CXX_COMPILER_LAUNCHER "${__ccache_found}" ${__ccache_args})
-    set(CMAKE_C_COMPILER_LAUNCHER "${__ccache_found}" ${__ccache_args})
-    set(__px_ccache ON)
+    set(__px_ccache_launcher "${__ccache_found}" ${__ccache_args})
+    foreach(__lang IN LISTS __ccache_langs)
+      set(CMAKE_${__lang}_COMPILER_LAUNCHER ${__px_ccache_launcher})
+    endforeach()
+    if("CXX" IN_LIST __ccache_langs)
+      set(__px_ccache ON)
+    endif()
+    list(JOIN __ccache_langs ", " __ccache_langs)
+    px_log_status("ccache: enabled for ${__ccache_langs} (${__ccache_found}, cache dir: ${__ccache_dir})")
   else()
     px_log_status("ccache: not found")
   endif()

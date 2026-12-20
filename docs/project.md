@@ -136,7 +136,7 @@ files px keeps for itself (`.deps/*.stamp`).
 ## Cleaning
 
 ```sh
-px clean            # builds, installs, ccache, compile_commands.json
+px clean            # builds, installs, .cache/ (old projects' ccache), compile_commands.json
 px clean --deps     # fetched dependency sources
 px clean --all      # both
 ```

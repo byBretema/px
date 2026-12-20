@@ -64,7 +64,6 @@ endfunction()
 cmake_language(DEFER CALL __px_late_options)
 
 __px_option(PX_USE_CCACHE           BOOL ON  "Enable ccache build caching")
-__px_option(PX_USE_MOLD             BOOL ON  "Use mold linker")
 __px_option(PX_USE_COMPILE_COMMANDS BOOL ON  "compile_commands.json at the root")
 __px_option(PX_USE_CLANG_TIDY       BOOL OFF "clang-tidy on own targets")
 __px_option(PX_USE_PCH              BOOL OFF "Precompiled headers of targets with PCH (cold builds: CI)")
@@ -84,6 +83,8 @@ __px_option(PX_WARNINGS_AS_ERRORS BOOL OFF "Treat compiler warnings as errors")
 __px_option(PX_WARNINGS STRING strict "Warnings of own targets: strict (px's set) or baseline (-Wall -Wextra -Wpedantic; /W4)")
 set_property(CACHE PX_WARNINGS PROPERTY STRINGS strict baseline)
 __px_option(PX_USE_LTO BOOL ON "LTO in Release and RelWithDebInfo")
+__px_option(PX_LINKER STRING auto "Linker when the project or toolchain sets none: auto (wild, mold, lld, else the compiler's), default (the compiler's), wild, mold or lld")
+set_property(CACHE PX_LINKER PROPERTY STRINGS auto default wild mold lld)
 
 
 # Empty: $PX_DEPS_DIR, else .deps; read once, as the build dir's first value.
