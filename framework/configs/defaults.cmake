@@ -23,6 +23,8 @@ endif()
 
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
+# Every px project of the build, outermost first (__px_check_duplicate_archives).
+set_property(GLOBAL APPEND PROPERTY __px_projects ${PROJECT_NAME})
 cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_targets_summary [[${PROJECT_NAME}]])")
 if(APPLE)
   cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_bundle_modules [[${PROJECT_NAME}]])")

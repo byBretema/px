@@ -715,6 +715,7 @@ function(__px_targets_summary project)
     endif()
   endforeach()
   if(NOT lines)
+    __px_check_duplicate_archives(${project})
     return()
   endif()
 
@@ -734,7 +735,7 @@ function(__px_targets_summary project)
       px_log_status("Visibility -> set by the project: ${visibility}")
     endif()
   endif()
-  __px_check_duplicate_archives(${project} ${targets})
+  __px_check_duplicate_archives(${project})
   if(legacy)
     list(JOIN legacy ", " legacy)
     __px_log_warning_once(legacy_includes "LEGACY_INCLUDES on ${legacy}"
@@ -890,13 +891,25 @@ function(__px_hide_static_deps target)
 endfunction()
 
 
-# Static archives copied into several of the project's shared libs: each lib
-# gets its own copy of their globals (registries, singletons), as each hides
-# them (__px_hide_static_deps). Not walked past a shared lib, which holds its
-# own copies, nor into a DUPLICATE_OK dep or lib.
+# Static archives copied into several shared libs of the build's px projects:
+# each lib gets its own copy of their globals (registries, singletons), as
+# each hides them (__px_hide_static_deps). Not walked past a shared lib, which
+# holds its own copies, nor into a DUPLICATE_OK dep or lib. Run by the
+# outermost px project, whose summary comes last (nested ones share its deps).
 function(__px_check_duplicate_archives project)
+  get_property(projects GLOBAL PROPERTY __px_projects)
+  list(GET projects 0 outermost)
+  if(NOT project STREQUAL outermost)
+    return()
+  endif()
+  set(targets "")
+  foreach(each IN LISTS projects)
+    get_property(each_targets GLOBAL PROPERTY __px_export_${each})
+    list(APPEND targets ${each_targets})
+  endforeach()
+  list(REMOVE_DUPLICATES targets)
   set(roots "")
-  foreach(target IN LISTS ARGN)
+  foreach(target IN LISTS targets)
     get_target_property(type ${target} TYPE)
     if(type MATCHES "^(SHARED|MODULE)_LIBRARY$")
       list(APPEND roots ${target})

@@ -302,6 +302,15 @@ add_test(NAME duplicate_archive_ok
 set_tests_properties(duplicate_archive_ok PROPERTIES
   PASS_REGULAR_EXPRESSION "api_misuse::c -> " FAIL_REGULAR_EXPRESSION "CMake Error|copied into several")
 
+# Across px projects: the outermost compares a nested one's shared libs too,
+# once (the nested project's own pass doesn't repeat it).
+add_test(NAME duplicate_archive_nested
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B duplicate_archive_nested -G Ninja
+    -D CASE=duplicate_nested -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(duplicate_archive_nested PROPERTIES
+  PASS_REGULAR_EXPRESSION "copied into several shared libs[^\n]*: fmt::fmt \\(in api_misuse::a, child::x\\)\\. "
+  FAIL_REGULAR_EXPRESSION "CMake Error|api_misuse::state \\(in|copied into several[^\n]*\n(.*\n)*.*copied into several")
+
 # End-of-configure warnings are a plain "px warning:" line, not a CMake
 # Warning with px's call stack.
 add_test(NAME warnings_late_plain_line

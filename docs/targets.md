@@ -65,7 +65,8 @@ px_make_test(test_util DEPS myproj::util)
   static by default, or your own STATIC lib) linked into two or more SHARED
   or MODULE libs is copied into each, with its globals hidden there: a
   registry, a singleton or a logger's sinks is a different object in each.
-  The end of configure warns, naming the lib and where it is copied. Make it
+  The end of configure warns, naming the lib and where it is copied, also
+  across nested px projects (they share deps). Make it
   SHARED for one copy (a dep: `OPTIONS BUILD_SHARED_LIBS=ON`, whose runtime
   file then installs with your libs and, on Windows, is copied next to the
   exes; your own: `px_make_lib(<name> SHARED)`), or mark it `DUPLICATE_OK`
