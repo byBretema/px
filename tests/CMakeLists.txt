@@ -282,6 +282,12 @@ if(oldest_major EQUAL 0 AND oldest_minor GREATER 0)
     PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version \"${below_oldest}.0\"")
 endif()
 
+# px's macros leave only its state in the project's scope.
+add_test(NAME scope_clean
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B scope_clean -G Ninja
+    -D COMPAT=${px_major_minor} -D CASE=scope -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(scope_clean PROPERTIES PASS_REGULAR_EXPRESSION "px scope: clean")
+
 # Behaviour gates (__px_compat_before): a project written for an older px
 # keeps its behaviour, one written for this px gets the new one. api_misuse
 # is written for 0.2 unless -D COMPAT.

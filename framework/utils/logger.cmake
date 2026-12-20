@@ -38,6 +38,7 @@ macro(px_log_warning)
   else()
     __px_log_msg(WARNING ${ARGN})
   endif()
+  unset(__px_old_warning)
 endmacro()
 
 # A warning every configure repeats on purpose (a nudge): in full on a build
@@ -70,20 +71,24 @@ macro(px_log_header)
   px_log_ln()
 endmacro()
 
+# Around project(): its checks' lines hidden. Restored as it was, unset
+# included, so --log-level still decides.
 macro(__px_log_level_to level)
   if(DEFINED CMAKE_MESSAGE_LOG_LEVEL)
-    set(__saved_log_level "${CMAKE_MESSAGE_LOG_LEVEL}")
+    set(__px_saved_log_level "${CMAKE_MESSAGE_LOG_LEVEL}")
   else()
-    set(__saved_log_level "STATUS")
+    set(__px_saved_log_level "<unset>")
   endif()
   set(CMAKE_MESSAGE_LOG_LEVEL "${level}")
 endmacro()
 
 macro(__px_log_level_restore)
-  if(DEFINED __saved_log_level)
-    set(CMAKE_MESSAGE_LOG_LEVEL "${__saved_log_level}")
+  if(__px_saved_log_level STREQUAL "<unset>")
+    unset(CMAKE_MESSAGE_LOG_LEVEL)
+  elseif(DEFINED __px_saved_log_level)
+    set(CMAKE_MESSAGE_LOG_LEVEL "${__px_saved_log_level}")
   endif()
-  unset(__saved_log_level)
+  unset(__px_saved_log_level)
 endmacro()
 
 

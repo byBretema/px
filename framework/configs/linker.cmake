@@ -157,7 +157,7 @@ elseif(__linker_choice STREQUAL "default")
 else()
   # Probed with LTO when the build may use it (multi-config: Release does).
   set(__linker_lto OFF)
-  if(PX_USE_LTO AND (__multi_config OR CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$"))
+  if(PX_USE_LTO AND (__px_multi_config OR CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$"))
     set(__linker_lto ON)
   endif()
   # Before 0.10: mold or the compiler's.

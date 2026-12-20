@@ -48,11 +48,20 @@ Changed:
   `PX_VERSION 0.10`.
 - A dep's configure prints only its errors; `PX_DEPS_WARNINGS` shows its
   messages and warnings too. From `PX_VERSION 0.10`.
+- `px_pre_project()` and `px_post_project()` leave only px's own state in
+  the project's scope, named `__px_*`: their temporaries (`__checks`,
+  `__kind`, `__dir`, `__build_type`, ...) are gone, and the state later px
+  calls read is renamed (`__multi_config` is `__px_multi_config`). Variables
+  the project's `cmake/deps.cmake` sets stay. px's internals were never
+  public: a project that read them breaks. ccache and clang-tidy are no
+  longer found into cache entries (`__ccache_found`, `__clang_tidy_found`).
 - `px list` reads what the last configure made (`<build>/px_targets.txt`:
   lib kinds, no target a `return()` skipped); before one, the
   CMakeLists.txt text, and says so.
 
 Fixed:
+- `px_post_project()` restores `CMAKE_MESSAGE_LOG_LEVEL` as it was before
+  `px_pre_project()`, unset included; it was left at `STATUS`.
 - ccache and px's linker no longer override a project's choice: a compiler
   launcher set by the project, the toolchain, `-D` or the environment
   (`CMAKE_<LANG>_COMPILER_LAUNCHER`: sccache, distcc) is kept, per
