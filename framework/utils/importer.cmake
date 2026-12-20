@@ -16,6 +16,8 @@
 #   INSTALL_HEADERS  px installs the INCLUDE_DIR headers instead of the dep's own
 #                    install rules; automatic for header-only targets linking
 #                    nothing
+#   DUPLICATE_OK     a copy in each shared lib linking it is fine (no state to
+#                    share): no end-of-configure warning about it
 #
 # Installing: deps' install rules are often off as a subproject; turn them on
 # in OPTIONS (they only run when an installed target needs the dep). Without
@@ -61,7 +63,7 @@ endif()
 
 
 function(px_import_dependency qualified)
-  cmake_parse_arguments(ARG "INSTALL_HEADERS"
+  cmake_parse_arguments(ARG "INSTALL_HEADERS;DUPLICATE_OK"
     "REPOSITORY;GITHUB;GITLAB;BITBUCKET;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE"
     "OPTIONS;DEFINES;COMPILERS;PATCH" ${ARGN})
   if(ARG_UNPARSED_ARGUMENTS)
@@ -162,6 +164,11 @@ function(px_import_dependency qualified)
 
   __px_add_dependency(${qualified} ${ns} ${name} ${ARG_PACKAGE}
     "${src}" "${${fetch_id}_BINARY_DIR}" "${ARG_INCLUDE_DIR}" "${ARG_DEFINES}" "${build_type}" ${ARG_INSTALL_HEADERS})
+  # A copy in each shared lib is fine (stateless): no duplicate warning.
+  if(ARG_DUPLICATE_OK)
+    __px_dep_wrapper(wrapper ${qualified})
+    set_property(TARGET ${wrapper} PROPERTY __px_duplicate_ok ON)
+  endif()
 endfunction()
 
 
