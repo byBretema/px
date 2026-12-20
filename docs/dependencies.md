@@ -27,6 +27,7 @@ Then any target can list `fmt::fmt` in its `DEPS`. Other keywords:
 | `COMPILERS` | Minimum compiler versions, e.g. `GNU=13 Clang=18`; checked before fetching. |
 | `PACKAGE` | The dep's `find_package` name, when it isn't the namespace (utfcpp's is `utf8cpp`). |
 | `INSTALL_HEADERS` | px installs the dep's headers instead of running its install rules. Automatic for a header-only target that links nothing. |
+| `DUPLICATE_OK` | A static dep with no state to share (fmt): no warning when two or more SHARED or MODULE libs each get a copy ([targets.md](targets.md#one-copy-per-shared-lib)). |
 
 How sources are handled:
 

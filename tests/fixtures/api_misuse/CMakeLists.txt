@@ -102,6 +102,10 @@ elseif(CASE STREQUAL "lto_value")
   px_make_exe(app LTO yes)
 elseif(CASE STREQUAL "module_private_deps")
   px_make_lib(plug MODULE PRIVATE_DEPS fmt::fmt)
+elseif(CASE STREQUAL "duplicate_archive")
+  # A warning (or none with -D DUP_OK=DUPLICATE_OK): dup/.
+  px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 11.1.4 INCLUDE_DIR include OPTIONS FMT_TEST=OFF ${DUP_OK})
+  add_subdirectory(dup)
 elseif(CASE STREQUAL "moc_header_only")
   # A warning, not an error: configure goes on.
   add_subdirectory(moc_header_only)

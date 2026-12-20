@@ -3,7 +3,7 @@
 #   px_make_exe(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>] [NO_INSTALL] [GUI])
 #   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY|MODULE [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...]
 #               [LTO ON|OFF] [PCH <headers>] [NO_INSTALL | INSTALL]
-#               [LEGACY_INCLUDES [<subdirs>... | **]])
+#               [LEGACY_INCLUDES [<subdirs>... | **]] [DUPLICATE_OK])
 #   px_make_test(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
 #   px_make_tests([DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
 #
@@ -20,6 +20,8 @@
 # px_setup_export's install rules (internal tools); a lib only NO_INSTALL
 # targets link (tests aside) is left out too, unless INSTALL. Every target includes
 # PX_GENERATED_DIR (<project build>/px_generated), for configure_file outputs.
+# DUPLICATE_OK (STATIC): a copy in each shared lib linking it is fine, no
+# end-of-configure warning about it (__px_check_duplicate_archives).
 # MODULE: a plugin, loaded at run time (dlopen, QPluginLoader), never linked:
 # its file is <name> (no project prefix: loaders find it by name), built in
 # the exes' dir and installed to bin/ (a subdir of it, set as its
@@ -70,7 +72,17 @@ function(px_make_lib name kind)
     px_log_fatal("px_make_lib(${name}): type must be SHARED, STATIC, HEADER_ONLY or MODULE, got '${kind}'")
   endif()
   set(target ${PROJECT_NAME}_${name})
+  # DUPLICATE_OK: a STATIC lib whose copy in each shared lib is fine.
+  set(duplicate_ok OFF)
+  if("DUPLICATE_OK" IN_LIST ARGN)
+    if(NOT kind STREQUAL "STATIC")
+      px_log_fatal("px_make_lib(${name}): DUPLICATE_OK is for STATIC libs (a ${kind} lib isn't copied into others)")
+    endif()
+    list(REMOVE_ITEM ARGN DUPLICATE_OK)
+    set(duplicate_ok ON)
+  endif()
   __px_make_target(${target} ${kind} ${ARGN})
+  set_target_properties(${target} PROPERTIES __px_label "${PROJECT_NAME}::${name}" __px_duplicate_ok ${duplicate_ok})
   __px_coverage_reported(${target})
   # Linking the alias of a MODULE fails with CMake's own clear error.
   add_library(${PROJECT_NAME}::${name} ALIAS ${target})
@@ -722,6 +734,7 @@ function(__px_targets_summary project)
       px_log_status("Visibility -> set by the project: ${visibility}")
     endif()
   endif()
+  __px_check_duplicate_archives(${project} ${targets})
   if(legacy)
     list(JOIN legacy ", " legacy)
     __px_log_warning_once(legacy_includes "LEGACY_INCLUDES on ${legacy}"
@@ -874,6 +887,119 @@ function(__px_hide_static_deps target)
       target_link_options(${target} PRIVATE "LINKER:-load_hidden,$<TARGET_FILE:${dep}>")
     endif()
   endforeach()
+endfunction()
+
+
+# Static archives copied into several of the project's shared libs: each lib
+# gets its own copy of their globals (registries, singletons), as each hides
+# them (__px_hide_static_deps). Not walked past a shared lib, which holds its
+# own copies, nor into a DUPLICATE_OK dep or lib.
+function(__px_check_duplicate_archives project)
+  set(roots "")
+  foreach(target IN LISTS ARGN)
+    get_target_property(type ${target} TYPE)
+    if(type MATCHES "^(SHARED|MODULE)_LIBRARY$")
+      list(APPEND roots ${target})
+    endif()
+  endforeach()
+  list(LENGTH roots count)
+  if(count LESS 2)
+    return()
+  endif()
+  set(archives "")
+  foreach(root IN LISTS roots)
+    __px_static_archives_in(found ${root})
+    foreach(archive IN LISTS found)
+      if(NOT archive IN_LIST archives)
+        list(APPEND archives ${archive})
+      endif()
+      list(APPEND __in_${archive} ${root})
+    endforeach()
+  endforeach()
+  set(lines "")
+  foreach(archive IN LISTS archives)
+    list(LENGTH __in_${archive} count)
+    if(count LESS 2)
+      continue()
+    endif()
+    __px_target_label(label ${archive})
+    set(libs "")
+    foreach(lib IN LISTS __in_${archive})
+      __px_target_label(lib_label ${lib})
+      list(APPEND libs ${lib_label})
+    endforeach()
+    list(JOIN libs ", " libs)
+    list(APPEND lines "${label} (in ${libs})")
+  endforeach()
+  if(NOT lines)
+    return()
+  endif()
+  list(JOIN lines ", " lines)
+  __px_log_warning_once(duplicate_archives "static libs copied into several shared libs: ${lines}"
+    "Static libs copied into several shared libs, each with its own copy of their globals "
+    "(registries, singletons, a logger's sinks): ${lines}. One copy for all: make it SHARED "
+    "(a dep: OPTIONS BUILD_SHARED_LIBS=ON, an own lib: px_make_lib(<name> SHARED)). No state to share: "
+    "DUPLICATE_OK on its px_import_dependency or px_make_lib (docs/targets.md).")
+endfunction()
+
+# STATIC_LIBRARY targets linked into `root` (a shared lib or exe): its links,
+# then theirs, not past a shared lib or a DUPLICATE_OK target.
+function(__px_static_archives_in out root)
+  set(found "")
+  set(seen "")
+  get_target_property(value ${root} LINK_LIBRARIES)
+  set(queue "")
+  if(value)
+    string(REGEX REPLACE "\\$<INSTALL_INTERFACE:[^>]*>" "" value "${value}")
+    string(REGEX MATCHALL "[A-Za-z0-9_.+-]+(::[A-Za-z0-9_.+-]+)*" queue "${value}")
+  endif()
+  while(queue)
+    list(POP_FRONT queue item)
+    if(NOT TARGET ${item})
+      continue()
+    endif()
+    get_target_property(aliased ${item} ALIASED_TARGET)
+    if(aliased)
+      set(item ${aliased})
+    endif()
+    if(item IN_LIST seen)
+      continue()
+    endif()
+    list(APPEND seen ${item})
+    get_target_property(ok ${item} __px_duplicate_ok)
+    if(ok)
+      continue()
+    endif()
+    get_target_property(type ${item} TYPE)
+    if(type MATCHES "^(SHARED|MODULE)_LIBRARY$" OR type STREQUAL "EXECUTABLE")
+      continue()
+    endif()
+    if(type STREQUAL "STATIC_LIBRARY")
+      list(APPEND found ${item})
+    endif()
+    get_target_property(value ${item} INTERFACE_LINK_LIBRARIES)
+    if(value)
+      string(REGEX REPLACE "\\$<INSTALL_INTERFACE:[^>]*>" "" value "${value}")
+      string(REGEX MATCHALL "[A-Za-z0-9_.+-]+(::[A-Za-z0-9_.+-]+)*" words "${value}")
+      list(APPEND queue ${words})
+    endif()
+  endwhile()
+  set(${out} ${found} PARENT_SCOPE)
+endfunction()
+
+# How a target is named to the user: an own lib's <project>::<name>, an
+# imported dep's ns::target, else its target name.
+function(__px_target_label out target)
+  get_target_property(label ${target} __px_label)
+  if(NOT label)
+    get_property(wrapper GLOBAL PROPERTY __px_dep_of_${target})
+    if(wrapper)
+      get_target_property(label ${wrapper} __px_dep_name)
+    else()
+      set(label ${target})
+    endif()
+  endif()
+  set(${out} "${label}" PARENT_SCOPE)
 endfunction()
 
 

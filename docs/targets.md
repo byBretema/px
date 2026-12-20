@@ -61,6 +61,16 @@ px_make_test(test_util DEPS myproj::util)
   turn `CMAKE_VISIBILITY_INLINES_HIDDEN` off for code whose classes already
   carry export macros. With two or more SHARED libs, the configure log says
   which visibility they build with.
+- <a id="one-copy-per-shared-lib"></a>A static lib (a dep, which builds
+  static by default, or your own STATIC lib) linked into two or more SHARED
+  or MODULE libs is copied into each, with its globals hidden there: a
+  registry, a singleton or a logger's sinks is a different object in each.
+  The end of configure warns, naming the lib and where it is copied. Make it
+  SHARED for one copy (a dep: `OPTIONS BUILD_SHARED_LIBS=ON`, whose runtime
+  file then installs with your libs and, on Windows, is copied next to the
+  exes; your own: `px_make_lib(<name> SHARED)`), or mark it `DUPLICATE_OK`
+  on its `px_import_dependency` or `px_make_lib` when it has no state to
+  share (fmt).
 - A library's headers are included as `<project>/<name>/<path in its
   directory>`: `projects/util/geo/vec.hpp` is `#include "myproj/util/geo/vec.hpp"`,
   and is installed as `include/myproj/util/geo/vec.hpp`. The prefix is unique
