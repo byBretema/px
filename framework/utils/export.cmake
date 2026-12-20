@@ -37,7 +37,8 @@ function(px_setup_export)
     get_target_property(type ${target} TYPE)
     get_target_property(lto ${target} __px_lto)
     if(type STREQUAL "STATIC_LIBRARY" AND lto)
-      px_log_fatal("${target}: LTO ON in an installed STATIC lib, whose archive would link only "
+      get_target_property(site ${target} __px_call_site)
+      px_log_fatal("${target} (${site}): LTO ON in an installed STATIC lib, whose archive would link only "
         "with the same compiler: add NO_INSTALL, or drop LTO ON")
     endif()
   endforeach()
@@ -222,7 +223,8 @@ function(__px_drop_no_install out runtime_only)
     foreach(target IN LISTS dropped)
       get_target_property(type ${target} TYPE)
       if((target IN_LIST interface AND NOT runtime_only) OR (type STREQUAL "SHARED_LIBRARY" AND target IN_LIST reached))
-        px_log_fatal("${target} is NO_INSTALL, but installed targets need it: install it too "
+        get_target_property(site ${target} __px_call_site)
+        px_log_fatal("${target} (${site}) is NO_INSTALL, but installed targets need it: install it too "
           "(drop NO_INSTALL), or make what links it NO_INSTALL as well")
       endif()
     endforeach()
