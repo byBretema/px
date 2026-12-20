@@ -32,14 +32,17 @@ prepare *names:
 
 # Sets the version (framework and template), commits everything as v<version>,
 # tags it and pushes both; CI releases it. CHANGELOG.md needs its section first.
+# The version may already be set (a minor raised while being worked on): not tagged yet.
 publish_tag version:
     #!/usr/bin/env bash
     set -eu
     v="{{ version }}"
     [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z, got '$v'" >&2; exit 1; }
     cur="$(sed -n 's/^set(PX_VERSION \(.*\))$/\1/p' framework/version.cmake)"
-    [[ "$v" != "$cur" && "$(printf '%s\n' "$cur" "$v" | sort -V | tail -1)" == "$v" ]] \
-        || { echo "version $v isn't above the current $cur" >&2; exit 1; }
+    # The current one too: a minor's work raises it first (its PX_VERSION gates
+    # need it), and it's tagged once, below.
+    [[ "$(printf '%s\n' "$cur" "$v" | sort -V | tail -1)" == "$v" ]] \
+        || { echo "version $v is below the current $cur" >&2; exit 1; }
     grep -qx "## $v" CHANGELOG.md || { echo "CHANGELOG.md has no '## $v' section" >&2; exit 1; }
     ! git rev-parse -q --verify "refs/tags/v$v" >/dev/null || { echo "tag v$v already exists" >&2; exit 1; }
     # Not sed -i: its flag differs between GNU and BSD sed.
@@ -58,6 +61,6 @@ publish_tag version:
     sed "s/^px_pre_project(PX_VERSION .*)$/px_pre_project(PX_VERSION ${v%.*})/" template/CMakeLists.txt > "$tmp" && cat "$tmp" > template/CMakeLists.txt
     grep -qx "px_pre_project(PX_VERSION ${v%.*})" template/CMakeLists.txt || { echo "no 'px_pre_project(PX_VERSION ...)' line in template/CMakeLists.txt" >&2; exit 1; }
     git add -A
-    git commit -m "v$v"
+    git commit --allow-empty -m "v$v"
     git tag -a "v$v" -m "px $v"
     git push --atomic origin HEAD "v$v"

@@ -1,11 +1,21 @@
 # Changelog
 
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
-release may break projects, so `find_package(px 0.1)` accepts only `0.1.x`.
+release may break projects, so a px accepts requests for its own minor and,
+from 0.10, the one before it (whose behaviour it keeps for those projects).
 
 ## Unreleased
 
+Projects declaring `px_pre_project(PX_VERSION 0.9)` keep 0.9's behaviour:
+the changes marked "from `PX_VERSION 0.10`" below reach a project once it
+declares 0.10.
+
 New:
+- px accepts projects written for the minor before its own (0.9 here), as
+  `find_package(px)` requests and as `px_pre_project(PX_VERSION)`: a 0.10
+  parent loads a nested px project written for 0.9, which keeps 0.9's
+  behaviour where 0.10 changed it. One written for an older px gets the
+  oldest supported release's, logged as `Compat ->`.
 - One-file tests, as Cargo's `tests/`: `px_make_tests(DEPS ...)` in
   `tests/CMakeLists.txt` makes each source file there a test of its own
   (`test_<stem>`), all linking those deps; `tests/common/` is compiled once
@@ -26,9 +36,10 @@ Changed:
   set after `px_post_project()`) print as one `px warning:` line, without a
   call stack that only named px's own files. The `LEGACY_INCLUDES` and
   header-only `Q_OBJECT` warnings print in full on a build dir's first
-  configure and when their text changes, then as one line.
+  configure and when their text changes, then as one line. From
+  `PX_VERSION 0.10`.
 - A dep's configure prints only its errors; `PX_DEPS_WARNINGS` shows its
-  messages and warnings too.
+  messages and warnings too. From `PX_VERSION 0.10`.
 - `px list` reads what the last configure made (`<build>/px_targets.txt`:
   lib kinds, no target a `return()` skipped); before one, the
   CMakeLists.txt text, and says so.
