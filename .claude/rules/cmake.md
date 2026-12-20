@@ -24,7 +24,7 @@ paths:
 - Warning flags `PRIVATE`, never leaked to consumers.
 - Deps per target (`DEPS`, `PRIVATE_DEPS`), through the px wrapper `__px_dep_<ns>_<target>` (INCLUDE_DIR include, DEFINES; exportable). No catch-all dep target.
 - Compiled libs: `generate_export_header` per lib (`<ns>/<name>/export.hpp` in the stub dir, `<NS>_<NAME>_API`: unique across projects, as Qt's `Q_CORE_EXPORT`; STATIC gets `<NS>_<NAME>_STATIC_DEFINE` PUBLIC, so the macro is empty).
-- SHARED libs hide static deps' symbols: `--exclude-libs,ALL`; macOS `-load_hidden` per archive (deferred, walks the link closure). So an archive in two or more of a project's SHARED/MODULE libs is a copy each: warned at the summary (`__px_check_duplicate_archives`: links walked not past a shared lib nor a `__px_duplicate_ok` target, `DUPLICATE_OK` on `px_import_dependency` (the wrapper) and STATIC `px_make_lib`; labels `__px_label`/`__px_dep_name`; `duplicate_archive*`).
+- SHARED libs hide static deps' symbols: `--exclude-libs,ALL`; macOS `-load_hidden` per archive (deferred, walks the link closure). So an archive in two or more of a project's SHARED/MODULE libs is a copy each: warned at the outermost px project's summary, over every px project's libs (`__px_projects`, outermost first; nested ones share deps) (`__px_check_duplicate_archives`: links walked not past a shared lib nor a `__px_duplicate_ok` target, `DUPLICATE_OK` on `px_import_dependency` (the wrapper) and STATIC `px_make_lib`; labels `__px_label`/`__px_dep_name`; `duplicate_archive*`).
 
 ## Dependencies
 - Only through `px_import_dependency()`; `INCLUDE_DIR` required, no auto-detection.

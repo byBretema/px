@@ -30,7 +30,7 @@ New:
 - The end of configure warns when a static lib (a dep, or an own STATIC
   lib) is copied into two or more SHARED or MODULE libs, each then with its
   own copy of its globals (registries, singletons), naming the lib and where
-  it is copied. `DUPLICATE_OK` on its `px_import_dependency` or
+  it is copied, nested px projects' libs included. `DUPLICATE_OK` on its `px_import_dependency` or
   `px_make_lib` silences it for libs without state to share (fmt). Existing
   projects may see it; it is a configure message, which
   `PX_WARNINGS_AS_ERRORS` (compiler warnings) never fails on.
