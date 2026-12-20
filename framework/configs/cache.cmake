@@ -1,8 +1,7 @@
 # ccache (PX_USE_CCACHE), a default: a compiler launcher the project, the
 # toolchain, -D or the environment (CMAKE_<LANG>_COMPILER_LAUNCHER) set wins,
 # per language (sccache, distcc). ccache keeps its own cache dir and config
-# (CCACHE_DIR, ccache.conf); before 0.10, <source>/.cache/ccache unless
-# CCACHE_DIR was set.
+# (CCACHE_DIR, ccache.conf).
 
 set(__ccache_langs "")
 set(__ccache_user "")
@@ -42,13 +41,8 @@ if(PX_USE_CCACHE AND __ccache_langs)
   find_program(__ccache_found ccache NO_CACHE)
   if(__ccache_found)
     set(__ccache_args "")
-    __px_compat_before(0.10 __px_old)
     set(__ccache_dir "$ENV{CCACHE_DIR}")
-    if(__px_old AND NOT __ccache_dir)
-      set(__ccache_dir "${CMAKE_SOURCE_DIR}/.cache/ccache")
-      file(MAKE_DIRECTORY "${__ccache_dir}")
-      list(APPEND __ccache_args "cache_dir=${__ccache_dir}")
-    elseif(NOT __ccache_dir)
+    if(NOT __ccache_dir)
       set(__ccache_dir "ccache's own")
     endif()
     if(PX_USE_PCH)

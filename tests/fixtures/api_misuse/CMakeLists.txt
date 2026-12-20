@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.28)
 
 find_package(px REQUIRED CONFIG PATHS "${CMAKE_CURRENT_LIST_DIR}/../../../framework" NO_DEFAULT_PATH)
-# Written for 0.2 unless -D COMPAT=<x.y>: both sides of a behaviour gate (compat_*).
+# Written for 0.2 unless -D COMPAT=<x.y> (compat_logged).
 if(NOT DEFINED COMPAT)
   set(COMPAT 0.2)
 endif()
@@ -67,7 +67,7 @@ elseif(CASE STREQUAL "shared_plain")
   px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 11.1.4 INCLUDE_DIR include OPTIONS FMT_TEST=OFF)
 elseif(CASE STREQUAL "dep_messages")
   # A dep whose configure warns (noisy_dep/, a git repo made here): hidden
-  # from 0.10 (compat_dep_messages_*).
+  # (dep_messages_hidden).
   set(repo "${CMAKE_BINARY_DIR}/noisy_dep_repo")
   if(NOT EXISTS "${repo}/.git")
     file(COPY "${CMAKE_CURRENT_LIST_DIR}/noisy_dep/" DESTINATION "${repo}")

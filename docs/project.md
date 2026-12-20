@@ -81,18 +81,18 @@ px is versioned (`framework/version.cmake`). From 1.0 on, a request for a
 version accepts any newer one of the same major. In 0.x a minor release may
 break projects, so a px accepts requests for its own minor and the one before
 it (`PX_COMPAT_OLDEST`): px 0.10 loads a project, or a nested px project,
-written for 0.9, and keeps 0.9's behaviour for it where 0.10 changed it.
+written for 0.9. While 0.x, its changes apply to that project too.
 
 ## Stability
 
 `px_pre_project(PX_VERSION x.y)` declares the px the project was written
 for: a new project gets its release's. px refuses a project without it, or
-written for a newer px. Where a later release changed what px does, a project
-written for an older one keeps the old behaviour, back to the oldest release
-px still supports (`PX_COMPAT_OLDEST`, logged as `Compat ->` when it applies).
-Each nested px project keeps its own. Raise it after adapting the project to a
-newer px's changes (the CHANGELOG lists them, each with the `PX_VERSION` that
-adopts it).
+written for a newer px; an older one is logged as `Compat ->`. Each nested
+px project keeps its own. Raise it after adapting the project to a newer px's
+changes (the CHANGELOG lists them). While px is 0.x a minor release may break
+projects outright (CHANGELOG "Breaking"); from 1.0, where a later release
+changes what px does, a project written for an older one keeps the old
+behaviour.
 
 From 1.0 on, a release keeps working with the projects of an older one of the
 same major. What that covers:

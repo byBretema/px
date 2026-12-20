@@ -288,40 +288,26 @@ add_test(NAME scope_clean
     -D COMPAT=${px_major_minor} -D CASE=scope -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
 set_tests_properties(scope_clean PROPERTIES PASS_REGULAR_EXPRESSION "px scope: clean")
 
-# Behaviour gates (__px_compat_before): a project written for an older px
-# keeps its behaviour, one written for this px gets the new one. api_misuse
-# is written for 0.2 unless -D COMPAT.
-# - 0.10: end-of-configure warnings are a plain "px warning:" line, not a
-#   CMake Warning with px's call stack;
-add_test(NAME compat_warnings_old
-  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_warnings_old -G Ninja
+# End-of-configure warnings are a plain "px warning:" line, not a CMake
+# Warning with px's call stack.
+add_test(NAME warnings_late_plain_line
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B warnings_late_plain_line -G Ninja
     -D LATE_WARNINGS=baseline -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
-set_tests_properties(compat_warnings_old PROPERTIES
-  PASS_REGULAR_EXPRESSION "CMake Warning[^\n]*\n[ \n]+[^ \n]*CMakeLists\\.txt[ \n]+sets[ \n]+PX_WARNINGS"
-  FAIL_REGULAR_EXPRESSION "CMake Error|px warning:")
-add_test(NAME compat_warnings_new
-  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_warnings_new -G Ninja
-    -D COMPAT=${px_major_minor} -D LATE_WARNINGS=baseline -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
-set_tests_properties(compat_warnings_new PROPERTIES
+set_tests_properties(warnings_late_plain_line PROPERTIES
   PASS_REGULAR_EXPRESSION "px warning: [^\n]*CMakeLists\\.txt sets PX_WARNINGS after px_post_project"
   FAIL_REGULAR_EXPRESSION "CMake Error|CMake Warning")
-# - 0.10: a dep's configure says only its errors, not its warnings;
-add_test(NAME compat_dep_messages_old
-  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_dep_messages_old -G Ninja
+# A dep's configure says only its errors, not its warnings (noisy_dep/).
+add_test(NAME dep_messages_hidden
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B dep_messages_hidden -G Ninja
     -D CASE=dep_messages -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
-set_tests_properties(compat_dep_messages_old PROPERTIES
-  PASS_REGULAR_EXPRESSION "noisy dep's configure warning" FAIL_REGULAR_EXPRESSION "CMake Error")
-add_test(NAME compat_dep_messages_new
-  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_dep_messages_new -G Ninja
-    -D COMPAT=${px_major_minor} -D CASE=dep_messages -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
-set_tests_properties(compat_dep_messages_new PROPERTIES
+set_tests_properties(dep_messages_hidden PROPERTIES
   PASS_REGULAR_EXPRESSION "-> noisy::noisy" FAIL_REGULAR_EXPRESSION "CMake Error|noisy dep's configure warning")
-# - written for a px older than PX_COMPAT_OLDEST: that one's behaviour, logged.
-add_test(NAME compat_oldest_logged
-  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_oldest_logged -G Ninja
+# Written for an older px (api_misuse declares 0.2 unless -D COMPAT): logged.
+add_test(NAME compat_logged
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_logged -G Ninja
     -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
-set_tests_properties(compat_oldest_logged PROPERTIES
-  PASS_REGULAR_EXPRESSION "Compat  -> ${PX_COMPAT_OLDEST}'s behaviour, the oldest this px keeps"
+set_tests_properties(compat_logged PROPERTIES
+  PASS_REGULAR_EXPRESSION "Compat  -> written for px 0\\.2: the CHANGELOG lists what changed since"
   FAIL_REGULAR_EXPRESSION "CMake Error")
 
 # Linker and launcher are px's defaults (configs/linker.cmake, cache.cmake):
@@ -332,8 +318,7 @@ if(NOT WIN32 AND NOT APPLE)
       "user|-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=bfd|Linker +-> set by the project or toolchain \\(-fuse-ld=bfd in CMAKE_EXE_LINKER_FLAGS\\)"
       "user_ignores_px_linker|-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=bfd,-DPX_LINKER=mold|PX_LINKER=mold[ \n]+is[ \n]+ignored"
       "default|-DPX_LINKER=default|Linker +-> the compiler's own \\(PX_LINKER=default\\)"
-      "unknown_refused|-DPX_LINKER=gold|auto, default, wild, mold or lld, got 'gold'"
-      "use_mold_off|-DPX_USE_MOLD=OFF|PX_USE_MOLD is replaced by PX_LINKER.*-- Linker +-> the compiler's own \\(PX_LINKER=default\\)")
+      "unknown_refused|-DPX_LINKER=gold|auto, default, wild, mold or lld, got 'gold'")
     string(REPLACE "|" ";" case_args_regex "${case_args_regex}")
     list(GET case_args_regex 0 case)
     list(GET case_args_regex 1 args)
@@ -343,15 +328,10 @@ if(NOT WIN32 AND NOT APPLE)
       COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B linker_${case} ${linker_args} ${args})
     set_tests_properties(linker_${case} PROPERTIES PASS_REGULAR_EXPRESSION "${regex}")
   endforeach()
-  # Auto probes wild, mold, lld; a project written for 0.9 only mold (compat_linker_*).
-  add_test(NAME compat_linker_old
-    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_linker_old -G Ninja
-      -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
-  set_tests_properties(compat_linker_old PROPERTIES
-    PASS_REGULAR_EXPRESSION "Linker +-> (mold \\(|the compiler's own \\(mold: [^,]*\\)\n)")
-  add_test(NAME compat_linker_new
-    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_linker_new ${linker_args})
-  set_tests_properties(compat_linker_new PROPERTIES
+  # Auto probes wild, mold, lld, in that order.
+  add_test(NAME linker_auto
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B linker_auto ${linker_args})
+  set_tests_properties(linker_auto PROPERTIES
     PASS_REGULAR_EXPRESSION "Linker +-> (wild \\(|mold \\([^\n]*over wild|lld \\([^\n]*over wild|the compiler's own \\(wild: [^\n]*mold: [^\n]*lld: )")
   add_test(NAME launcher_user
     COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B launcher_user ${linker_args}
@@ -359,19 +339,14 @@ if(NOT WIN32 AND NOT APPLE)
   set_tests_properties(launcher_user PROPERTIES
     PASS_REGULAR_EXPRESSION "Launcher: set by the project or environment \\(CXX: env\\)"
     FAIL_REGULAR_EXPRESSION "ccache: enabled for [^\n]*CXX")
-  # ccache's own cache dir; before 0.10 the project's .cache/ccache.
+  # ccache's own cache dir, not one px picks.
   find_program(ccache_exe ccache)
   if(ccache_exe)
-    add_test(NAME compat_ccache_dir_old
-      COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_ccache_dir_old -G Ninja
-        -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
-    add_test(NAME compat_ccache_dir_new
-      COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_ccache_dir_new ${linker_args})
-    set_tests_properties(compat_ccache_dir_old PROPERTIES
-      PASS_REGULAR_EXPRESSION "cache dir: [^\n]*/api_misuse/\\.cache/ccache\\)")
-    set_tests_properties(compat_ccache_dir_new PROPERTIES
+    add_test(NAME ccache_dir_own
+      COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B ccache_dir_own ${linker_args})
+    set_tests_properties(ccache_dir_own PROPERTIES
       PASS_REGULAR_EXPRESSION "cache dir: ccache's own\\)")
-    set(ccache_dir_tests compat_ccache_dir_old compat_ccache_dir_new)
+    set(ccache_dir_tests ccache_dir_own)
   endif()
 endif()
 

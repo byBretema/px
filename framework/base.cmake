@@ -10,9 +10,9 @@ set(__px_base_dir ${CMAKE_CURRENT_LIST_DIR})
 
 
 # PX_VERSION x.y: the px the project was written for. Directory-scoped
-# (__px_compat), so nested px projects keep their own: px keeps the behaviour
-# of that release where a later one changed it (__px_compat_before), down to
-# PX_COMPAT_OLDEST; an older one gets PX_COMPAT_OLDEST's.
+# (__px_compat), so nested px projects keep their own. From 1.0, px keeps the
+# behaviour of that release where a later one changed it (__px_compat_before);
+# in 0.x changes apply directly.
 macro(px_pre_project)
 
   __px_log_level_to(NOTICE)
@@ -72,12 +72,9 @@ macro(px_post_project)
   px_log_ln()
   px_log_status("px      -> ${PX_VERSION} (${__px_base_dir})")
   px_log_status("Project -> ${PROJECT_NAME}")
-  if(NOT DEFINED __px_compat)
-  elseif(__px_compat VERSION_LESS PX_COMPAT_OLDEST)
-    px_log_status("Compat  -> ${PX_COMPAT_OLDEST}'s behaviour, the oldest this px keeps (written for ${__px_compat}, "
-      "px_pre_project(PX_VERSION ${__px_major_minor}) adopts this px's)")
-  elseif(__px_compat VERSION_LESS __px_major_minor)
-    px_log_status("Compat  -> ${__px_compat}'s behaviour, as written for (px_pre_project(PX_VERSION ${__px_major_minor}) adopts this px's)")
+  if(DEFINED __px_compat AND __px_compat VERSION_LESS __px_major_minor)
+    px_log_status("Compat  -> written for px ${__px_compat}: the CHANGELOG lists what changed since "
+      "(px_pre_project(PX_VERSION ${__px_major_minor}) once adapted)")
   endif()
 
   if(__px_multi_config)
@@ -110,11 +107,8 @@ macro(px_post_project)
   px_log_header("Dependencies")
 
   include(${__px_base_dir}/utils/importer.cmake)
-  __px_compat_before(0.10 __px_old)
   if(PX_DEPS_WARNINGS)
     px_log_status("Warnings and messages of deps -> shown (PX_DEPS_WARNINGS)")
-  elseif(__px_old)
-    px_log_status("Warnings of deps -> compiler ones hidden, configure ones shown (written for px ${__px_compat}, -D PX_DEPS_WARNINGS=ON shows them all)")
   else()
     px_log_status("Warnings and messages of deps -> hidden, errors shown (-D PX_DEPS_WARNINGS=ON shows them)")
   endif()

@@ -1,21 +1,36 @@
 # Changelog
 
 px follows [semantic versioning](https://semver.org). While in 0.x, a minor
-release may break projects, so a px accepts requests for its own minor and,
-from 0.10, the one before it (whose behaviour it keeps for those projects).
+release may break projects (listed under "Breaking"); a px accepts requests
+for its own minor and, from 0.10, the one before it.
 
 ## Unreleased
 
-Projects declaring `px_pre_project(PX_VERSION 0.9)` keep 0.9's behaviour:
-the changes marked "from `PX_VERSION 0.10`" below reach a project once it
-declares 0.10.
+Breaking:
+- `PX_USE_MOLD` is gone: `PX_LINKER` (below) picks the linker, `default`
+  for the compiler's own.
+- ccache's cache is ccache's own (`CCACHE_DIR`, `ccache.conf`), not
+  `<project>/.cache/ccache`: the first build after the update starts cold.
+- Warnings px raises at the end of configure (`LEGACY_INCLUDES`, options
+  set after `px_post_project()`) print as one `px warning:` line, without a
+  call stack that only named px's own files. The `LEGACY_INCLUDES` and
+  header-only `Q_OBJECT` warnings print in full on a build dir's first
+  configure and when their text changes, then as one line.
+- A dep's configure prints only its errors; `PX_DEPS_WARNINGS` shows its
+  messages and warnings too.
+- `px_pre_project()` and `px_post_project()` leave only px's own state in
+  the project's scope, named `__px_*`: their temporaries (`__checks`,
+  `__kind`, `__dir`, `__build_type`, ...) are gone, and the state later px
+  calls read is renamed (`__multi_config` is `__px_multi_config`). Variables
+  the project's `cmake/deps.cmake` sets stay. A project that read px's
+  internals breaks. ccache and clang-tidy are no longer found into cache
+  entries (`__ccache_found`, `__clang_tidy_found`).
 
 New:
 - px accepts projects written for the minor before its own (0.9 here), as
   `find_package(px)` requests and as `px_pre_project(PX_VERSION)`: a 0.10
-  parent loads a nested px project written for 0.9, which keeps 0.9's
-  behaviour where 0.10 changed it. One written for an older px gets the
-  oldest supported release's, logged as `Compat ->`.
+  parent loads a nested px project written for 0.9. One written for an
+  older px is logged as `Compat ->`.
 - One-file tests, as Cargo's `tests/`: `px_make_tests(DEPS ...)` in
   `tests/CMakeLists.txt` makes each source file there a test of its own
   (`test_<stem>`), all linking those deps; `tests/common/` is compiled once
@@ -30,31 +45,11 @@ New:
 - `.rc` files are globbed into exes, SHARED and MODULE libs on Windows.
 - `$<COMPILE_ONLY:ns::t>` and `$<LINK_ONLY:ns::t>` in `DEPS` keep px's
   wrapper of an imported dep (its `INCLUDE_DIR`, `DEFINES`).
-- `PX_LINKER` (`auto`, `default`, `wild`, `mold`, `lld`) replaces
-  `PX_USE_MOLD`: `auto` takes the first of wild, mold and lld that links
-  here, LTO objects included when the build uses LTO, else the compiler's
-  own. From `PX_VERSION 0.10`; before, `auto` looks for mold only.
-  `PX_USE_MOLD=OFF` still means the compiler's linker, with a deprecation
-  warning.
+- `PX_LINKER` (`auto`, `default`, `wild`, `mold`, `lld`): `auto` takes the
+  first of wild, mold and lld that links here, LTO objects included when
+  the build uses LTO, else the compiler's own.
 
 Changed:
-- ccache's cache is ccache's own (`CCACHE_DIR`, `ccache.conf`), not
-  `<project>/.cache/ccache`. From `PX_VERSION 0.10`.
-- Warnings px raises at the end of configure (`LEGACY_INCLUDES`, options
-  set after `px_post_project()`) print as one `px warning:` line, without a
-  call stack that only named px's own files. The `LEGACY_INCLUDES` and
-  header-only `Q_OBJECT` warnings print in full on a build dir's first
-  configure and when their text changes, then as one line. From
-  `PX_VERSION 0.10`.
-- A dep's configure prints only its errors; `PX_DEPS_WARNINGS` shows its
-  messages and warnings too. From `PX_VERSION 0.10`.
-- `px_pre_project()` and `px_post_project()` leave only px's own state in
-  the project's scope, named `__px_*`: their temporaries (`__checks`,
-  `__kind`, `__dir`, `__build_type`, ...) are gone, and the state later px
-  calls read is renamed (`__multi_config` is `__px_multi_config`). Variables
-  the project's `cmake/deps.cmake` sets stay. px's internals were never
-  public: a project that read them breaks. ccache and clang-tidy are no
-  longer found into cache entries (`__ccache_found`, `__clang_tidy_found`).
 - `px list` reads what the last configure made (`<build>/px_targets.txt`:
   lib kinds, no target a `return()` skipped); before one, the
   CMakeLists.txt text, and says so.
