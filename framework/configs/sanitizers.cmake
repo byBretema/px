@@ -3,16 +3,16 @@
 # uninitialized memory inside them, are not (MSan reports false positives
 # for whatever uninstrumented code initializes).
 
-set(__san_flags "")
+set(__px_san_flags "")
 foreach(__san ASAN=address UBSAN=undefined TSAN=thread MSAN=memory LSAN=leak)
   string(REPLACE "=" ";" __san "${__san}")
   list(GET __san 0 __san_option)
   list(GET __san 1 __san_flag)
   if(PX_ENABLE_${__san_option})
-    list(APPEND __san_flags ${__san_flag})
+    list(APPEND __px_san_flags ${__san_flag})
   endif()
 endforeach()
-list(JOIN __san_flags "," __san_flags)
+list(JOIN __px_san_flags "," __px_san_flags)
 
 if(PX_ENABLE_TSAN AND (PX_ENABLE_ASAN OR PX_ENABLE_MSAN OR PX_ENABLE_LSAN))
   px_log_fatal("PX_ENABLE_TSAN: TSan can't be combined with ASan, MSan or LSan")
@@ -54,16 +54,16 @@ function(__px_clang_cl_runtime out)
   set(__clang_cl_rt_dir "${rt_dir}" PARENT_SCOPE)
 endfunction()
 
-set(__san_clang_cl OFF)
+set(__px_san_clang_cl OFF)
 if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-  set(__san_clang_cl ON)
+  set(__px_san_clang_cl ON)
 endif()
 
 if(MSVC)
   if(PX_ENABLE_TSAN OR PX_ENABLE_MSAN OR PX_ENABLE_LSAN)
     px_log_fatal("MSVC and clang-cl only have ASan and UBSan (UBSan: clang-cl only)")
   endif()
-  if(PX_ENABLE_UBSAN AND NOT __san_clang_cl)
+  if(PX_ENABLE_UBSAN AND NOT __px_san_clang_cl)
     px_log_fatal("PX_ENABLE_UBSAN: MSVC has no UBSan (clang-cl has)")
   endif()
   # /fsanitize=address rejects CMake's Debug /RTC*. Deps keep theirs (no ASan).
@@ -74,9 +74,9 @@ if(MSVC)
   endif()
 
   # cl needs no link flag (link.exe infers the runtime).
-  set(__san_link_options "")
-  if(__san_clang_cl AND __san_flags)
-    __px_clang_cl_runtime(__san_link_options -fsanitize=${__san_flags})
+  set(__px_san_link_options "")
+  if(__px_san_clang_cl AND __px_san_flags)
+    __px_clang_cl_runtime(__px_san_link_options -fsanitize=${__px_san_flags})
   endif()
 
   # Running ASan exes needs the runtime DLL, which isn't on PATH for clang-cl
@@ -86,30 +86,30 @@ if(MSVC)
     string(REPLACE "ARM64" "aarch64" __san_arch "${__san_arch}")
     string(REPLACE "X86" "i386" __san_arch "${__san_arch}")
     cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH __san_cxx_dir)
-    find_file(__san_asan_dll NAMES clang_rt.asan_dynamic-${__san_arch}.dll clang_rt.asan_dynamic.dll
+    find_file(__px_san_asan_dll NAMES clang_rt.asan_dynamic-${__san_arch}.dll clang_rt.asan_dynamic.dll
       PATHS "${__san_cxx_dir}" "${__clang_cl_rt_dir}" NO_DEFAULT_PATH NO_CACHE)
   endif()
 elseif(PX_ENABLE_MSAN AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   px_log_fatal("PX_ENABLE_MSAN: MSan needs Clang (CC=clang CXX=clang++), not ${CMAKE_CXX_COMPILER_ID}")
-elseif(__san_flags)
+elseif(__px_san_flags)
   # Not every toolchain ships the runtimes (MinGW GCC, for one; TSan, MSan
   # and LSan only exist on some platforms).
   include(CheckCXXSourceCompiles)
-  string(MAKE_C_IDENTIFIER "__px_sanitize_${__san_flags}" __san_ok)
-  set(CMAKE_REQUIRED_FLAGS "-fsanitize=${__san_flags}")
+  string(MAKE_C_IDENTIFIER "__px_sanitize_${__px_san_flags}" __san_ok)
+  set(CMAKE_REQUIRED_FLAGS "-fsanitize=${__px_san_flags}")
   set(CMAKE_REQUIRED_QUIET ON)
   check_cxx_source_compiles("int main() { return 0; }" ${__san_ok})
   unset(CMAKE_REQUIRED_FLAGS)
   unset(CMAKE_REQUIRED_QUIET)
   if(NOT ${__san_ok})
-    px_log_fatal("${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} can't build with -fsanitize=${__san_flags}: "
+    px_log_fatal("${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} can't build with -fsanitize=${__px_san_flags}: "
       "this toolchain has no runtime for it on this platform (PX_ENABLE_*SAN)")
   endif()
 endif()
 
 function(__px_setup_sanitizers project_name)
 
-  if(NOT __san_flags)
+  if(NOT __px_san_flags)
     return()
   endif()
 
@@ -135,22 +135,22 @@ function(__px_setup_sanitizers project_name)
       # links a lib.
       target_compile_definitions(${project_name} ${scope} _DISABLE_STL_ANNOTATIONS
         _DISABLE_STRING_ANNOTATION _DISABLE_VECTOR_ANNOTATION _DISABLE_OPTIONAL_ANNOTATION)
-      if(type STREQUAL "EXECUTABLE" AND __san_asan_dll)
+      if(type STREQUAL "EXECUTABLE" AND __px_san_asan_dll)
         add_custom_command(TARGET ${project_name} POST_BUILD
-          COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__san_asan_dll}" "$<TARGET_FILE_DIR:${project_name}>")
+          COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__px_san_asan_dll}" "$<TARGET_FILE_DIR:${project_name}>")
       endif()
     endif()
-    if(NOT __san_clang_cl)
+    if(NOT __px_san_clang_cl)
       # link.exe ignores the flag (LNK4044); the compiler pulls in the runtime.
-      target_compile_options(${project_name} PRIVATE /fsanitize=${__san_flags})
+      target_compile_options(${project_name} PRIVATE /fsanitize=${__px_san_flags})
       return()
     endif()
     # clang-cl rejects /fsanitize=undefined.
-    target_compile_options(${project_name} PRIVATE -fsanitize=${__san_flags})
-    target_link_options(${project_name} ${scope} ${__san_link_options})
+    target_compile_options(${project_name} PRIVATE -fsanitize=${__px_san_flags})
+    target_link_options(${project_name} ${scope} ${__px_san_link_options})
   else()
-    target_compile_options(${project_name} PRIVATE -fsanitize=${__san_flags} -fno-omit-frame-pointer)
-    target_link_options(${project_name} ${scope} -fsanitize=${__san_flags})
+    target_compile_options(${project_name} PRIVATE -fsanitize=${__px_san_flags} -fno-omit-frame-pointer)
+    target_link_options(${project_name} ${scope} -fsanitize=${__px_san_flags})
   endif()
 
   # Otherwise UBSan only prints, and tests pass.

@@ -89,8 +89,8 @@ function(__px_setup_warnings project_name)
 
   # Checks from the project's .clang-tidy. Its findings are warnings too. It
   # sees the compiler's flags: GCC-only ones it doesn't know aren't findings.
-  if(__clang_tidy)
-    set(tidy "${__clang_tidy}" --extra-arg=-Wno-unknown-warning-option
+  if(__px_clang_tidy)
+    set(tidy "${__px_clang_tidy}" --extra-arg=-Wno-unknown-warning-option
       --extra-arg=-Wno-unused-command-line-argument)
     if(PX_WARNINGS_AS_ERRORS)
       list(APPEND tidy --warnings-as-errors=*)

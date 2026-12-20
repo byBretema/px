@@ -6,7 +6,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/version.cmake)
 string(REGEX MATCH "^[0-9]+\\.[0-9]+" __px_major_minor "${PX_VERSION}")
 
 # Not cache: a nested px project needs its own.
-set(__base_dir ${CMAKE_CURRENT_LIST_DIR})
+set(__px_base_dir ${CMAKE_CURRENT_LIST_DIR})
 
 
 # PX_VERSION x.y: the px the project was written for. Directory-scoped
@@ -29,6 +29,9 @@ macro(px_pre_project)
     px_log_fatal("px_pre_project(PX_VERSION ${__px_pre_PX_VERSION}): written for a newer px than this one (${PX_VERSION})")
   endif()
   set(__px_compat ${__px_pre_PX_VERSION})
+  unset(__px_pre_PX_VERSION)
+  unset(__px_pre_UNPARSED_ARGUMENTS)
+  unset(__px_pre_KEYWORDS_MISSING_VALUES)
 
   if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
     message(FATAL_ERROR "In-source builds are forbidden. Use -B build")
@@ -39,7 +42,7 @@ macro(px_pre_project)
   # For px (the CLI): preset, build dir, px dir. Before project():
   # PROJECT_IS_TOP_LEVEL isn't set yet.
   if(PX_ACTIVE_PRESET AND CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-    file(WRITE "${CMAKE_SOURCE_DIR}/.build/active_preset" "${PX_ACTIVE_PRESET}\n${CMAKE_BINARY_DIR}\n${__base_dir}\n")
+    file(WRITE "${CMAKE_SOURCE_DIR}/.build/active_preset" "${PX_ACTIVE_PRESET}\n${CMAKE_BINARY_DIR}\n${__px_base_dir}\n")
   endif()
 
 endmacro()
@@ -48,6 +51,8 @@ endmacro()
 macro(px_post_project)
 
   __px_log_level_restore()
+  # What px sets from here on and its later calls don't read is dropped at the end.
+  get_cmake_property(__px_vars_before VARIABLES)
 
   if(NOT __pre_project_done)
     px_log_warning("Missing 'px_pre_project()' call.")
@@ -57,15 +62,15 @@ macro(px_post_project)
   # Inherited from a parent px project; would block dep fetches. Set again at the end.
   unset(CMAKE_DISABLE_SOURCE_CHANGES)
 
-  include(${__base_dir}/utils/scaffolding.cmake)
+  include(${__px_base_dir}/utils/scaffolding.cmake)
 
-  get_property(__multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
-  if(NOT __multi_config AND NOT CMAKE_BUILD_TYPE)
+  get_property(__px_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+  if(NOT __px_multi_config AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
   endif()
 
   px_log_ln()
-  px_log_status("px      -> ${PX_VERSION} (${__base_dir})")
+  px_log_status("px      -> ${PX_VERSION} (${__px_base_dir})")
   px_log_status("Project -> ${PROJECT_NAME}")
   if(NOT DEFINED __px_compat)
   elseif(__px_compat VERSION_LESS PX_COMPAT_OLDEST)
@@ -75,7 +80,7 @@ macro(px_post_project)
     px_log_status("Compat  -> ${__px_compat}'s behaviour, as written for (px_pre_project(PX_VERSION ${__px_major_minor}) adopts this px's)")
   endif()
 
-  if(__multi_config)
+  if(__px_multi_config)
     string(JOIN "/" __build_type ${CMAKE_CONFIGURATION_TYPES})
     set(__build_type "multi-config: ${__build_type}")
   else()
@@ -93,18 +98,18 @@ macro(px_post_project)
   px_log_status("Compiler for C++ -> ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} (${CMAKE_CXX_COMPILER})")
   px_log_status("Compiler for C   -> ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION} (${CMAKE_C_COMPILER})")
 
-  include(${__base_dir}/configs/compiler.cmake)
-  include(${__base_dir}/configs/options.cmake)
-  include(${__base_dir}/configs/compile_commands.cmake)
+  include(${__px_base_dir}/configs/compiler.cmake)
+  include(${__px_base_dir}/configs/options.cmake)
+  include(${__px_base_dir}/configs/compile_commands.cmake)
 
   px_log_ln()
-  include(${__base_dir}/configs/cache.cmake)
-  include(${__base_dir}/configs/linker.cmake)
-  include(${__base_dir}/configs/global.cmake)
+  include(${__px_base_dir}/configs/cache.cmake)
+  include(${__px_base_dir}/configs/linker.cmake)
+  include(${__px_base_dir}/configs/global.cmake)
 
   px_log_header("Dependencies")
 
-  include(${__base_dir}/utils/importer.cmake)
+  include(${__px_base_dir}/utils/importer.cmake)
   __px_compat_before(0.10 __px_old)
   if(PX_DEPS_WARNINGS)
     px_log_status("Warnings and messages of deps -> shown (PX_DEPS_WARNINGS)")
@@ -113,16 +118,52 @@ macro(px_post_project)
   else()
     px_log_status("Warnings and messages of deps -> hidden, errors shown (-D PX_DEPS_WARNINGS=ON shows them)")
   endif()
+  get_cmake_property(__px_vars_before_deps VARIABLES)
   include(${PROJECT_SOURCE_DIR}/cmake/deps.cmake OPTIONAL)
+  get_cmake_property(__px_vars_after_deps VARIABLES)
 
   # After deps: own targets only.
-  include(${__base_dir}/configs/defaults.cmake)
-  include(${__base_dir}/configs/warnings.cmake)
-  include(${__base_dir}/configs/sanitizers.cmake)
-  include(${__base_dir}/configs/hardening.cmake)
-  include(${__base_dir}/configs/coverage.cmake)
+  include(${__px_base_dir}/configs/defaults.cmake)
+  include(${__px_base_dir}/configs/warnings.cmake)
+  include(${__px_base_dir}/configs/sanitizers.cmake)
+  include(${__px_base_dir}/configs/hardening.cmake)
+  include(${__px_base_dir}/configs/coverage.cmake)
 
   # Generated files in a globbed target dir would be compiled.
   set(CMAKE_DISABLE_SOURCE_CHANGES ON)
 
+  __px_drop_temporaries()
+
 endmacro()
+
+
+# State px's later calls (px_make_*, px_setup_export, deferred ones) and a
+# nested px project read: kept in the project's directory scope, inherited
+# by its subdirs. Every other __ variable px_post_project() set is dropped,
+# but not those the project's cmake/deps.cmake set.
+set(__px_state
+  __px_multi_config __px_cxx_std __px_header_exts __px_source_exts __px_source_ext_regex
+  __px_origin __px_default_rpath __px_lto __px_ccache __px_ccache_launcher __px_linker_flag
+  __px_clang_tidy __px_cov_backend __px_cov_compile __px_cov_link __px_cov_tools
+  __px_hardening_compile __px_hardening_link __px_stl_assertions __px_san_clang_cl __px_san_flags
+  __px_san_link_options __px_san_asan_dll)
+
+function(__px_drop_temporaries)
+  get_cmake_property(now VARIABLES)
+  set(by_deps ${__px_vars_after_deps})
+  if(__px_vars_before_deps)
+    list(REMOVE_ITEM by_deps ${__px_vars_before_deps})
+  endif()
+  list(FILTER now INCLUDE REGEX "^__[a-z]")
+  foreach(list IN ITEMS __px_vars_before by_deps __px_state)
+    if(${list})
+      list(REMOVE_ITEM now ${${list}})
+    endif()
+  endforeach()
+  foreach(var IN LISTS now)
+    unset(${var} PARENT_SCOPE)
+  endforeach()
+  foreach(var __px_vars_before __px_vars_before_deps __px_vars_after_deps)
+    unset(${var} PARENT_SCOPE)
+  endforeach()
+endfunction()
