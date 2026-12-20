@@ -30,26 +30,18 @@ endmacro()
 
 # A CMake warning, whose call stack starts at the project's own call. Raised
 # at the end of configure (px's deferred calls set __px_deferred), the stack
-# would show only px's files: a plain line instead (from 0.10).
+# would show only px's files: a plain line instead.
 macro(px_log_warning)
-  __px_compat_before(0.10 __px_old_warning)
-  if(__px_deferred AND NOT __px_old_warning)
+  if(__px_deferred)
     __px_log_msg(NOTICE "px warning: " ${ARGN})
   else()
     __px_log_msg(WARNING ${ARGN})
   endif()
-  unset(__px_old_warning)
 endmacro()
 
 # A warning every configure repeats on purpose (a nudge): in full on a build
-# dir's first configure and when its text changes, else one line, <short>
-# (from 0.10; before, in full every time).
+# dir's first configure and when its text changes, else one line, <short>.
 function(__px_log_warning_once key short)
-  __px_compat_before(0.10 old)
-  if(old)
-    px_log_warning(${ARGN})
-    return()
-  endif()
   string(SHA1 hash "${ARGN}")
   if(DEFINED CACHE{__px_warned_${key}} AND "$CACHE{__px_warned_${key}}" STREQUAL hash)
     __px_log_msg(NOTICE "px warning: ${short} (in full after --fresh)")

@@ -97,9 +97,10 @@ installed exe links; warnings for a generator expression in `OPTIONS` and a
 header-only lib with `Q_OBJECT`), `dep_version_conflict`, `lock_format_newer_refused`,
 `px_version_rejected_*`, `px_version_accepted_oldest`, `px_version_undeclared_refused`,
 `px_version_declared_newer_refused`, `tsan_with_asan_refused`, and
-`msan_refused_without_clang` (MSan needs Clang). `compat_*` configure
-`api_misuse` written for an old px and (`-D COMPAT=<x.y>`) for this one:
-each behaviour gate's two sides, and the `Compat ->` log line.
+`msan_refused_without_clang` (MSan needs Clang). `compat_logged` checks the
+`Compat ->` line of a project written for an older px; a behaviour gate
+(from 1.0) gets `compat_*` tests configuring `api_misuse` written for the old
+px and (`-D COMPAT=<x.y>`) for this one.
 
 On Windows the driver keeps the libs setups (cl: ASan without UBSan), the
 configure-only `dep_version_conflict` and `px_version_rejected_*`, and adds
@@ -125,17 +126,22 @@ then `ctest --test-dir .build/tests -j 4`.
 
 ## Changing behaviour
 
+While px is 0.x and has no outside users, a minor may break projects
+outright: change the behaviour directly, without a gate or a deprecation
+period, and list it in the CHANGELOG under "Breaking". The gates below are
+for 1.0 on, and for the rare 0.x change worth easing.
+
 A project keeps the behaviour of the px it declares
 (`px_pre_project(PX_VERSION x.y)`, read as `__px_compat`), back to
 `PX_COMPAT_OLDEST` (`framework/version.cmake`). A change to what an existing
 project gets (a default, a log format, a check that now fails) is a gate:
 
 ```cmake
-__px_compat_before(0.10 old)   # ON for a project written for a px before 0.10
+__px_compat_before(1.1 old)   # ON for a project written for a px before 1.1
 if(old)
-  # what 0.9 did
+  # what 1.0 did
 else()
-  # what 0.10 does
+  # what 1.1 does
 endif()
 ```
 

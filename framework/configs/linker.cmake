@@ -39,18 +39,6 @@ if(NOT __linker_choice MATCHES "^(auto|default|wild|mold|lld)$")
   px_log_fatal("PX_LINKER: auto, default, wild, mold or lld, got '${PX_LINKER}'")
 endif()
 
-# PX_USE_MOLD (before 0.10): OFF still means the compiler's linker. An ON
-# left in the cache by an older px is its old default: dropped.
-if(DEFINED CACHE{PX_USE_MOLD} AND "$CACHE{PX_USE_MOLD}")
-  unset(PX_USE_MOLD CACHE)
-endif()
-if(DEFINED PX_USE_MOLD AND NOT PX_USE_MOLD)
-  message(DEPRECATION "PX_USE_MOLD is replaced by PX_LINKER: PX_USE_MOLD=OFF -> PX_LINKER=default")
-  if(__linker_choice STREQUAL "auto")
-    set(__linker_choice default)
-  endif()
-endif()
-
 # <name>'s flag for this compiler, or "" (why in <why>). Wild with GCC: the
 # -B dir of an `ld` link to it, as wild documents, unless -fuse-ld=wild works.
 function(__px_probe_linker name lto out why)
@@ -160,12 +148,7 @@ else()
   if(PX_USE_LTO AND (__px_multi_config OR CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$"))
     set(__linker_lto ON)
   endif()
-  # Before 0.10: mold or the compiler's.
-  __px_compat_before(0.10 __px_old)
   set(__linker_candidates wild mold lld)
-  if(__px_old)
-    set(__linker_candidates mold)
-  endif()
   if(NOT __linker_choice STREQUAL "auto")
     set(__linker_candidates ${__linker_choice})
   endif()
