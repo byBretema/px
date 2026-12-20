@@ -30,6 +30,15 @@ Breaking:
   entries (`__ccache_found`, `__clang_tidy_found`).
 
 New:
+- Errors and warnings px raises at the end of configure, past the project's
+  call stack, name the call they are about as `<CMakeLists.txt>:<line>`: a
+  `px_runtime_files(GENERATED)` file nothing writes, two MODULE libs
+  building one file, a NO_INSTALL lib installed targets need, an installed
+  STATIC lib with `LTO ON`, `LEGACY_INCLUDES`.
+- A SHARED or MODULE lib hides its static deps' symbols when made, not at
+  the end of configure (ELF); only macOS, which needs each archive, waits
+  for the links added after `px_make_lib`. `px_runtime_files` after the
+  dir's `px_make_*` is attached to its target right away.
 - `.inl`, `.ipp`, `.tpp` and `.tcc` files are a lib's headers: forwarded,
   installed and listed in IDEs (a public header including one used to work
   in the build tree only), not built on their own by `verify_headers`.

@@ -347,11 +347,13 @@ function(__px_make_target target kind)
     __px_no_undefined(${target})
   endif()
   if(kind MATCHES "^(SHARED|MODULE)$")
-    # Deferred, so links added after px_make_lib count. EVAL: DEFER would
-    # expand ${target} only when the call runs.
-    cmake_language(EVAL CODE
-      "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL __px_hide_static_deps [[${target}]])")
+    __px_hide_static_deps(${target})
   endif()
+
+  # For messages of the summary and px_setup_export, after this call's stack.
+  string(REGEX REPLACE "^${PROJECT_NAME}_" "" short "${target}")
+  __px_call_site(site "px_make_[a-z]+\\([ \t\n]*(${short}|${target})[ \t\n)]" "px_make_tests\\(")
+  set_target_properties(${target} PROPERTIES __px_call_site "${site}")
 endfunction()
 
 
@@ -681,6 +683,7 @@ function(__px_targets_summary project)
   set(shared 0)
   set(visibility "")
   set(legacy "")
+  set(legacy_sites "")
   foreach(target IN LISTS targets)
     get_target_property(type ${target} TYPE)
     if(type STREQUAL "EXECUTABLE")
@@ -715,6 +718,8 @@ function(__px_targets_summary project)
     get_target_property(dirs ${target} __px_legacy_includes)
     if(dirs)
       list(APPEND legacy ${name})
+      get_target_property(site ${target} __px_call_site)
+      list(APPEND legacy_sites "${name} (${site})")
     endif()
   endforeach()
   if(NOT lines)
@@ -741,8 +746,9 @@ function(__px_targets_summary project)
   __px_check_duplicate_archives(${project})
   if(legacy)
     list(JOIN legacy ", " legacy)
+    list(JOIN legacy_sites ", " legacy_sites)
     __px_log_warning_once(legacy_includes "LEGACY_INCLUDES on ${legacy}"
-      "LEGACY_INCLUDES on ${legacy}: targets linking them can include their headers as "
+      "LEGACY_INCLUDES on ${legacy_sites}: targets linking them can include their headers as "
       "\"<lib>/<path>\" and \"<path>\", names other libs can shadow, which installed headers don't "
       "have. Move to \"${project}/<lib>/<path>\" and drop it.")
   endif()
@@ -794,7 +800,10 @@ function(__px_check_module_file target file)
   set(key "${dir}/${file}")
   get_property(owner GLOBAL PROPERTY "__px_module_file_${key}")
   if(owner)
-    px_log_fatal("${target} and ${owner} both build ${key}: rename one, or set its OUTPUT_NAME")
+    get_target_property(site ${target} __px_call_site)
+    get_target_property(owner_site ${owner} __px_call_site)
+    px_log_fatal("${target} (${site}) and ${owner} (${owner_site}) both build ${key}: "
+      "rename one, or set its OUTPUT_NAME")
   endif()
   set_property(GLOBAL PROPERTY "__px_module_file_${key}" ${target})
 endfunction()
@@ -872,8 +881,10 @@ endfunction()
 
 # Static deps' symbols (fmt) stay private to the shared lib, so they can't
 # clash with a consumer's copies. MSVC DLLs export only dllexport'd ones.
+# ELF: one flag, right away. ld64 has no --exclude-libs: one option per
+# archive, deferred to the end of configure so links added after px_make_lib
+# count (EVAL: DEFER would expand ${target} only when the call runs).
 function(__px_hide_static_deps target)
-  set(__px_deferred ON)
   if(MSVC)
     return()
   endif()
@@ -881,8 +892,15 @@ function(__px_hide_static_deps target)
     target_link_options(${target} PRIVATE "LINKER:--exclude-libs,ALL")
     return()
   endif()
-  # ld64 has no --exclude-libs. It resolves from an archive's first copy,
-  # and these options precede the link libraries.
+  cmake_language(EVAL CODE
+    "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL __px_load_hidden [[${target}]])")
+endfunction()
+
+
+# ld64 resolves from an archive's first copy, and these options precede the
+# link libraries.
+function(__px_load_hidden target)
+  set(__px_deferred ON)
   __px_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${target})
   foreach(dep IN LISTS linked)
     get_target_property(type ${dep} TYPE)

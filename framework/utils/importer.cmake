@@ -353,9 +353,15 @@ function(px_runtime_files)
 endfunction()
 
 
-# Deferred to the end of the caller's dir: its px_make_* may come after.
+# Right away after the dir's px_make_*, else deferred to the end of the
+# caller's dir: its px_make_* may come after.
 function(__px_defer_attach files)
-  cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_attach_runtime [[${files}]])")
+  get_directory_property(target __px_target)
+  if(target)
+    __px_attach_runtime("${files}")
+  else()
+    cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_attach_runtime [[${files}]])")
+  endif()
 endfunction()
 
 
@@ -410,8 +416,9 @@ macro(__px_runtime_generated)
   endif()
   # Deferred: the step's add_custom_command and the dir's px_make_* may come
   # after this call.
+  __px_call_site(__px_site "px_runtime_files\\([^)]*GENERATED[ \t\n]+${__px_gen_GENERATED}" "px_runtime_files\\(")
   cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_attach_generated
-    [[${__px_written}]] [[${__px_file}]] [[${__px_gen_OUTPUT_VARIABLE}]])")
+    [[${__px_written}]] [[${__px_file}]] [[${__px_gen_OUTPUT_VARIABLE}]] [[${__px_site}]])")
   px_log_status("Runtime files -> ${__px_gen_GENERATED} (generated)")
   set(__px_out ${__px_gen_OUTPUT_VARIABLE})
   set(${__px_out} "${__px_written}")
@@ -419,12 +426,12 @@ endmacro()
 
 
 # End of the caller's dir: a rule must write the file.
-function(__px_attach_generated written file var)
+function(__px_attach_generated written file var site)
   set(__px_deferred ON)
   get_source_file_property(generated "${written}" GENERATED)
   if(NOT generated)
-    px_log_fatal("px_runtime_files(GENERATED): nothing writes ${written}. Add the step that does, "
-      "an add_custom_command whose OUTPUT is the path in ${var}, to "
+    px_log_fatal("px_runtime_files(GENERATED) at ${site}: nothing writes ${written}. Add the step "
+      "that does, an add_custom_command whose OUTPUT is the path in ${var}, to "
       "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt")
   endif()
   __px_attach_runtime("${file}")

@@ -112,6 +112,10 @@ elseif(CASE STREQUAL "duplicate_nested")
   add_subdirectory(dup/state)
   add_subdirectory(dup/a)
   add_subdirectory(dup_nested)
+elseif(CASE STREQUAL "module_clash")
+  # A MODULE plug here and in the nested px project (dup_nested/plug/): one file.
+  add_subdirectory(plug)
+  add_subdirectory(dup_nested)
 elseif(CASE STREQUAL "moc_header_only")
   # A warning, not an error: configure goes on.
   add_subdirectory(moc_header_only)
