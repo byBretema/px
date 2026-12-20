@@ -173,6 +173,13 @@ foreach(variant IN LISTS variants)
   set(prefix "${libs}/.install/${variant}")
   add_fixture(${lib} SOURCE "${libs}" BIN "${bin}" AFTER prepared ARGS -D "CMAKE_INSTALL_PREFIX=${prefix}" ${args})
   set_tests_properties(${lib}_configure PROPERTIES FAIL_REGULAR_EXPRESSION "CMAKE_DEBUG_POSTFIX;plain[ \n]+variable;a dep's configure warning")
+  # Each public header on its own, but not hdr's detail/length.inl (not
+  # self-contained), which consume_* use from the install.
+  if(variant STREQUAL "release_lto_asan")
+    add_test(NAME ${lib}_verify_headers COMMAND ${CMAKE_COMMAND} --build "${bin}" --target verify_headers)
+    set_tests_properties(${lib}_verify_headers PROPERTIES FIXTURES_REQUIRED ${lib}
+      FAIL_REGULAR_EXPRESSION "length\\.inl")
+  endif()
   set(installs ${lib}_install)
   set(consumer_prefix "${prefix}")
   if(configs)

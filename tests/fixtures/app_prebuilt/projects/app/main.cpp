@@ -11,6 +11,10 @@
 #include <dlfcn.h>
 #endif
 
+#ifdef __APPLE__
+extern "C" int objc_probe(); // objc_probe.mm, globbed on macOS only
+#endif
+
 // With a dir argument: loads the plug module from it, as a plugin loader would.
 static bool plug_ok(const std::string& dir) {
 #ifdef _WIN32
@@ -27,5 +31,10 @@ int main(int argc, char** argv) {
     if (argc > 1) {
         return plug_ok(argv[1]) ? 0 : 1;
     }
+#ifdef __APPLE__
+    if (objc_probe() != 5) {
+        return 1;
+    }
+#endif
     return sdk::answer() == 42 && dyn::answer() == 7 && engine_answer() == 3 ? 0 : 1;
 }

@@ -7,6 +7,9 @@ for its own minor and, from 0.10, the one before it.
 ## Unreleased
 
 Breaking:
+- `.mm` and `.m` files in a target's tree are compiled on macOS
+  (Objective-C++/C, enabled when present); a macOS-only one that was left
+  out before needs `EXCLUDE`. Other OSes still ignore them.
 - `PX_USE_MOLD` is gone: `PX_LINKER` (below) picks the linker, `default`
   for the compiler's own.
 - ccache's cache is ccache's own (`CCACHE_DIR`, `ccache.conf`), not
@@ -27,6 +30,9 @@ Breaking:
   entries (`__ccache_found`, `__clang_tidy_found`).
 
 New:
+- `.inl`, `.ipp`, `.tpp` and `.tcc` files are a lib's headers: forwarded,
+  installed and listed in IDEs (a public header including one used to work
+  in the build tree only), not built on their own by `verify_headers`.
 - The end of configure warns when a static lib (a dep, or an own STATIC
   lib) is copied into two or more SHARED or MODULE libs, each then with its
   own copy of its globals (registries, singletons), naming the lib and where

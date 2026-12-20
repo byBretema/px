@@ -26,6 +26,8 @@ SHIPPED = HERE if (HERE / "template").is_dir() else HERE.parents[1]
 TEMPLATE = SHIPPED / "template"
 DOCS = SHIPPED / "docs"
 FRAMEWORK = SHIPPED / "framework"
+# Source files px globs (framework/utils/sources.cmake): .mm/.m on macOS only.
+SOURCE_SUFFIXES = (".cpp", ".cc", ".cxx", ".c") + ((".mm", ".m") if sys.platform == "darwin" else ())
 
 # Flag -> cache option. Given ones reconfigure; the build dir's cache keeps
 # them until given again. CMake rejects bad combinations.
@@ -268,7 +270,7 @@ class Project:
         cml = tests / "CMakeLists.txt"
         if cml.is_file() and "px_make_tests(" in cml.read_text(errors="replace"):
             for f in tests.iterdir():
-                if f.suffix in (".cpp", ".cc", ".cxx", ".c"):
+                if f.suffix in SOURCE_SUFFIXES:
                     names.append(f.stem if f.stem.startswith("test_") else f"test_{f.stem}")
         return sorted(names)
 

@@ -94,6 +94,20 @@ macro(px_post_project)
 
   px_log_status("Compiler for C++ -> ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} (${CMAKE_CXX_COMPILER})")
   px_log_status("Compiler for C   -> ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION} (${CMAKE_C_COMPILER})")
+  # Objective-C++/C sources are globbed on Apple only (utils/sources.cmake):
+  # their languages, when the project has some. File scope only, so here.
+  if(APPLE)
+    file(GLOB_RECURSE __objcxx "${PROJECT_SOURCE_DIR}/projects/*.mm" "${PROJECT_SOURCE_DIR}/tests/*.mm")
+    file(GLOB_RECURSE __objc "${PROJECT_SOURCE_DIR}/projects/*.m" "${PROJECT_SOURCE_DIR}/tests/*.m")
+    if(__objcxx)
+      enable_language(OBJCXX)
+      px_log_status("Compiler for Objective-C++ -> ${CMAKE_OBJCXX_COMPILER_ID} ${CMAKE_OBJCXX_COMPILER_VERSION}")
+    endif()
+    if(__objc)
+      enable_language(OBJC)
+      px_log_status("Compiler for Objective-C   -> ${CMAKE_OBJC_COMPILER_ID} ${CMAKE_OBJC_COMPILER_VERSION}")
+    endif()
+  endif()
 
   include(${__px_base_dir}/configs/compiler.cmake)
   include(${__px_base_dir}/configs/options.cmake)
@@ -136,7 +150,7 @@ endmacro()
 # by its subdirs. Every other __ variable px_post_project() set is dropped,
 # but not those the project's cmake/deps.cmake set.
 set(__px_state
-  __px_multi_config __px_cxx_std __px_header_exts __px_source_exts __px_source_ext_regex
+  __px_multi_config __px_cxx_std __px_header_exts __px_source_exts __px_source_ext_regex __px_inline_ext_regex
   __px_origin __px_default_rpath __px_lto __px_ccache __px_ccache_launcher __px_linker_flag
   __px_clang_tidy __px_cov_backend __px_cov_compile __px_cov_link __px_cov_tools
   __px_hardening_compile __px_hardening_link __px_stl_assertions __px_san_clang_cl __px_san_flags
