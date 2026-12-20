@@ -3,7 +3,11 @@
 cmake_minimum_required(VERSION 3.28)
 
 find_package(px REQUIRED CONFIG PATHS "${CMAKE_CURRENT_LIST_DIR}/../../../framework" NO_DEFAULT_PATH)
-px_pre_project(PX_VERSION 0.2)
+# Written for 0.2 unless -D COMPAT=<x.y>: both sides of a behaviour gate (compat_*).
+if(NOT DEFINED COMPAT)
+  set(COMPAT 0.2)
+endif()
+px_pre_project(PX_VERSION ${COMPAT})
 project(api_misuse CXX)
 # A project's own default for an option (warnings_project_default_*).
 if(DEFINED PROJECT_WARNINGS)
@@ -36,6 +40,18 @@ elseif(CASE STREQUAL "shared_plain")
   # A warning: the plain variable reaches every dep.
   set(BUILD_SHARED_LIBS OFF)
   px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 11.1.4 INCLUDE_DIR include OPTIONS FMT_TEST=OFF)
+elseif(CASE STREQUAL "dep_messages")
+  # A dep whose configure warns (noisy_dep/, a git repo made here): hidden
+  # from 0.10 (compat_dep_messages_*).
+  set(repo "${CMAKE_BINARY_DIR}/noisy_dep_repo")
+  if(NOT EXISTS "${repo}/.git")
+    file(COPY "${CMAKE_CURRENT_LIST_DIR}/noisy_dep/" DESTINATION "${repo}")
+    foreach(args "init -q" "add -A" "-c user.name=px -c user.email=px@localhost commit -q -m noisy" "tag v1")
+      separate_arguments(args)
+      execute_process(COMMAND git ${args} WORKING_DIRECTORY "${repo}" COMMAND_ERROR_IS_FATAL ANY)
+    endforeach()
+  endif()
+  px_import_dependency(noisy::noisy REPOSITORY "${repo}" TAG v1 INCLUDE_DIR .)
 elseif(CASE STREQUAL "generated_unwritten")
   # No add_custom_command writes it.
   px_runtime_files(GENERATED shaders/blit.spv OUTPUT_VARIABLE spv)

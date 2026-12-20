@@ -95,9 +95,11 @@ Configure-only checks: `api_misuse_*` (unknown keywords, two dep sources,
 missing dep arguments, a lib's own `export.hpp`, a `NO_INSTALL` lib an
 installed exe links; warnings for a generator expression in `OPTIONS` and a
 header-only lib with `Q_OBJECT`), `dep_version_conflict`, `lock_format_newer_refused`,
-`px_version_rejected_*`, `px_version_undeclared_refused`,
+`px_version_rejected_*`, `px_version_accepted_oldest`, `px_version_undeclared_refused`,
 `px_version_declared_newer_refused`, `tsan_with_asan_refused`, and
-`msan_refused_without_clang` (MSan needs Clang).
+`msan_refused_without_clang` (MSan needs Clang). `compat_*` configure
+`api_misuse` written for an old px and (`-D COMPAT=<x.y>`) for this one:
+each behaviour gate's two sides, and the `Compat ->` log line.
 
 On Windows the driver keeps the libs setups (cl: ASan without UBSan), the
 configure-only `dep_version_conflict` and `px_version_rejected_*`, and adds
@@ -121,10 +123,37 @@ Plain CMake: `cmake -S tests -B .build/tests [-D PX_TEST_PRESET=<preset>]
 [-D "PX_TEST_CHECKS=-DPX_ENABLE_ASAN=ON;..."]`,
 then `ctest --test-dir .build/tests -j 4`.
 
+## Changing behaviour
+
+A project keeps the behaviour of the px it declares
+(`px_pre_project(PX_VERSION x.y)`, read as `__px_compat`), back to
+`PX_COMPAT_OLDEST` (`framework/version.cmake`). A change to what an existing
+project gets (a default, a log format, a check that now fails) is a gate:
+
+```cmake
+__px_compat_before(0.10 old)   # ON for a project written for a px before 0.10
+if(old)
+  # what 0.9 did
+else()
+  # what 0.10 does
+endif()
+```
+
+The version is the release that changes it, so the version files are raised
+to it while that minor is worked on (fixtures can't declare a newer px than
+the framework). Each gate gets a `compat_*` test of both sides and a
+CHANGELOG line naming the `PX_VERSION` that adopts it. New functions,
+keywords and options need no gate: old projects don't use them.
+
+On a new minor, `PX_COMPAT_OLDEST` becomes the minor before it (the driver
+refuses an older one), and gates of releases below it go: their old side is
+unreachable.
+
 ## Releasing
 
 1. Add the version's section to `CHANGELOG.md` (`## X.Y.Z`).
-2. `just publish_tag X.Y.Z`: sets the version in `framework/version.cmake`,
+2. `just publish_tag X.Y.Z` (also when the version is already X.Y.Z, as
+   while a minor is worked on: it's tagged once): sets the version in `framework/version.cmake`,
    `pyproject.toml`, the template's `cmake/px/px.cmake` (`__px_version`) and its
    `px_pre_project(PX_VERSION X.Y)`, commits everything
    as `vX.Y.Z`, tags it and pushes the branch and the tag. CI runs once,

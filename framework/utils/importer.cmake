@@ -650,7 +650,9 @@ function(__px_build_dep qualified fetch_id src build_type)
 
   # Its configure says only its errors, unless PX_DEPS_WARNINGS (CMake's own
   # deprecation notes about its CMakeLists.txt aren't message()s: they stay).
-  if(PX_DEPS_WARNINGS)
+  # From 0.10: before, its warnings and notices too, as with PX_DEPS_WARNINGS.
+  __px_compat_before(0.10 old)
+  if(PX_DEPS_WARNINGS OR old)
     __px_log_level_to(NOTICE)
   else()
     __px_log_level_to(ERROR)

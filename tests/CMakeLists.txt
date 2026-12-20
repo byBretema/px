@@ -29,6 +29,18 @@ file(STRINGS "${repo}/template/CMakeLists.txt" line REGEX "^px_pre_project\\(")
 if(NOT line STREQUAL "px_pre_project(PX_VERSION ${px_major_minor})")
   message(FATAL_ERROR "template/CMakeLists.txt has '${line}', not 'px_pre_project(PX_VERSION ${px_major_minor})'")
 endif()
+# The compat window: in 0.x this minor, or the one before; from 1.0, the major.
+string(REGEX MATCH "^[0-9]+" px_major "${PX_VERSION}")
+string(REGEX MATCH "[0-9]+$" px_minor "${px_major_minor}")
+string(REPLACE "." ";" oldest_parts "${PX_COMPAT_OLDEST}")
+list(GET oldest_parts 0 oldest_major)
+list(GET oldest_parts 1 oldest_minor)
+math(EXPR px_minor_before "${px_minor} - 1")
+if(PX_COMPAT_OLDEST VERSION_GREATER px_major_minor OR NOT oldest_major EQUAL px_major
+    OR (px_major EQUAL 0 AND oldest_minor LESS px_minor_before))
+  message(FATAL_ERROR "framework/version.cmake: PX_COMPAT_OLDEST ${PX_COMPAT_OLDEST} must be ${px_major_minor}"
+    " or, in 0.x, the minor before it")
+endif()
 string(REPLACE "." "\\." px_version_regex "${PX_VERSION}")
 set(deps_dir "${CMAKE_CURRENT_SOURCE_DIR}/.deps")
 set(common -G Ninja -D CMAKE_BUILD_TYPE=Debug -D PX_WARNINGS_AS_ERRORS=ON -D PX_USE_COMPILE_COMMANDS=OFF
@@ -254,6 +266,57 @@ foreach(request 1.0 0.0)
   set_tests_properties(px_version_rejected_${request} PROPERTIES
     PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version \"${request}\"")
 endforeach()
+
+# ... and accept the oldest release in the compat window (PX_COMPAT_OLDEST),
+# rejecting the one before it (in 0.x).
+add_test(NAME px_version_accepted_oldest
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/px_version_rejected" -B px_version_accepted_oldest
+    -D REQUEST=${PX_COMPAT_OLDEST}.0)
+if(oldest_major EQUAL 0 AND oldest_minor GREATER 0)
+  math(EXPR below_oldest "${oldest_minor} - 1")
+  set(below_oldest 0.${below_oldest})
+  add_test(NAME px_version_rejected_below_oldest
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/px_version_rejected" -B px_version_rejected_below_oldest
+      -D REQUEST=${below_oldest}.0)
+  set_tests_properties(px_version_rejected_below_oldest PROPERTIES
+    PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version \"${below_oldest}.0\"")
+endif()
+
+# Behaviour gates (__px_compat_before): a project written for an older px
+# keeps its behaviour, one written for this px gets the new one. api_misuse
+# is written for 0.2 unless -D COMPAT.
+# - 0.10: end-of-configure warnings are a plain "px warning:" line, not a
+#   CMake Warning with px's call stack;
+add_test(NAME compat_warnings_old
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_warnings_old -G Ninja
+    -D LATE_WARNINGS=baseline -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(compat_warnings_old PROPERTIES
+  PASS_REGULAR_EXPRESSION "CMake Warning[^\n]*\n[ \n]+[^ \n]*CMakeLists\\.txt[ \n]+sets[ \n]+PX_WARNINGS"
+  FAIL_REGULAR_EXPRESSION "CMake Error|px warning:")
+add_test(NAME compat_warnings_new
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_warnings_new -G Ninja
+    -D COMPAT=${px_major_minor} -D LATE_WARNINGS=baseline -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(compat_warnings_new PROPERTIES
+  PASS_REGULAR_EXPRESSION "px warning: [^\n]*CMakeLists\\.txt sets PX_WARNINGS after px_post_project"
+  FAIL_REGULAR_EXPRESSION "CMake Error|CMake Warning")
+# - 0.10: a dep's configure says only its errors, not its warnings;
+add_test(NAME compat_dep_messages_old
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_dep_messages_old -G Ninja
+    -D CASE=dep_messages -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(compat_dep_messages_old PROPERTIES
+  PASS_REGULAR_EXPRESSION "noisy dep's configure warning" FAIL_REGULAR_EXPRESSION "CMake Error")
+add_test(NAME compat_dep_messages_new
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_dep_messages_new -G Ninja
+    -D COMPAT=${px_major_minor} -D CASE=dep_messages -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(compat_dep_messages_new PROPERTIES
+  PASS_REGULAR_EXPRESSION "-> noisy::noisy" FAIL_REGULAR_EXPRESSION "CMake Error|noisy dep's configure warning")
+# - written for a px older than PX_COMPAT_OLDEST: that one's behaviour, logged.
+add_test(NAME compat_oldest_logged
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_oldest_logged -G Ninja
+    -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(compat_oldest_logged PROPERTIES
+  PASS_REGULAR_EXPRESSION "Compat  -> ${PX_COMPAT_OLDEST}'s behaviour, the oldest this px keeps"
+  FAIL_REGULAR_EXPRESSION "CMake Error")
 
 # Misused px calls stop configure (or warn: import_genex_option, moc_header_only, shared_plain). Messages wrap at any space (long paths
 # on Windows), so regexes match spaces as [ \n]+.

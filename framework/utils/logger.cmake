@@ -17,11 +17,23 @@ endmacro()
 macro(px_log_status)
   __px_log_msg(STATUS ${ARGN})
 endmacro()
+# Behaviour gates: <out> is ON for a project written for a px older than
+# <version> (x.y, the release that changed the behaviour), which keeps the old
+# one. Off without px_pre_project(). Read in the project's directories,
+# deferred calls there too (nested px projects: each its own).
+macro(__px_compat_before version out)
+  set(${out} OFF)
+  if(DEFINED __px_compat AND __px_compat VERSION_LESS ${version})
+    set(${out} ON)
+  endif()
+endmacro()
+
 # A CMake warning, whose call stack starts at the project's own call. Raised
 # at the end of configure (px's deferred calls set __px_deferred), the stack
-# would show only px's files: a plain line instead.
+# would show only px's files: a plain line instead (from 0.10).
 macro(px_log_warning)
-  if(__px_deferred)
+  __px_compat_before(0.10 __px_old_warning)
+  if(__px_deferred AND NOT __px_old_warning)
     __px_log_msg(NOTICE "px warning: " ${ARGN})
   else()
     __px_log_msg(WARNING ${ARGN})
@@ -29,8 +41,14 @@ macro(px_log_warning)
 endmacro()
 
 # A warning every configure repeats on purpose (a nudge): in full on a build
-# dir's first configure and when its text changes, else one line, <short>.
+# dir's first configure and when its text changes, else one line, <short>
+# (from 0.10; before, in full every time).
 function(__px_log_warning_once key short)
+  __px_compat_before(0.10 old)
+  if(old)
+    px_log_warning(${ARGN})
+    return()
+  endif()
   string(SHA1 hash "${ARGN}")
   if(DEFINED CACHE{__px_warned_${key}} AND "$CACHE{__px_warned_${key}}" STREQUAL hash)
     __px_log_msg(NOTICE "px warning: ${short} (in full after --fresh)")
