@@ -311,12 +311,14 @@ set_tests_properties(duplicate_archive_ok PROPERTIES
 
 # Across px projects: the outermost compares a nested one's shared libs too,
 # once (the nested project's own pass doesn't repeat it).
+# Also: the untyped -D PX_DEPS_DIR records no project default (its PATH
+# probe turned absolute), so the nested project lists no option change.
 add_test(NAME duplicate_archive_nested
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B duplicate_archive_nested -G Ninja
     -D CASE=duplicate_nested -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
 set_tests_properties(duplicate_archive_nested PROPERTIES
   PASS_REGULAR_EXPRESSION "copied into several shared libs[^\n]*: fmt::fmt \\(in api_misuse::a, child::x\\)\\. "
-  FAIL_REGULAR_EXPRESSION "CMake Error|api_misuse::state \\(in|copied into several[^\n]*\n(.*\n)*.*copied into several")
+  FAIL_REGULAR_EXPRESSION "CMake Error|api_misuse::state \\(in|copied into several[^\n]*\n(.*\n)*.*copied into several|defaults[ \n]+changed")
 
 # End-of-configure warnings are a plain "px warning:" line, not a CMake
 # Warning with px's call stack.
@@ -593,16 +595,18 @@ set_tests_properties(warnings_project_default PROPERTIES FIXTURES_SETUP warnings
 set_tests_properties(warnings_project_default_overridden PROPERTIES FIXTURES_REQUIRED warnings_project_default
   PASS_REGULAR_EXPRESSION "Warnings +-> strict" FAIL_REGULAR_EXPRESSION "CMake Error|after[ \n]+px_post_project")
 # A changed project default reaches a build dir still holding the old one;
-# one set by -D stays, warned.
+# one set by -D stays: one warning lists both, naming the px versions when
+# px changed (the cache's __px_configured_version).
 add_test(NAME options_default_followed_seed
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B options_default_followed -G Ninja
     -D PROJECT_WARNINGS=baseline -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
 add_test(NAME options_default_followed
-  COMMAND ${CMAKE_COMMAND} -S "${fixtures}/api_misuse" -B options_default_followed -U PROJECT_WARNINGS)
+  COMMAND ${CMAKE_COMMAND} -S "${fixtures}/api_misuse" -B options_default_followed -U PROJECT_WARNINGS
+    -D __px_configured_version:INTERNAL=0.9.0)
 set_tests_properties(options_default_followed_seed PROPERTIES FIXTURES_SETUP options_default_followed
   PASS_REGULAR_EXPRESSION "Warnings +-> baseline" FAIL_REGULAR_EXPRESSION "CMake Error")
 set_tests_properties(options_default_followed PROPERTIES FIXTURES_REQUIRED options_default_followed
-  PASS_REGULAR_EXPRESSION "PX_WARNINGS -> strict \\(its default changed from baseline\\).*Warnings +-> strict"
+  PASS_REGULAR_EXPRESSION "px[ \n]+0\\.9\\.0[ \n]+->[ \n]+[0-9.]+,[ \n]+option[ \n]+defaults[ \n]+changed.*\n +PX_WARNINGS -> 'strict' \\(its default changed from 'baseline': followed\\).*Warnings +-> strict"
   FAIL_REGULAR_EXPRESSION "CMake Error")
 add_test(NAME options_default_kept_seed
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B options_default_kept -G Ninja
@@ -610,9 +614,9 @@ add_test(NAME options_default_kept_seed
 add_test(NAME options_default_kept
   COMMAND ${CMAKE_COMMAND} -S "${fixtures}/api_misuse" -B options_default_kept -D PROJECT_DEPS_BUILD_TYPE=RelWithDebInfo)
 set_tests_properties(options_default_kept_seed PROPERTIES FIXTURES_SETUP options_default_kept
-  FAIL_REGULAR_EXPRESSION "CMake Error|default is now")
+  FAIL_REGULAR_EXPRESSION "CMake Error|defaults changed")
 set_tests_properties(options_default_kept PROPERTIES FIXTURES_REQUIRED options_default_kept
-  PASS_REGULAR_EXPRESSION "PX_DEPS_BUILD_TYPE:[ \n]+its[ \n]+default[ \n]+is[ \n]+now[ \n]+'RelWithDebInfo'.*'MinSizeRel'"
+  PASS_REGULAR_EXPRESSION "Option[ \n]+defaults[ \n]+changed[ \n]+for[ \n]+this[ \n]+build[ \n]+dir[ \n]+\\(px's.*\n +PX_DEPS_BUILD_TYPE -> 'MinSizeRel' \\(yours, kept: its default is now 'RelWithDebInfo'"
   FAIL_REGULAR_EXPRESSION "CMake Error")
 # One set after px_post_project() is warned.
 add_test(NAME warnings_set_late_warned
