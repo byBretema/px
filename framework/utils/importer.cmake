@@ -135,7 +135,8 @@ function(px_import_dependency qualified)
   __px_set_options(${ARG_OPTIONS})
 
   string(REGEX REPLACE "^https?://[^/]+/|\\.git$" "" fetch_id "${url}")
-  string(REPLACE "/" "_" fetch_id "${fetch_id}")
+  # Also ':' and '\' (D:/repo, git@host:org/repo): not allowed in Windows names.
+  string(REGEX REPLACE "[/:\\\\]" "_" fetch_id "${fetch_id}")
   string(TOLOWER "${fetch_id}" fetch_id)
   set(src "${PX_DEPS_DIR}/${fetch_id}-src")
 

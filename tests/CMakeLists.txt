@@ -70,11 +70,14 @@ if(uv_exe)
   add_test(NAME px_cli_list COMMAND ${px_cli} list)
   # After a preset configure, from its px_targets.txt (lib kinds): one-file
   # tests (px_make_tests) by their test names.
-  add_test(NAME px_cli_list_one_file_tests COMMAND ${px_cli} list)
-  set_tests_properties(px_cli_list_one_file_tests PROPERTIES FIXTURES_REQUIRED "px_cli;template_example_project_configure_done"
-    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
-    PASS_REGULAR_EXPRESSION "core \\(header-only\\)\n\nTests[^\n]*\n +test_app\n +test_core\n +test_format_int\n +test_format_str\n"
-    FAIL_REGULAR_EXPRESSION "No target list")
+  # (The template project configures on Linux and macOS only.)
+  if(NOT WIN32)
+    add_test(NAME px_cli_list_one_file_tests COMMAND ${px_cli} list)
+    set_tests_properties(px_cli_list_one_file_tests PROPERTIES FIXTURES_REQUIRED "px_cli;template_example_project_configure_done"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
+      PASS_REGULAR_EXPRESSION "core \\(header-only\\)\n\nTests[^\n]*\n +test_app\n +test_core\n +test_format_int\n +test_format_str\n"
+      FAIL_REGULAR_EXPRESSION "No target list")
+  endif()
   set_tests_properties(px_cli_venv PROPERTIES FIXTURES_SETUP px_cli_venv_done)
   set_tests_properties(px_cli_install PROPERTIES FIXTURES_REQUIRED px_cli_venv_done FIXTURES_SETUP px_cli)
   set_tests_properties(px_cli_list PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
@@ -488,7 +491,7 @@ set_tests_properties(app_prebuilt_install PROPERTIES FIXTURES_SETUP app_prebuilt
 # Windows: the app's app.rc, globbed, gives the exe its version info.
 if(WIN32)
   add_test(NAME app_prebuilt_rc COMMAND powershell -NoProfile -Command
-    "(Get-Item '${app}/.build/test/bin/app.exe').VersionInfo.FileDescription")
+    "Select-String -Path '${app}/.build/test/build.ninja' -Pattern 'app\\.rc' | Select-Object -First 3 | Out-String; (Get-Item '${app}/.build/test/bin/app.exe').VersionInfo | Format-List | Out-String")
   set_tests_properties(app_prebuilt_rc PROPERTIES FIXTURES_REQUIRED app_prebuilt PASS_REGULAR_EXPRESSION "px fixture app")
 endif()
 # Its NO_INSTALL exe: built, but not in the install tree, which has the app.
@@ -624,12 +627,17 @@ set_tests_properties(options_default_kept_seed PROPERTIES FIXTURES_SETUP options
 set_tests_properties(options_default_kept PROPERTIES FIXTURES_REQUIRED options_default_kept
   PASS_REGULAR_EXPRESSION "Option[ \n]+defaults[ \n]+changed[ \n]+for[ \n]+this[ \n]+build[ \n]+dir[ \n]+\\(px's.*\n +PX_DEPS_BUILD_TYPE -> 'MinSizeRel' \\(yours, kept: its default is now 'RelWithDebInfo'"
   FAIL_REGULAR_EXPRESSION "CMake Error")
-# No build type given: RelWithDebInfo (profile's), logged.
+# No build type given: RelWithDebInfo (profile's), logged. MSVC: CMake's
+# own Debug (its platform files set one), kept.
+set(expected "RelWithDebInfo: none given, profile's")
+if(MSVC)
+  set(expected "Debug")
+endif()
 add_test(NAME build_type_default
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B build_type_default -G Ninja
     -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
 set_tests_properties(build_type_default PROPERTIES
-  PASS_REGULAR_EXPRESSION "Preset  -> none \\(RelWithDebInfo: none given, profile's\\)"
+  PASS_REGULAR_EXPRESSION "Preset  -> none \\(${expected}\\)"
   FAIL_REGULAR_EXPRESSION "CMake Error")
 # One set after px_post_project() is warned.
 add_test(NAME warnings_set_late_warned
