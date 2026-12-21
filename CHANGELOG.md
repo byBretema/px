@@ -44,6 +44,9 @@ Breaking:
   line per followed option and a warning per kept one.
 
 New:
+- `PX_DEPS_MIRROR` (or `$PX_DEPS_MIRROR`): fetch deps from mirrors by URL
+  prefix (`https://github.com/=https://git.corp/github/`); the deps dir,
+  stamps and `deps.lock` keep the original URLs.
 - `px_find_dependency(<package target> [VERSION] [COMPONENTS] ...)` for
   system, vcpkg and Conan packages: linked by its target's name, found in
   the project's scope, compiler floors, and installed libs that link one

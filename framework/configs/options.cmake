@@ -117,6 +117,9 @@ set_property(CACHE PX_LINKER PROPERTY STRINGS auto default wild mold lld)
 __px_option(PX_DEPS_DIR        PATH   ""                "Where dependency sources are fetched")
 __px_option(PX_DEPS_BUILD_TYPE STRING Release           "Build type of dependencies (single-config generators only)")
 __px_option(PX_DEPS_WARNINGS   BOOL   OFF               "Deps' own warnings and messages: compiler (hidden: -w, /w) and configure (errors only)")
+# Empty: $PX_DEPS_MIRROR. Read at each fetch, so a mirror is no part of a
+# dep's identity (stamp, deps.lock).
+__px_option(PX_DEPS_MIRROR     STRING ""                "Fetch deps from mirrors: <url prefix>=<mirror prefix>;... (https://github.com/=https://git.corp/github/)")
 
 if(NOT PX_DEPS_DIR AND NOT "$ENV{PX_DEPS_DIR}" STREQUAL "")
   set(PX_DEPS_DIR "$ENV{PX_DEPS_DIR}" CACHE PATH "" FORCE)

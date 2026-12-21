@@ -139,6 +139,7 @@ Options, settable with `-D` or in a preset:
 | `PX_USE_LTO` | `ON` | LTO in Release and RelWithDebInfo, when supported (`px build --no-lto`). |
 | `PX_USE_PCH` | `OFF` | Precompiled headers of targets with `PCH` (`px build --pch`); ccache is told to cache their compiles. |
 | `PX_DEPS_DIR` | `.deps/` | Where dependency sources live (or `$PX_DEPS_DIR`). |
+| `PX_DEPS_MIRROR` | empty | Fetch deps from mirrors: `<url prefix>=<mirror prefix>;...` (or `$PX_DEPS_MIRROR`); [Mirrors](dependencies.md#mirrors). |
 | `PX_DEPS_BUILD_TYPE` | `Release` | Build type of dependencies. On Windows they keep the project's CRT (`/MDd` in Debug): MSVC can't link objects of two CRTs. |
 | `PX_DEPS_WARNINGS` | `OFF` | Deps' own compiler warnings (`-w`, `/w`; MSVC: their own warning levels removed first) and configure messages (only errors shown), hidden by default. |
 | `PX_DIR` | empty | px `framework/` dir to use (or `$PX_DIR`); empty: installed or fetched. |
