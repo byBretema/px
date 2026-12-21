@@ -6,6 +6,14 @@ for its own minor and, from 0.10, the one before it.
 
 ## Unreleased
 
+Breaking:
+- px no longer sets ccache's `base_dir` or `-fdebug-prefix-map`: they made
+  diagnostics, `__FILE__` and debug info relative to the build dir for
+  everyone. Diagnostics and `__FILE__` name absolute paths again, and
+  worktrees miss each other's objects unless set up as
+  `docs/configuration.md` "Sharing the cache across worktrees" says
+  (ccache's own `base_dir`, a prefix map in a personal preset).
+
 Fixed:
 - `add_test()` under `projects/` reaches ctest: testing is on from the end of
   `px_post_project()` (top-level project; deps' tests stay out), so a
