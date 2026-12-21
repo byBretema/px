@@ -44,6 +44,12 @@ Breaking:
   line per followed option and a warning per kept one.
 
 New:
+- `px_find_dependency(<package target> [VERSION] [COMPONENTS] ...)` for
+  system, vcpkg and Conan packages: linked by its target's name, found in
+  the project's scope, compiler floors, and installed libs that link one
+  get its `find_dependency()` in their package config (no
+  `px_setup_export(PACKAGES)` needed). docs/dependencies.md "System
+  packages" also shows the vcpkg and Conan user presets.
 - docs/dependencies.md: what Release deps mean under a Debug or sanitizer
   build (headers that change with `NDEBUG`, TSan and MSan reports, stepping
   into a dep) and `BUILD_TYPE` for one dep.

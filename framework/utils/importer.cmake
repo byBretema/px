@@ -122,7 +122,7 @@ function(px_import_dependency qualified)
       "if(<cond>) set(x ON) endif(), then OPTIONS NAME=\${x}")
   endif()
 
-  __px_check_compilers(${qualified} ${ARG_COMPILERS})
+  __px_check_compilers("px_import_dependency(${qualified})" ${ARG_COMPILERS})
   # BUILD_SHARED_LIBS is each dep's own: its OPTIONS value or its default
   # (an option() declaring it ON), never one an earlier dep left in the
   # cache, so import order can't turn deps shared or static.
@@ -261,6 +261,37 @@ function(px_import_prebuilt qualified)
   set_property(TARGET ${qualified} PROPERTY __px_prebuilt ON)
   px_log_status("Prebuilt -> ${qualified} (${ARG_DIR})")
 endfunction()
+
+
+#-------------------------------------------------------------------------------
+# px_find_dependency(<package target> [PACKAGE <name>] [VERSION <min>]
+#                    [COMPONENTS ...] [COMPILERS ...] [OPTIONAL])
+#
+#   <package target>  the package's own target (Qt6::Widgets, Threads::Threads),
+#                     linked by that name in DEPS
+#   PACKAGE           find_package name, when it isn't the target's namespace
+#   VERSION           minimum version
+#   COMPONENTS        find_package components (Qt6: Widgets)
+#   COMPILERS         minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
+#   OPTIONAL          not found: skipped, no target (if(TARGET <it>))
+#
+# A system (or vcpkg/Conan) package: found with find_package in the calling
+# directory's scope, so its variables and functions are there as after a
+# plain find_package. Installing a lib whose interface links it adds its
+# find_dependency(<name> <VERSION> COMPONENTS ...) to the lib's package
+# config. Not fetched, so none of px_import_dependency's patches, lock,
+# flags, BUILD_TYPE or install bundling: the machine provides it, and those
+# installing your package install it too.
+#-------------------------------------------------------------------------------
+
+macro(px_find_dependency)
+  __px_find_dependency_args(__px_find_args ${ARGN})
+  if(__px_find_args)
+    find_package(${__px_find_args})
+    __px_register_system(${ARGN})
+  endif()
+  unset(__px_find_args)
+endmacro()
 
 
 #-------------------------------------------------------------------------------
@@ -486,13 +517,107 @@ endfunction()
 # Internals
 #-------------------------------------------------------------------------------
 
-function(__px_check_compilers qualified)
+# px_find_dependency's find_package arguments; empty when the target is
+# already there (a parent px project found it).
+function(__px_find_dependency_args out target)
+  cmake_parse_arguments(ARG "OPTIONAL" "PACKAGE;VERSION" "COMPONENTS;COMPILERS" ${ARGN})
+  set(${out} "" PARENT_SCOPE)
+  if(ARG_UNPARSED_ARGUMENTS)
+    list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
+    px_log_fatal("px_find_dependency(${target}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
+  endif()
+  if(NOT target MATCHES "^([^:]+)::[^:]+$")
+    px_log_fatal("px_find_dependency: first arg must be the package's target (ns::name), got '${target}'")
+  endif()
+  set(package ${CMAKE_MATCH_1})
+  if(ARG_PACKAGE)
+    set(package ${ARG_PACKAGE})
+  endif()
+  __px_check_compilers("px_find_dependency(${target})" ${ARG_COMPILERS})
+  get_property(seen GLOBAL PROPERTY __px_system_${target} SET)
+  if(TARGET ${target} AND seen)
+    px_log_status("Already found -> ${target}")
+    return()
+  endif()
+  set(args ${package} ${ARG_VERSION} QUIET)
+  if(ARG_COMPONENTS)
+    list(APPEND args COMPONENTS ${ARG_COMPONENTS})
+  endif()
+  set(${out} ${args} PARENT_SCOPE)
+endfunction()
+
+
+# After px_find_dependency's find_package, in its scope (<package>_FOUND,
+# _VERSION, _DIR, _CONSIDERED_*). The installed config's find_dependency is
+# keyed by the target (__px_system_<target>, alias resolved).
+function(__px_register_system target)
+  cmake_parse_arguments(ARG "OPTIONAL" "PACKAGE;VERSION" "COMPONENTS;COMPILERS" ${ARGN})
+  string(REGEX REPLACE "::.*" "" ns "${target}")
+  set(package ${ns})
+  if(ARG_PACKAGE)
+    set(package ${ARG_PACKAGE})
+  endif()
+  set(request "${package}")
+  if(ARG_VERSION)
+    string(APPEND request " ${ARG_VERSION}+")
+  endif()
+  if(ARG_COMPONENTS)
+    list(JOIN ARG_COMPONENTS " " components)
+    string(APPEND request " (${components})")
+  endif()
+
+  if(NOT TARGET ${target})
+    if(${package}_FOUND)
+      get_directory_property(imported IMPORTED_TARGETS)
+      list(FILTER imported INCLUDE REGEX "^${ns}::")
+      list(JOIN imported ", " imported)
+      if(NOT imported)
+        set(imported "none")
+      endif()
+      px_log_fatal("px_find_dependency(${target}): ${request} found (${${package}_DIR}), but it has "
+        "no ${target}; its ${ns}:: targets: ${imported}. Missing COMPONENTS?")
+    endif()
+    if(ARG_OPTIONAL)
+      px_log_status("Not found, OPTIONAL -> ${target} (${request})")
+      return()
+    endif()
+    set(considered "")
+    if(${package}_CONSIDERED_VERSIONS)
+      list(JOIN ${package}_CONSIDERED_VERSIONS ", " versions)
+      list(JOIN ${package}_CONSIDERED_CONFIGS ", " configs)
+      set(considered " Found only ${versions} (${configs}).")
+    endif()
+    px_log_fatal("px_find_dependency(${target}): ${request} not found.${considered} Install it, or "
+      "point CMAKE_PREFIX_PATH (or ${package}_DIR) at it, e.g. with a user preset; vcpkg and "
+      "Conan: their toolchain file (docs/dependencies.md)")
+  endif()
+
+  get_target_property(real ${target} ALIASED_TARGET)
+  if(NOT real)
+    set(real ${target})
+  endif()
+  string(REPLACE ";" "," components "${ARG_COMPONENTS}")
+  set_property(GLOBAL PROPERTY __px_system_${real} "${package}|${ARG_VERSION}|${components}")
+  set_property(GLOBAL PROPERTY __px_system_${target} "${package}|${ARG_VERSION}|${components}")
+  set(found "${package}")
+  if(DEFINED ${package}_VERSION AND NOT "${${package}_VERSION}" STREQUAL "")
+    string(APPEND found " ${${package}_VERSION}")
+  endif()
+  if(${package}_DIR)
+    string(APPEND found ", ${${package}_DIR}")
+  endif()
+  px_log_status("System -> ${target} (${found})")
+endfunction()
+
+
+# `call`: the call, for messages (px_import_dependency(fmt::fmt)).
+function(__px_check_compilers call)
   foreach(floor IN LISTS ARGN)
     if(NOT floor MATCHES "^([A-Za-z]+)=([0-9.]+)$")
-      px_log_fatal("px_import_dependency(${qualified}): COMPILERS must be ID=VERSION, got: ${floor}")
+      px_log_fatal("${call}: COMPILERS must be ID=VERSION, got: ${floor}")
     endif()
     if(CMAKE_MATCH_1 STREQUAL CMAKE_CXX_COMPILER_ID AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS CMAKE_MATCH_2)
-      px_log_fatal("px_import_dependency(${qualified}): needs ${CMAKE_MATCH_1} ${CMAKE_MATCH_2}+, found ${CMAKE_CXX_COMPILER_VERSION}")
+      px_log_fatal("${call}: needs ${CMAKE_MATCH_1} ${CMAKE_MATCH_2}+, found ${CMAKE_CXX_COMPILER_VERSION}")
     endif()
   endforeach()
 endfunction()

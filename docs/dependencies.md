@@ -58,8 +58,9 @@ How sources are handled:
   order changes nothing. A plain `set(BUILD_SHARED_LIBS ...)` (no `CACHE`)
   would still reach every later dep and hide their `OPTIONS`: configure
   warns. `-D BUILD_SHARED_LIBS=...` sets it for every dep without its own.
-- System libraries that can't be fetched (Qt, Boost): a plain
-  `find_package()` in `cmake/deps.cmake`, then link their targets in `DEPS`.
+- System libraries that can't be fetched (Qt, Boost):
+  `px_find_dependency()` in `cmake/deps.cmake`, then link their targets in
+  `DEPS` ([System packages](#system-packages)).
 - A tool a dep's build needs (an assembler such as nasm): check it before
   the import, so configure stops with its name rather than the build deep
   inside the dep: `find_program(NASM nasm REQUIRED)`.
@@ -114,6 +115,71 @@ Three effects to know:
 
 On Windows, MSVC can't link objects of two C runtimes: a Release dep of a
 Debug project keeps the project's debug runtime, so the two link.
+
+## System packages
+
+A package the machine provides (the OS's, an SDK installer's, vcpkg's or
+Conan's) is found, not fetched:
+
+```cmake
+# cmake/deps.cmake
+px_find_dependency(Qt6::Widgets VERSION 6.5 COMPONENTS Widgets)
+px_find_dependency(Qt6::Network VERSION 6.5 COMPONENTS Network)
+px_find_dependency(OpenSSL::SSL)
+px_find_dependency(Threads::Threads)
+```
+
+```cmake
+px_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
+```
+
+| Argument | |
+|---|---|
+| first | The package's own target, linked by that name in `DEPS`. |
+| `PACKAGE` | Its `find_package` name, when it isn't the target's namespace. |
+| `VERSION` | Minimum version. |
+| `COMPONENTS` | `find_package` components (Qt's `Widgets`). |
+| `COMPILERS` | Minimum compiler versions, as for `px_import_dependency`. |
+| `OPTIONAL` | Not found: skipped, no target (`if(TARGET ...)`). |
+
+- `find_package` runs in your project's scope, so the package's variables
+  and functions (`qt_add_resources`, `Boost_VERSION`) are there as after a
+  plain `find_package`.
+- Not found, configure stops naming the request and the versions it saw;
+  found without the target, it lists the package's targets (a missing
+  component, usually).
+- An installed lib whose interface links one (`DEPS`, or a static lib's
+  `PRIVATE_DEPS`) gets a `find_dependency()` for it in its package config,
+  one per package, with the highest `VERSION` and every component asked
+  for: consumers find it again.
+- Its headers are system includes (no warnings from them).
+- Unlike fetched deps: no `PATCH`, no lock, built with its own flags (no
+  sanitizers, no `OPTIONS`/`BUILD_TYPE`), and installs don't bundle it:
+  whoever uses your package installs it too.
+
+### vcpkg and Conan
+
+Both feed `find_package` through a toolchain file. Set it in a user preset
+(`CMakeUserPresets.json`, not committed) that inherits px's:
+
+```json
+{
+  "version": 8,
+  "configurePresets": [
+    {
+      "name": "debug-vcpkg",
+      "inherits": "debug",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
+    }
+  ]
+}
+```
+
+Conan 2: `conan install . --output-folder=.build/conan --build=missing`, then
+`"toolchainFile": "${sourceDir}/.build/conan/conan_toolchain.cmake"`.
+`px build --preset debug-vcpkg`, and `px_find_dependency()` finds their
+packages. A package that's also a px dep stays one or the other: fetched
+with `px_import_dependency`, or found.
 
 ## Prebuilt libraries
 

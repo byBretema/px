@@ -233,7 +233,8 @@ or to the consumers of your installed libraries (except the C++ standard).
 
 ## Qt
 
-- `find_package(Qt6 ...)` goes in `cmake/deps.cmake`, and
+- `px_find_dependency(Qt6::Widgets VERSION 6.5 COMPONENTS Widgets)` (one per
+  module) goes in `cmake/deps.cmake`, and
   `qt_standard_project_setup()` after `px_post_project()`. px has set the
   output dirs and install RPATH by then, so Qt keeps them (it only adds
   `$ORIGIN` to the RPATH); it turns on `AUTOMOC` and `AUTOUIC`.
