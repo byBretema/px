@@ -170,9 +170,17 @@ an SDK dir, reach `projects/`), then sets the defaults of your targets. Then:
   default: a plain `set(PX_WARNINGS baseline)` before `px_post_project()`.
   A build dir's first configure takes it, and `-D` and `px`'s flags
   (`--warnings strict`) still win. A changed default (yours, or a new px's)
-  reaches a build dir that still has the old one, logged
-  (`PX_USE_PCH -> ON (its default changed from OFF)`); a value set by `-D`
-  or a flag stays, warned once with how to follow the default. Set after
+  reaches a build dir that still has the old one; a value set by `-D` or a
+  flag stays. One warning lists both on the configure that finds the
+  change, with the px versions when px changed:
+
+  ```
+  px 0.10.0 -> 0.11.0, option defaults changed for this build dir:
+    PX_USE_PCH -> 'ON' (its default changed from 'OFF': followed)
+    PX_USE_LTO -> 'OFF' (yours, kept: its default is now 'ON': -D PX_USE_LTO=ON follows it)
+  ```
+
+  Set after
   `px_post_project()`, it comes too late and is warned at the end of
   configure.
 - In the root `CMakeLists.txt`, before `px_post_project()`:

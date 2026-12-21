@@ -12,7 +12,8 @@ macro(__px_option name type default doc)
     # A probe in the cache: a normal variable still reads its own (CMP0126).
     set(__px_cached "$CACHE{${name}}")
     set(${name} __px_probe CACHE ${type} "${doc}" FORCE)
-    if(NOT "${${name}}" STREQUAL "__px_probe")
+    # A PATH entry given untyped (-D PX_DEPS_DIR=...) makes the probe absolute.
+    if(NOT "${${name}}" MATCHES "(^|/)__px_probe$")
       set(__px_default "${${name}}")
     endif()
     set(${name} "${__px_cached}" CACHE ${type} "${doc}" FORCE)
@@ -27,20 +28,45 @@ macro(__px_option name type default doc)
 endmacro()
 
 # Build dirs made before px tracked defaults have no __px_default_<name>:
-# their values stay.
+# their values stay. A value still on the old default follows the new one, a
+# value set by -D or a px flag stays: both listed in one warning
+# (__px_report_option_changes).
 macro(__px_follow_default name type doc)
   set(__px_last "$CACHE{__px_default_${name}}")
   if(DEFINED CACHE{__px_default_${name}} AND NOT __px_default STREQUAL __px_last
       AND NOT __px_cached STREQUAL __px_default)
     if(__px_cached STREQUAL __px_last)
       set(${name} "${__px_default}" CACHE ${type} "${doc}" FORCE)
-      px_log_status("${name} -> ${__px_default} (its default changed from ${__px_last})")
+      set_property(GLOBAL APPEND PROPERTY __px_option_changes
+        "${name} -> '${__px_default}' (its default changed from '${__px_last}': followed)")
     else()
-      px_log_warning("${name}: its default is now '${__px_default}', but this build dir keeps "
-        "'${__px_cached}', set by -D or a px flag: -D ${name}=${__px_default} or --fresh follows it")
+      set_property(GLOBAL APPEND PROPERTY __px_option_changes
+        "${name} -> '${__px_cached}' (yours, kept: its default is now '${__px_default}': -D ${name}=${__px_default} follows it)")
     endif()
   endif()
 endmacro()
+
+# One warning for every option whose default changed since this build dir's
+# last configure: a px upgrade (named) or the project's set() before
+# px_post_project(). Once: the next configure finds the new defaults.
+function(__px_report_option_changes)
+  set(last "$CACHE{__px_configured_version}")
+  set(__px_configured_version ${PX_VERSION} CACHE INTERNAL "")
+  get_property(changes GLOBAL PROPERTY __px_option_changes)
+  set_property(GLOBAL PROPERTY __px_option_changes "")
+  if(NOT changes)
+    return()
+  endif()
+  if(last AND NOT last STREQUAL PX_VERSION)
+    set(text "px ${last} -> ${PX_VERSION}, option defaults changed for this build dir:")
+  else()
+    set(text "Option defaults changed for this build dir (px's, or the project's set() before px_post_project()):")
+  endif()
+  foreach(change IN LISTS changes)
+    string(APPEND text "\n  ${change}")
+  endforeach()
+  px_log_warning("${text}")
+endfunction()
 
 # End of configure: a set() after px_post_project() came too late. Most
 # options are read during it; PX_WARNINGS* per target, so the set() would
@@ -100,6 +126,7 @@ endif()
 
 
 set_property(CACHE PX_DEPS_BUILD_TYPE PROPERTY STRINGS Debug Release RelWithDebInfo MinSizeRel)
+__px_report_option_changes()
 
 # Checks requested (-D, or px's --strict/--asan/...). They stay in the cache
 # until set again; sanitizers.cmake rejects bad combinations.

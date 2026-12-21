@@ -29,6 +29,12 @@ Breaking:
   internals breaks. ccache and clang-tidy are no longer found into cache
   entries (`__ccache_found`, `__clang_tidy_found`).
 
+- An option whose default changed (a px upgrade, or the project's `set()`
+  before `px_post_project()`) is listed in one warning for the build dir,
+  naming the px versions when px changed: values still on the old default
+  follow the new one, values set by `-D` or a px flag stay. It was a log
+  line per followed option and a warning per kept one.
+
 New:
 - Errors and warnings px raises at the end of configure, past the project's
   call stack, name the call they are about as `<CMakeLists.txt>:<line>`: a
@@ -77,6 +83,9 @@ Changed:
   CMakeLists.txt text, and says so.
 
 Fixed:
+- `-D PX_DEPS_DIR=<path>` given without a type no longer counts as the
+  project's default for it, which made a nested px project (or the next
+  configure) warn that the default had changed.
 - `px_post_project()` restores `CMAKE_MESSAGE_LOG_LEVEL` as it was before
   `px_pre_project()`, unset included; it was left at `STATUS`.
 - ccache and px's linker no longer override a project's choice: a compiler
