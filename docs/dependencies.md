@@ -23,7 +23,7 @@ Then any target can list `fmt::fmt` in its `DEPS`. Other keywords:
 |---|---|
 | `DEFINES` | Preprocessor definitions for targets using the dep (config macros of header-only libs, e.g. `ASIO_STANDALONE`). |
 | `PATCH` | `.patch` files or CMake scripts applied after fetching, in order. See [cmake/patches/README.md](../template/cmake/patches/README.md). |
-| `BUILD_TYPE` | Build this dep in another configuration (deps build as `Release` by default: `PX_DEPS_BUILD_TYPE`). |
+| `BUILD_TYPE` | Build this dep in another configuration (deps build as `Release` by default: `PX_DEPS_BUILD_TYPE`; see [Deps in Release](#deps-in-release-your-code-in-debug)). |
 | `COMPILERS` | Minimum compiler versions, e.g. `GNU=13 Clang=18`; checked before fetching. |
 | `PACKAGE` | The dep's `find_package` name, when it isn't the namespace (utfcpp's is `utf8cpp`). |
 | `INSTALL_HEADERS` | px installs the dep's headers instead of running its install rules. Automatic for a header-only target that links nothing. |
@@ -84,6 +84,36 @@ file(COPY "${PX_DEP_SOURCE_DIR}/src/noise.h" DESTINATION "${PX_DEP_SOURCE_DIR}/i
 
 Then `INCLUDE_DIR include` and `PATCH ${CMAKE_CURRENT_LIST_DIR}/patches/noise.cmake`
 on its `px_import_dependency`.
+
+## Deps in Release, your code in Debug
+
+Compiled deps build as `Release` (`PX_DEPS_BUILD_TYPE`), without
+sanitizers, whatever your build type and checks: your tests stay fast and
+build dirs small, and deps rarely need debugging. Header-only deps compile
+inside your targets, so they get your build type and checks. With a
+multi-config generator, deps build in the config you build.
+
+Three effects to know:
+
+- **Headers that change with `NDEBUG`.** A dep header whose class layout or
+  inline code depends on `NDEBUG` (a debug-only member, a check compiled
+  only in Debug) is compiled one way in your Debug code and the other way
+  in the dep's Release objects. That is an ODR violation no tool reports:
+  crashes or wrong values far from the cause. Build that dep as you build
+  your code: `BUILD_TYPE Debug` on its `px_import_dependency`.
+- **Sanitizers don't see inside deps.** ASan and UBSan miss bugs in a dep's
+  own code. TSan misses the synchronisation a dep does (its mutexes, its
+  atomics), so it can report races in your code that aren't there; silence
+  those with a suppressions file (`TSAN_OPTIONS=suppressions=<file>`).
+  MSan needs every library instrumented, so it reports memory a dep
+  initialises as uninitialised.
+- **Stepping into a dep.** A Release dep has no debug info: the debugger
+  shows no source for it. `BUILD_TYPE Debug` (or `RelWithDebInfo`, faster)
+  on that one import gives it symbols; its sources are under `.deps/`
+  (`px_dep_source_dir()` names the dir). `-D PX_DEPS_BUILD_TYPE=Debug` does it for every dep.
+
+On Windows, MSVC can't link objects of two C runtimes: a Release dep of a
+Debug project keeps the project's debug runtime, so the two link.
 
 ## Prebuilt libraries
 
