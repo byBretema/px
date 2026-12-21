@@ -25,6 +25,9 @@ jobs:
     env:
       CC: ${{ matrix.compiler == 'gcc' && 'gcc' || 'clang' }}
       CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
+      # ccache's cache in the workspace, where the step below saves and
+      # restores it (ccache's own default is ~/.cache/ccache).
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
 
     steps:
       - uses: actions/checkout@v7
