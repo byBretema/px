@@ -32,6 +32,9 @@ Breaking:
   files a no-op build checks the tree in about 0.2 s instead of 0.5 s.
   Module units (`.cppm .ixx .ccm .cxxm`) are now picked up: one left out
   before needs `EXCLUDE`.
+- `PX_USE_CCACHE` is gone: `PX_COMPILER_CACHE` (below) picks the cache,
+  `none` for none; a `PX_USE_CCACHE=OFF` still set means `none`, with a
+  warning.
 - `PX_USE_MOLD` is gone: `PX_LINKER` (below) picks the linker, `default`
   for the compiler's own.
 - ccache's cache is ccache's own (`CCACHE_DIR`, `ccache.conf`), not
@@ -138,6 +141,9 @@ New:
 - `.rc` files are globbed into exes, SHARED and MODULE libs on Windows.
 - `$<COMPILE_ONLY:ns::t>` and `$<LINK_ONLY:ns::t>` in `DEPS` keep px's
   wrapper of an imported dep (its `INCLUDE_DIR`, `DEFINES`).
+- `PX_COMPILER_CACHE` (`auto`, `ccache`, `sccache`, `none`): `auto` takes
+  sccache when its remote storage is set in the environment (CI, a team
+  cache), else the first of ccache and sccache found.
 - `PX_LINKER` (`auto`, `default`, `wild`, `mold`, `lld`): `auto` takes the
   first of wild, mold and lld that links here, LTO objects included when
   the build uses LTO, else the compiler's own.
