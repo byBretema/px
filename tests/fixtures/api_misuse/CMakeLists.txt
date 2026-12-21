@@ -77,6 +77,27 @@ elseif(CASE STREQUAL "dep_messages")
     endforeach()
   endif()
   px_import_dependency(noisy::noisy REPOSITORY "${repo}" TAG v1 INCLUDE_DIR .)
+elseif(CASE MATCHES "^target_")
+  # target_dep/ as a git repo made here.
+  set(repo "${CMAKE_BINARY_DIR}/target_dep_repo")
+  if(NOT EXISTS "${repo}/.git")
+    file(COPY "${CMAKE_CURRENT_LIST_DIR}/target_dep/" DESTINATION "${repo}")
+    foreach(args "init -q" "add -A" "-c user.name=px -c user.email=px@localhost commit -q -m dep" "tag v1")
+      separate_arguments(args)
+      execute_process(COMMAND git ${args} WORKING_DIRECTORY "${repo}" COMMAND_ERROR_IS_FATAL ANY)
+    endforeach()
+  endif()
+  if(CASE STREQUAL "target_own")
+    # The project's own `core` is a candidate's name, but not the dep's:
+    # skipped for mydep_core, logged on the import line.
+    add_library(core INTERFACE)
+    px_import_dependency(mydep::core REPOSITORY "${repo}" TAG v1 INCLUDE_DIR .)
+    get_target_property(linked __px_dep_mydep_core INTERFACE_LINK_LIBRARIES)
+    message(STATUS "linked: ${linked}")
+  else()
+    # None of its targets matches: headers only, warned with its libraries.
+    px_import_dependency(mydep::missing REPOSITORY "${repo}" TAG v1 INCLUDE_DIR .)
+  endif()
 elseif(CASE STREQUAL "mirror")
   # GITHUB org/noisy from -D PX_DEPS_MIRROR=https://github.com/=<bin>/mirror/
   # (a git repo made here, noisy_dep/), into a deps dir of its own, fetched

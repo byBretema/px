@@ -174,7 +174,6 @@ function(px_import_dependency qualified)
   if(ARG_PATCH)
     string(APPEND status "  (patched)")
   endif()
-  px_log_status("${status}")
 
   if(ARG_OPTIONS AND NOT EXISTS "${src}/CMakeLists.txt")
     px_log_warning("px_import_dependency(${qualified}): no CMakeLists.txt, OPTIONS are ignored (use DEFINES for macros)")
@@ -186,8 +185,14 @@ function(px_import_dependency qualified)
     unset(BUILD_SHARED_LIBS CACHE)
   endif()
 
-  __px_add_dependency(${qualified} ${ns} ${name} ${ARG_PACKAGE}
+  __px_add_dependency(real ${qualified} ${ns} ${name} ${ARG_PACKAGE}
     "${src}" "${${fetch_id}_BINARY_DIR}" "${ARG_INCLUDE_DIR}" "${ARG_DEFINES}" "${build_type}" ${ARG_INSTALL_HEADERS})
+  if(NOT real)
+    string(APPEND status "  (headers only)")
+  elseif(NOT real STREQUAL qualified)
+    string(APPEND status "  (target ${real})")
+  endif()
+  px_log_status("${status}")
   # A copy in each shared lib is fine (stateless): no duplicate warning.
   if(ARG_DUPLICATE_OK)
     __px_dep_wrapper(wrapper ${qualified})
@@ -976,26 +981,25 @@ endfunction()
 
 
 # Wrapper target (__px_dep_wrapper) for px_make_* DEPS: INCLUDE_DIR include, DEFINES and
-# the dep's own target, if any. __px_dep_* properties tell px_setup_export how to install it.
-function(__px_add_dependency qualified ns name package src bin subdir defines build_type install_headers)
+# the dep's own target, if any (`out`: its name, empty for headers only).
+# __px_dep_* properties tell px_setup_export how to install it.
+function(__px_add_dependency out qualified ns name package src bin subdir defines build_type install_headers)
   __px_dep_wrapper(wrapper ${qualified})
   if(TARGET ${wrapper})
+    get_target_property(linked ${wrapper} __px_dep_target)
+    set(${out} "${linked}" PARENT_SCOPE)
     return()
   endif()
 
-  set(real "")
-  foreach(candidate ${qualified} ${name} ${ns}_${name} ${package}::${package} ${package})
-    if(TARGET ${candidate})
-      set(real ${candidate})
-      break()
-    endif()
-  endforeach()
+  __px_dep_target(real ${qualified} ${ns} ${name} ${package} "${src}")
+  set(${out} "${real}" PARENT_SCOPE)
 
   # REAL_PATH: a symlinked include dir (asio) would install as the link.
   file(REAL_PATH "${src}/${subdir}" headers)
   string(REPLACE "__px_" "" export_name ${wrapper})
   add_library(${wrapper} INTERFACE)
   set_target_properties(${wrapper} PROPERTIES
+    __px_dep_target "${real}"
     EXPORT_NAME ${export_name}
     __px_dep_name ${qualified}
     __px_dep_source "${src}"
@@ -1049,6 +1053,66 @@ function(__px_add_dependency qualified ns name package src bin subdir defines bu
   if(NOT TARGET ${qualified})
     add_library(${qualified} ALIAS ${wrapper})
   endif()
+endfunction()
+
+
+# The dep's target behind <ns>::<name>: the first of these names that the dep
+# itself defines (under `src`; an ALIAS by where its target is), so another
+# dep's or project's `core` is never taken for box2d::core. None while the
+# dep has CMake: headers only, warned with its library targets.
+function(__px_dep_target out qualified ns name package src)
+  set(candidates ${qualified} ${name} ${ns}_${name} ${package}::${package} ${package})
+  list(REMOVE_DUPLICATES candidates)
+  set(${out} "" PARENT_SCOPE)
+  foreach(candidate IN LISTS candidates)
+    if(NOT TARGET ${candidate})
+      continue()
+    endif()
+    get_target_property(aliased ${candidate} ALIASED_TARGET)
+    if(NOT aliased)
+      set(aliased ${candidate})
+    endif()
+    get_target_property(dir ${aliased} SOURCE_DIR)
+    cmake_path(IS_PREFIX src "${dir}" NORMALIZE own)
+    if(own)
+      set(${out} ${candidate} PARENT_SCOPE)
+      return()
+    endif()
+  endforeach()
+  if(NOT EXISTS "${src}/CMakeLists.txt")
+    return()
+  endif()
+  __px_dep_libraries(libs "${src}")
+  list(JOIN candidates ", " candidates)
+  if(libs)
+    list(JOIN libs ", " libs)
+  else()
+    set(libs "none")
+  endif()
+  px_log_warning("px_import_dependency(${qualified}): the dep defines none of ${candidates}, "
+    "so only its headers are used (no library linked). Its library targets: ${libs}. "
+    "Name the import after the one to link (<ns>::<that target>; with PACKAGE <name> "
+    "for <name>::<name>).")
+endfunction()
+
+
+# The library targets defined in `dir` and its subdirs (no aliases: CMake
+# doesn't list them).
+function(__px_dep_libraries out dir)
+  set(libs "")
+  get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    if(type MATCHES "_LIBRARY$")
+      list(APPEND libs ${target})
+    endif()
+  endforeach()
+  get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+  foreach(subdir IN LISTS subdirs)
+    __px_dep_libraries(sub "${subdir}")
+    list(APPEND libs ${sub})
+  endforeach()
+  set(${out} ${libs} PARENT_SCOPE)
 endfunction()
 
 

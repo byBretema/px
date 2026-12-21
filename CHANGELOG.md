@@ -109,6 +109,11 @@ Changed:
   CMakeLists.txt text, and says so.
 
 Fixed:
+- A dep's target is only taken from the dep itself: another dep's or the
+  project's target of a candidate name (`core` for `box2d::core`) is
+  skipped. The import's log line names the target linked, or says
+  `(headers only)`, and a dep with CMake but no matching target warns,
+  listing its library targets (it used to link nothing, silently).
 - A second `px_import_dependency` of an already configured repo (another of
   its targets) warns when its `OPTIONS` or `BUILD_TYPE` differ from the
   first import's, which alone apply; its `OPTIONS` no longer reach the
