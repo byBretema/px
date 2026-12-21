@@ -143,6 +143,7 @@ New:
   the build uses LTO, else the compiler's own.
 
 Changed:
+- `px` with no command prints its help (it was an argparse error).
 - `px list` reads what the last configure made (`<build>/px_targets.txt`:
   lib kinds, no target a `return()` skipped); before one, the
   CMakeLists.txt text, and says so.

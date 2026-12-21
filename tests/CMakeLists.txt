@@ -84,6 +84,10 @@ if(uv_exe)
   set_tests_properties(px_cli_list PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
     ENVIRONMENT_MODIFICATION "${px_cli_env}"
     PASS_REGULAR_EXPRESSION "Executables[^\n]*\n +tool\n")
+  # No command: the help (exit 0, outside any project).
+  add_test(NAME px_cli_no_command COMMAND ${px_cli})
+  set_tests_properties(px_cli_no_command PROPERTIES FIXTURES_REQUIRED px_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    PASS_REGULAR_EXPRESSION "^usage: px [^\n]*<command>.*  user ")
   # px docs, outside any project: the topics, then one (from the checkout,
   # editable); the built wheel ships them.
   add_test(NAME px_cli_docs_list COMMAND ${px_cli} docs)

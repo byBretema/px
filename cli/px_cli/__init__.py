@@ -907,6 +907,10 @@ def main():
         i = argv.index("--")
         argv, rest = argv[:i], argv[i + 1:]
     top, commands = parser()
+    # No command: the help, as `px -h`.
+    if not argv:
+        top.print_help()
+        return
     # An unknown command: the closest one, not argparse's list of all.
     command = next((a for a in argv if not a.startswith("-")), None)
     if command and command not in commands:
