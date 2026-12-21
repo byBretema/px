@@ -21,7 +21,7 @@ Then any target can list `fmt::fmt` in its `DEPS`. px links the dep's own
 target behind that name: the first of `<ns>::<name>`, `<name>`,
 `<ns>_<name>`, `<package>::<package>`, `<package>` that the dep itself
 defines (another dep's or your own `core` never counts for `box2d::core`).
-The configure log names it when it differs (`(target utf8cpp::utf8cpp)`),
+The configure log names it when it differs (`(target utf8cpp)` for utfcpp),
 or says `(headers only)` when there's none. A dep with CMake but none of
 those targets is warned, listing its library targets: name the import
 after the one to link (`px_import_dependency(SDL3::SDL3-static ...)`).
