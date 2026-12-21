@@ -100,6 +100,9 @@ Changed:
   CMakeLists.txt text, and says so.
 
 Fixed:
+- macOS: configure failed for a project with a MODULE and a GUI exe ("TARGET
+  was not created in this directory"): the copy into the bundle's
+  `Contents/PlugIns` is now a build step of its own, built with `all`.
 - A dep fetched from a local path with a drive letter (`D:/repo`) or an
   scp-style URL (`git@host:org/repo`) failed on Windows: its sources dir
   name kept the `:`. Such deps fetch again once, into the new name.
