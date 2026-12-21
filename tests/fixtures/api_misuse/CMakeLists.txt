@@ -149,6 +149,20 @@ elseif(CASE STREQUAL "duplicate_nested")
   add_subdirectory(dup/state)
   add_subdirectory(dup/a)
   add_subdirectory(dup_nested)
+elseif(CASE STREQUAL "legacy_interface")
+  # An installed legacy lib whose include dir is in the source tree.
+  px_add_legacy(legacy_bad INSTALL)
+  px_setup_export()
+elseif(CASE STREQUAL "legacy_not_installed")
+  # An installed px exe linking a legacy SHARED lib added without INSTALL.
+  px_add_legacy(legacy_ok)
+  add_subdirectory(legacy_user)
+  px_setup_export()
+elseif(CASE STREQUAL "legacy_unknown")
+  px_add_legacy(legacy_ok INSTAL)
+elseif(CASE STREQUAL "legacy_nested")
+  # The nested px project (dup_nested/) adds a legacy dir: refused.
+  add_subdirectory(dup_nested)
 elseif(CASE STREQUAL "module_clash")
   # A MODULE plug here and in the nested px project (dup_nested/plug/): one file.
   add_subdirectory(plug)

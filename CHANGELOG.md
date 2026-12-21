@@ -52,6 +52,14 @@ Breaking:
   line per followed option and a warning per kept one.
 
 New:
+- `px_add_legacy(<dir> [INSTALL] [WRITES_SOURCES])`: a dir of plain CMake
+  added as it is, to move a project to px a target at a time. Its targets
+  get px's toolchain and deps (and `<project>::<name>` aliases), none of its
+  warnings, checks or layout; every configure counts them (`Legacy ->`), and
+  `px list` and `px migrate-check` give the order to convert them in.
+  `INSTALL` puts them in the package (configure stops if an interface
+  points into the tree); `WRITES_SOURCES` lets that dir's configure write
+  into its sources, warned. Top-level projects only.
 - Personal presets: `px user <name>` writes `cmake/presets/users/<name>.json`
   (committed, so your settings follow you to every clone; its presets inherit
   px's) and this machine's `CMakeUserPresets.json` (ignored by git) that
@@ -125,6 +133,8 @@ Changed:
   CMakeLists.txt text, and says so.
 
 Fixed:
+- `px migrate-check`: a source at the same path in both builds (a project
+  moved in place) pairs with itself; it was listed as only in the new build.
 - A dep's target is only taken from the dep itself: another dep's or the
   project's target of a candidate name (`core` for `box2d::core`) is
   skipped. The import's log line names the target linked, or says
