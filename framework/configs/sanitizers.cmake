@@ -127,7 +127,7 @@ function(__px_setup_sanitizers project_name)
       # Its reports need symbols, and cl warns without them (C5072): debug
       # info in every config, embedded (/Z7: ccache and parallel builds).
       target_link_options(${project_name} PRIVATE /INCREMENTAL:NO /DEBUG)
-      if(NOT CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
+      if(NOT CMAKE_MSVC_DEBUG_INFORMATION_FORMAT OR __px_msvc_debug_format)
         set_target_properties(${project_name} PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
       endif()
       # The STL's container annotations stay on: deps, built without ASan,

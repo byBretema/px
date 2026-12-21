@@ -832,8 +832,9 @@ PX_IGNORES = (".build/", ".install/", ".deps/", ".cache/", "/compile_commands.js
 def merge_gitignore(path):
     """Appends the px lines a project's own .gitignore lacks."""
     text = path.read_text(encoding="utf-8", errors="replace")
-    have = {line.strip() for line in text.splitlines()}
-    missing = [line for line in PX_IGNORES if line not in have and line.lstrip("/") not in have]
+    # .build, .build/ and /.build/ ignore it alike here.
+    have = {line.strip().strip("/") for line in text.splitlines()}
+    missing = [line for line in PX_IGNORES if line.strip("/") not in have]
     if not missing:
         return
     block = "\n# px (px init)\n" + "".join(f"{line}\n" for line in missing)
