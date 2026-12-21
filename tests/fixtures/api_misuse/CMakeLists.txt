@@ -147,6 +147,19 @@ elseif(CASE MATCHES "^system_")
   elseif(CASE STREQUAL "system_no_target")
     px_find_dependency(sysdep::gamma COMPONENTS alpha)
   endif()
+elseif(CASE STREQUAL "reimport")
+  # fmt's repo again, for another of its targets: its OPTIONS and BUILD_TYPE
+  # can't apply (a warning), and don't reach the cache; the same OPTIONS
+  # aren't warned (FMT_TEST=OFF is not in the warning).
+  px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 11.1.4 INCLUDE_DIR include OPTIONS FMT_TEST=OFF)
+  px_import_dependency(fmt::fmt-header-only GITHUB fmtlib/fmt TAG 11.1.4 INCLUDE_DIR include
+    OPTIONS FMT_TEST=OFF FMT_REIMPORT_PROBE=ON BUILD_TYPE Debug)
+  if(DEFINED CACHE{FMT_REIMPORT_PROBE})
+    message(FATAL_ERROR "a re-import's OPTIONS reached the cache")
+  endif()
+  if(NOT TARGET fmt::fmt-header-only)
+    message(FATAL_ERROR "the re-import made no fmt::fmt-header-only")
+  endif()
 elseif(CASE STREQUAL "moc_header_only")
   # A warning, not an error: configure goes on.
   add_subdirectory(moc_header_only)

@@ -17,7 +17,8 @@ px_import_dependency(fmt::fmt
 
 - `<name>.patch` / `<name>.diff`: a git diff, applied with `git apply` at the
   root of the dependency's checkout. Preferred for source changes.
-- `<name>.cmake`: a CMake script, `include()`d with `${PX_DEP_SOURCE_DIR}`
+- `<name>.cmake`: a CMake script, `include()`d in a function scope of its
+  own (its variables don't reach px or the next script) with `${PX_DEP_SOURCE_DIR}`
   pointing at the checkout (use it: relative paths resolve against your
   project, not the dep). It is a temporary dir, renamed once the patches
   ran: files a script writes must not embed it (in a generated
