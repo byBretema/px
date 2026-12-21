@@ -54,6 +54,7 @@ px new util --lib       # projects/util/: a shared lib (or --static, --header, -
 px new geo --test       # tests/test_geo.cpp: a test (exit code 0 passes)
 px test                 # build and run tests/
 px build --release --asan   # checks and presets are flags (px build -h)
+px user ana             # your preset (compiler, flags): cmake/presets/users/ana.json, px build --preset ana
 px -h                   # everything else
 ```
 
