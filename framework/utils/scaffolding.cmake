@@ -626,19 +626,30 @@ function(__px_bundle_modules project)
   if(NOT bundles)
     return()
   endif()
-  foreach(target IN LISTS targets)
-    get_target_property(type ${target} TYPE)
-    if(NOT type STREQUAL "MODULE_LIBRARY")
-      continue()
-    endif()
-    __px_module_subdir(${target} rel)
-    foreach(exe IN LISTS bundles)
+  # Steps of this dir: a POST_BUILD on the module or the exe must be added in
+  # the dir that made it. Stamped, so a build with nothing new copies
+  # nothing; built by `all`, after the module and the exe (the command names
+  # the exe: a target-level dependency, so the exe can't depend on it).
+  foreach(exe IN LISTS bundles)
+    set(stamps "")
+    foreach(target IN LISTS targets)
+      get_target_property(type ${target} TYPE)
+      if(NOT type STREQUAL "MODULE_LIBRARY")
+        continue()
+      endif()
+      __px_module_subdir(${target} rel)
       set(dest "$<TARGET_BUNDLE_CONTENT_DIR:${exe}>/PlugIns/${rel}")
-      add_custom_command(TARGET ${target} POST_BUILD
+      set(stamp "${CMAKE_CURRENT_BINARY_DIR}/px_bundle/$<CONFIG>/${exe}/${target}.stamp")
+      add_custom_command(OUTPUT "${stamp}" DEPENDS ${target}
         COMMAND ${CMAKE_COMMAND} -E make_directory "${dest}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${target}>" "${dest}"
+        COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
         VERBATIM)
+      list(APPEND stamps "${stamp}")
     endforeach()
+    if(stamps)
+      add_custom_target(__px_bundle_${exe}_plugins ALL DEPENDS ${stamps})
+    endif()
   endforeach()
 endfunction()
 
