@@ -8,7 +8,8 @@
 #   OPTIONS     FMT_INSTALL=ON FMT_TEST=OFF FMT_DOC=OFF FMT_DEBUG_POSTFIX=
 # )
 #
-# System libraries (Qt, Boost): find_package(Qt6 REQUIRED COMPONENTS Core),
-# then px_setup_export(PACKAGES Qt6) if installed libs use them.
+# System libraries (Qt, Boost; vcpkg, Conan): found, not fetched, then listed
+# in DEPS by their own target's name:
+# px_find_dependency(Qt6::Widgets VERSION 6.5 COMPONENTS Widgets)
 
 include_guard(DIRECTORY)

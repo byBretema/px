@@ -23,9 +23,10 @@ target_link_libraries(app PRIVATE myproj::util)
 - If the consumer has already loaded another version of a compiled dep (such
   as fmt), configure stops with an error naming both versions, instead of a
   link failure later.
-- System packages your installed libraries need are declared with
-  `px_setup_export(PACKAGES Qt6 ...)`; the package config looks for them again on
-  the consumer's side.
+- System packages found with `px_find_dependency()` that your installed
+  libraries link are looked for again on the consumer's side (their
+  `find_dependency()` is in the package config). Others (a plain
+  `find_package()`): `px_setup_export(PACKAGES Qt6 ...)`.
 - A dependency without usable install rules fails at generate with "requires
   target ... that is not in any export set". The fixes are listed in the
   `px_import_dependency` docs in `framework/utils/importer.cmake`: turn its install

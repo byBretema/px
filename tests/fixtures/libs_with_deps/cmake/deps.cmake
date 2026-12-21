@@ -30,6 +30,11 @@ px_import_dependency(argparse::argparse
   OPTIONS     ARGPARSE_INSTALL=OFF
 )
 
+# A system package: stat links it (LINK_ONLY in its interface), so the
+# installed config must find it again for consume_* (no Threads::Threads
+# otherwise).
+px_find_dependency(Threads::Threads)
+
 # fmt's BUILD_SHARED_LIBS=OFF and utfcpp's option(BUILD_SHARED_LIBS ON)
 # (utfcpp_cache.cmake) were theirs alone: nothing reaches later deps.
 if(DEFINED CACHE{BUILD_SHARED_LIBS})

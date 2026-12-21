@@ -95,8 +95,10 @@ headers: [Targets](targets.md)).
 - Each fetched dep is one `px_import_dependency` in `cmake/deps.cmake`. A
   vcpkg overlay port's patches apply unchanged as `PATCH`; a dep without
   CMake gets one from a `.cmake` `PATCH` ([Dependencies](dependencies.md)).
-- System libraries (Qt, Boost, OpenSSL): `find_package()` there. Qt
-  specifics: [Targets](targets.md#qt).
+- System libraries (Qt, Boost, OpenSSL), and packages a vcpkg or Conan
+  manifest provides: `px_find_dependency()` there
+  ([System packages](dependencies.md#system-packages)). Qt specifics:
+  [Targets](targets.md#qt).
 - Binary-only SDKs: `px_import_prebuilt`. Files loaded at run time that
   nothing links (Qt's OpenSSL, plugins, data): `px_runtime_files`.
 - Tools a dep's build needs (nasm): `find_program(... REQUIRED)` before its

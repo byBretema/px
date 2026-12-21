@@ -412,7 +412,12 @@ foreach(case_regex
     "module_clash|api_misuse_plug[ \n]+\\([^)]*api_misuse/plug/CMakeLists\\.txt:1\\)[ \n]+and[ \n]+child_plug[ \n]+\\([^)]*dup_nested/plug/CMakeLists\\.txt:1\\)[ \n]+both[ \n]+build"
     "runtime_destination_outside|DESTINATION[ \n]+takes[ \n]+a[ \n]+dir[ \n]+in[ \n]+the[ \n]+exes'[ \n]+dir"
     "shared_plain|BUILD_SHARED_LIBS[ \n]+is[ \n]+set[ \n]+as[ \n]+a[ \n]+plain[ \n]+variable[ \n]+\\(OFF"
-    "moc_header_only|Q_NAMESPACE[ \n]+in[ \n]+receiver\\.hpp")
+    "moc_header_only|Q_NAMESPACE[ \n]+in[ \n]+receiver\\.hpp"
+    "system_dep|System[ \n]+->[ \n]+sysdep::alpha[ \n]+\\(sysdep[ \n]+1\\.4,.*Already[ \n]+found[ \n]+->[ \n]+sysdep::alpha.*config:[ \n]+find_dependency\\(sysdep[ \n]+1\\.2[ \n]+COMPONENTS[ \n]+alpha[ \n]+beta\\)"
+    "system_missing|nopkg[ \n]+not[ \n]+found\\.[ \n]+Install[ \n]+it"
+    "system_optional|Not[ \n]+found,[ \n]+OPTIONAL[ \n]+->[ \n]+nopkg::x"
+    "system_too_old|sysdep[ \n]+2\\.0\\+[ \n]+\\(alpha\\)[ \n]+not[ \n]+found\\.[ \n]+Found[ \n]+only[ \n]+1\\.4"
+    "system_no_target|has[ \n]+no[ \n]+sysdep::gamma;[ \n]+its[ \n]+sysdep::[ \n]+targets:[ \n]+sysdep::alpha")
   string(REPLACE "|" ";" case_regex "${case_regex}")
   list(GET case_regex 0 case)
   list(GET case_regex 1 regex)
