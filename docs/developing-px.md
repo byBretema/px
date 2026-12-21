@@ -5,8 +5,8 @@
 The fixtures under `tests/fixtures/` with a `projects/` dir are template
 projects: `libs_with_deps`, `nested_px_tsan_lock`,
 `template_example_project`, `header_visibility` and `app_prebuilt`. Each is laid over a copy of the template in
-`.build/tests/<name>/` (`tests/prepare.cmake`), whose `.env` points
-`px` at this checkout's framework. Their deliberate bugs are tests in
+`.build/tests/<name>/` (`tests/prepare.cmake`); `px` uses this checkout's
+framework there with `PX_DIR=<checkout>/framework` in the environment. Their deliberate bugs are tests in
 their `tests/`, each expecting its report only with the check that finds it:
 - `test_leak`: LSan (ASan or LSan, Linux);
 - `test_hardened`: hardening aborts a buffer overflow in optimized builds
@@ -21,6 +21,7 @@ template included):
 
 ```sh
 just prepare ALL                           # or: just prepare libs_with_deps
+export PX_DIR=$PWD/framework
 cd .build/tests/nested_px_tsan_lock
 px test test_race --tsan
 ```

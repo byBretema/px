@@ -45,8 +45,9 @@ the name of the installed package (`find_package(myproj)`).
 The template loads px through `cmake/px/px.cmake`, before `project()`, from the
 first of:
 1. `PX_DIR`: a px `framework/` dir (cache variable, or the `PX_DIR`
-   environment variable for both CMake and `px`; `px` also reads it from a
-   `.env` file in the project's root);
+   environment variable; a px checkout's goes in your
+   [personal presets](configuration.md#personal-presets), which `px` reads
+   too);
 2. an installed px, found by `find_package(px <version>)`, `<version>` being
    `__px_version` in `cmake/px/px.cmake` (the release of its `cmake/px/`);
 3. `PX_GIT_TAG` (default `v<version>`) of `PX_GIT_REPOSITORY`, fetched once into
@@ -54,8 +55,8 @@ first of:
    must not move. The `px` command, installed from that tag of that repo,
    ships the same `framework/`: `px init` and the first `px` command that
    configures copy it there instead, so a project on the installed release
-   fetches nothing, and plain `cmake --preset` finds that copy too. A
-   `PX_DEPS_DIR` set only in a preset isn't seen by `px`: that dir fetches.
+   fetches nothing, and plain `cmake --preset` finds that copy too (in
+   `PX_DEPS_DIR`, the preset's or the environment's).
 
 ## Upgrading px
 

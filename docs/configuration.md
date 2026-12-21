@@ -45,28 +45,60 @@ Makefiles, other generators take their own flag after `--`). After
 As with any `-D`, a check stays in the build dir's cache until set again
 (`--fresh` clears them all). The configure log prints the active ones
 (`Sanitizers ->`, `Warnings ->`). In an IDE, set them in its CMake cache
-editor or in a personal `CMakeUserPresets.json` (ignored by git):
+editor or in your personal presets.
+
+## Personal presets
+
+Settings only you need (a sanitizer preset, a Qt kit, a compiler, `PX_DIR`
+for a px checkout, a vcpkg toolchain) go in presets of your own, in a file
+committed with the project, so they follow you to every clone and machine:
+
+```sh
+px user ana
+```
+
+writes `cmake/presets/users/ana.json` (if missing; commit it), with an `ana`
+preset inheriting `debug`, and this machine's `CMakeUserPresets.json`
+(ignored by git, CMake reads it next to `CMakePresets.json`) that includes it.
+On another machine, `px user ana` writes only the include. Edit the file as
+any presets file; it includes `../../../CMakePresets.json`, so its presets
+inherit px's:
 
 ```json
 {
   "version": 8,
+  "include": ["../../../CMakePresets.json"],
   "configurePresets": [
-    { "name": "debug-asan", "inherits": "debug",
+    { "name": "ana", "inherits": "debug",
+      "cacheVariables": { "PX_DIR": "/home/ana/src/px/framework" } },
+    { "name": "ana-asan", "inherits": "debug",
       "cacheVariables": { "PX_ENABLE_ASAN": "ON", "PX_ENABLE_UBSAN": "ON" } },
-    { "name": "qt612-debug", "inherits": "debug",
+    { "name": "ana-qt612", "inherits": "debug",
       "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.12.1/msvc2022_64" } }
   ]
 }
 ```
 
-Each builds into `.build/<name>/`, so switching to it and back rebuilds
+Name them after you: every person's file is in the repo, but read only where
+a `CMakeUserPresets.json` includes it, and two included files can't hold the
+same preset name. Paths can use `$env{HOME}` or `${sourceDir}`; a value that
+differs per machine stays in the environment instead.
+
+`px` reads `PX_DIR` and `PX_DEPS_DIR` as the chosen preset's configure sees
+them (its `cacheVariables`, else its `environment`, else the environment),
+so plain `cmake --preset ana`, an IDE and `px build --preset ana` load the
+same px.
+
+Each preset builds into `.build/<name>/`, so switching to it and back rebuilds
 nothing: one per toolchain (a Qt version, a compiler through `"environment":
 { "CC": "clang", "CXX": "clang++" }`) keeps a build dir per kit, as Qt
 Creator's do. A configure entry is enough for `px build --preset <name>`
 and `px test`: without a build or test preset of that name, px uses the
 preset's build dir. Plain `cmake --build --preset` and IDEs that run build
-presets need them added (`"buildPresets": [{ "name": "qt612-debug",
-"configurePreset": "qt612-debug" }]`, the same for `testPresets`).
+presets need them added (`"buildPresets": [{ "name": "ana-qt612",
+"configurePreset": "ana-qt612" }]`, the same for `testPresets`).
+
+## Sanitizers, hardening and options
 
 Sanitizers instrument the project's own targets, not its deps:
 - TSan (data races) can't be combined with ASan, MSan or LSan, and misses

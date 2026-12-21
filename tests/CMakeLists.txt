@@ -56,7 +56,7 @@ set(libs "${CMAKE_CURRENT_BINARY_DIR}/libs_with_deps")
 set(nested "${CMAKE_CURRENT_BINARY_DIR}/nested_px_tsan_lock")
 
 # px's CLI (cli/, pyproject.toml), installed editable into a venv of its own; then, in the
-# libs_with_deps copy (its .env: PX_DIR), `px list` finds its targets.
+# libs_with_deps copy (PX_DIR, PX_DEPS_DIR in the environment), `px list` finds its targets.
 find_program(uv_exe uv)
 if(uv_exe)
   set(px_venv "${CMAKE_CURRENT_BINARY_DIR}/px_cli")
@@ -80,7 +80,9 @@ if(uv_exe)
   endif()
   set_tests_properties(px_cli_venv PROPERTIES FIXTURES_SETUP px_cli_venv_done)
   set_tests_properties(px_cli_install PROPERTIES FIXTURES_REQUIRED px_cli_venv_done FIXTURES_SETUP px_cli)
+  set(px_cli_env "PX_DIR=set:${repo}/framework;PX_DEPS_DIR=set:${deps_dir}")
   set_tests_properties(px_cli_list PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
+    ENVIRONMENT_MODIFICATION "${px_cli_env}"
     PASS_REGULAR_EXPRESSION "Executables[^\n]*\n +tool\n")
   # px docs, outside any project: the topics, then one (from the checkout,
   # editable); the built wheel ships them.
@@ -92,10 +94,12 @@ if(uv_exe)
     PASS_REGULAR_EXPRESSION "^# Migrating a project\n")
   add_test(NAME px_cli_wheel COMMAND ${CMAKE_COMMAND} -D "UV=${uv_exe}" -D "REPO=${repo}"
     -D "OUT=${CMAKE_CURRENT_BINARY_DIR}/px_wheel" -P "${CMAKE_CURRENT_SOURCE_DIR}/wheel.cmake")
-  # The fixture's CMakeUserPresets.json: a configure preset with no build or
-  # test preset of its name; px builds and tests its dir.
+  # The fixture's CMakeUserPresets.json includes its personal preset file
+  # (cmake/presets/users/kit.json, as `px user` writes): a configure preset
+  # with no build or test preset of its name; px builds and tests its dir.
   add_test(NAME px_cli_user_preset COMMAND ${px_cli} test --preset user_kit)
   set_tests_properties(px_cli_user_preset PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
+    ENVIRONMENT_MODIFICATION "${px_cli_env}"
     PASS_REGULAR_EXPRESSION "100% tests passed" FAIL_REGULAR_EXPRESSION "No such (build|test) preset")
   # px migrate-check: the moved StateData.cpp pairs with its old path, the
   # stale copy and the dropped Gone.cpp are named, generated sources skipped
@@ -873,6 +877,23 @@ if(NOT WIN32)
     add_test(NAME new_project_list COMMAND ${px_cli} list)
     set_tests_properties(new_project_list PROPERTIES WORKING_DIRECTORY "${new_project_dir}" FIXTURES_REQUIRED new_project_built
       PASS_REGULAR_EXPRESSION "app\n.*util\n.*test_vec\n.*No target list from a configure yet")
+    # px user: a personal preset file (committed) and this machine's
+    # CMakeUserPresets.json including it; again, both kept. With PX_DIR set in
+    # the file (and not in the environment), px builds with its preset: plain
+    # CMake reads it through the stub (and px's presets through the file's own
+    # include of CMakePresets.json).
+    add_test(NAME new_project_user
+      COMMAND sh -c "\"$0\" user ana && \"$0\" user ana && \"$1\" -D FILE=cmake/presets/users/ana.json -D \"PX_DIR=$2\" -P \"$3\""
+        ${px_cli} ${CMAKE_COMMAND} "${repo}/framework" "${CMAKE_CURRENT_SOURCE_DIR}/user_preset.cmake")
+    set_tests_properties(new_project_list PROPERTIES FIXTURES_SETUP new_project_listed)
+    set_tests_properties(new_project_user PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
+      FIXTURES_REQUIRED new_project_listed FIXTURES_SETUP new_project_user_done
+      PASS_REGULAR_EXPRESSION "wrote cmake/presets/users/ana\\.json.*includes cmake/presets/users/ana\\.json.*is there: kept.*already includes it")
+    add_test(NAME new_project_user_build COMMAND ${px_cli} build --preset ana)
+    set_tests_properties(new_project_user_build PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
+      FIXTURES_REQUIRED new_project_user_done ENVIRONMENT_MODIFICATION PX_DIR=unset:
+      PASS_REGULAR_EXPRESSION "px +-> ${px_version_regex} \\(${repo}/framework\\)\n[^\n]*Project +-> newproj\n[^\n]*Preset +-> ana \\(Debug"
+      FAIL_REGULAR_EXPRESSION "CMake Error")
     set_tests_properties(new_project_configure PROPERTIES
       FIXTURES_REQUIRED "new_project_px_repo_done;new_project_created;new_project_lib_added" FIXTURES_SETUP new_project_configured
       ENVIRONMENT_MODIFICATION PX_DIR=unset:
