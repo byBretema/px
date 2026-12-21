@@ -99,6 +99,16 @@ def repository(loader):
     return repo
 
 
+def checked_out(path, version):
+    """A full px checkout of that release (cmake/px/px.cmake fetches the
+    repo; a copy `seed` made holds framework/ only)."""
+    try:
+        meta = (path / "pyproject.toml").read_text()
+    except OSError:
+        return False
+    return (path / "cli/px_cli/__init__.py").is_file() and f'\nversion = "{version}"\n' in meta
+
+
 def repo_key(url):
     return re.sub(r"(\.git)?/*$", "", url.removeprefix("git+"))
 
@@ -161,13 +171,29 @@ class Project:
         return ""
 
     # The px release this project is on; another major (minor in 0.x) runs
-    # that release's px through uvx, as its commands may differ.
+    # that release's px, as its commands may differ: from the checkout of it
+    # the project's first configure fetched (offline; stdlib only, so the
+    # same Python runs it), else through uvx (uv can't resolve a git tag
+    # offline, even one it has cached).
     def delegate(self, argv):
         version = pinned(self.loader)
         if not version or os.environ.get("PX_CLI_DELEGATED"):
             return
         if compat(version) == compat(VERSION) or compat(version) < (0, 5) or self.setting("PX_DIR"):
             return
+        checkout = Path(self.root, self.setting("PX_DEPS_DIR") or ".deps") / f"px-v{version}"
+        if checked_out(checkout, version):
+            os.environ["PX_CLI_DELEGATED"] = "1"
+            # px reads its version from its package's metadata: a dist-info
+            # of that version beside the checkout (which stays clean), first
+            # on sys.path with its cli/.
+            meta = checkout.with_name(checkout.name + ".cli") / f"px_cli-{version}.dist-info"
+            meta.mkdir(parents=True, exist_ok=True)
+            (meta / "METADATA").write_text(f"Metadata-Version: 2.1\nName: px-cli\nVersion: {version}\n")
+            run = ("import sys; sys.path[:0] = [sys.argv.pop(1), sys.argv.pop(1)]; sys.argv[0] = 'px';"
+                   " import px_cli; px_cli.main()")
+            cmd = [sys.executable, "-I", "-c", run, str(meta.parent), str(checkout / "cli"), *argv]
+            sys.exit(subprocess.run(cmd).returncode)
         uvx = shutil.which("uvx")
         if not uvx:
             print(f"px: this project is on px {version}, this px is {VERSION}; uvx (uv) runs the matching one",

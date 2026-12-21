@@ -68,7 +68,8 @@ Past `px init`, `px` only triggers plain CMake: `cmake --preset debug`,
 `cmake --build --preset debug`, `ctest --preset debug`, or all three as
 `cmake --workflow --preset debug`. In a project on another px release than
 the installed `px` (another major, or minor in 0.x), `px` runs that
-release's through `uvx`.
+release's: from the copy of it the first configure fetched into `.deps/`
+(offline), else through `uvx`.
 
 The first configure fetches px (the release it was made from) into `.deps/`, unless px is
 installed or `PX_DIR` points at a px `framework/` dir. The `px` command
