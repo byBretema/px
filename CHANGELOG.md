@@ -4,6 +4,14 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## Unreleased
+
+Fixed:
+- The template's CI caches ccache's cache again (`CCACHE_DIR` in the
+  workspace): since ccache keeps its own dir, every run was a cold build.
+  Existing projects: add `CCACHE_DIR: ${{ github.workspace }}/.cache/ccache`
+  to the build job's `env`.
+
 ## 0.10.0
 
 Breaking:
