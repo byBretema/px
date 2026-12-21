@@ -44,6 +44,9 @@ Breaking:
   line per followed option and a warning per kept one.
 
 New:
+- docs/dependencies.md: what Release deps mean under a Debug or sanitizer
+  build (headers that change with `NDEBUG`, TSan and MSan reports, stepping
+  into a dep) and `BUILD_TYPE` for one dep.
 - ASan on MSVC keeps the STL's container annotations (container overflows
   in own code are reported): deps, and whatever links a lib, build with
   them too, instead of annotations being off for everything.
