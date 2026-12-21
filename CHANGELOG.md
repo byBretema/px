@@ -4,7 +4,7 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
-## Unreleased
+## 0.10.0
 
 Breaking:
 - `px` no longer reads a `.env` file: plain `cmake --preset` never did, so
