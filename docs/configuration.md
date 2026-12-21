@@ -159,7 +159,7 @@ Options, settable with `-D` or in a preset:
 
 | Option | Default | |
 |---|---|---|
-| `PX_USE_CCACHE`, `PX_USE_COMPILE_COMMANDS` | `ON` | Used when found. ccache keeps its own cache dir and config (`CCACHE_DIR`, `ccache.conf`), and stays out of the way of a compiler launcher the project, toolchain or environment sets (`CMAKE_<LANG>_COMPILER_LAUNCHER`: sccache, distcc). |
+| `PX_USE_CCACHE`, `PX_USE_COMPILE_COMMANDS` | `ON` | Used when found. ccache keeps its own cache dir and config (`CCACHE_DIR`, `ccache.conf`), shared by a project's worktrees and clones (ccache 4.8+: paths are hashed relative to the root, `base_dir` unless `ccache.conf` sets one, and debug info names files relative to it, so start the debugger from the root; not with coverage), and stays out of the way of a compiler launcher the project, toolchain or environment sets (`CMAKE_<LANG>_COMPILER_LAUNCHER`: sccache, distcc). |
 | `PX_LINKER` | `auto` | The linker when the project, toolchain or environment sets none (`CMAKE_LINKER_TYPE`, `-fuse-ld=` or `--ld-path=` in the flags, `LDFLAGS`): `auto` takes the first of wild, mold and lld that links here (LTO objects with plain ones too, when the build uses LTO: lld can't link GCC's, wild 0.10 not always), else the compiler's own; `default` is the compiler's own; `wild`, `mold` or `lld` that one, or configure stops. Linux and other ELF platforms only: Windows and macOS keep the toolchain's. |
 | `PX_ENABLE_ASAN`, `PX_ENABLE_UBSAN`, `PX_ENABLE_TSAN`, `PX_ENABLE_MSAN`, `PX_ENABLE_LSAN` | `OFF` | Sanitizers, see above. Libs pass the sanitizer link flag on to whatever links them. |
 | `PX_WARNINGS_AS_ERRORS` | `OFF` | Warnings as errors (`px build --strict`). |

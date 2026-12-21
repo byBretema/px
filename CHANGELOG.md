@@ -35,7 +35,11 @@ Breaking:
 - `PX_USE_MOLD` is gone: `PX_LINKER` (below) picks the linker, `default`
   for the compiler's own.
 - ccache's cache is ccache's own (`CCACHE_DIR`, `ccache.conf`), not
-  `<project>/.cache/ccache`: the first build after the update starts cold.
+  `<project>/.cache/ccache`, and a project's worktrees and clones share it
+  (ccache 4.8+): paths under the root are hashed relative to it
+  (`base_dir`), and debug info and `__FILE__` name files relative to it
+  (`-fdebug-prefix-map`), so debuggers find sources from the worktree
+  root. Not with coverage.
 - Warnings px raises at the end of configure (`LEGACY_INCLUDES`, options
   set after `px_post_project()`) print as one `px warning:` line, without a
   call stack that only named px's own files. The `LEGACY_INCLUDES` and
