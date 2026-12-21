@@ -4,6 +4,45 @@ Moving an existing CMake (or vcpkg, qmake) project to px. Most of the work is
 in the layout and in what the old build did implicitly. The configure log
 names most pitfalls: read its warnings after each step.
 
+## A target at a time
+
+A large build doesn't have to move at once. `px_add_legacy(<dir>)` adds a dir
+of plain CMake (`add_library`, `add_executable`, its own include dirs) as it
+is, next to px targets:
+
+```cmake
+# projects/CMakeLists.txt
+px_add_legacy(old)          # projects/old/CMakeLists.txt, unchanged
+add_subdirectory(app)       # px_make_exe(app DEPS myproj::oldcore)
+```
+
+- Its targets get px's toolchain (compiler, ccache, the linker, PIC, output
+  dirs) and can link px deps (`fmt::fmt` links px's wrapper of it) and px
+  libs. Each lib gets the alias `<project>::<name>`, so px targets link it as
+  they will once it is converted.
+- They get none of px's warnings, sanitizers, hardening, visibility, C++
+  standard or header layout: what px guarantees (and its checks catch) holds
+  for px targets only.
+- `INSTALL`: its exes and libs join `px_setup_export`'s install rules and
+  package (else none is installed, and an installed px target linking one
+  stops configure). Their interfaces must not point into the tree: include
+  dirs as `$<BUILD_INTERFACE:...>` and `$<INSTALL_INTERFACE:include>`, headers
+  installed by the dir (`install(DIRECTORY include/ DESTINATION include)`),
+  no `install(TARGETS)` of its own; configure stops otherwise, saying so.
+- `WRITES_SOURCES`: its configure writes into the source tree
+  (`configure_file` next to its sources), which px forbids elsewhere: allowed
+  for that dir, warned every configure.
+- Top-level project only: a project still holding legacy dirs can't be
+  nested in another.
+
+Every configure says what is left, in full: `Legacy -> 2 dirs, 9 targets
+outside px`. `px list` and `px migrate-check` list them in the order to
+convert them in: first those no other legacy target links (exes, then libs
+only px targets link), so each conversion changes its own include paths
+before its consumers'. Each lib converted is a `px_make_lib` of its own dir,
+its headers included as `"<project>/<lib>/<path>"` (`LEGACY_INCLUDES` eases
+that step), then its line goes from the legacy dir.
+
 ## What usually changes in the code
 
 Expect these, each covered below:

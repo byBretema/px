@@ -453,7 +453,11 @@ foreach(case_regex
     "system_missing|nopkg[ \n]+not[ \n]+found\\.[ \n]+Install[ \n]+it"
     "system_optional|Not[ \n]+found,[ \n]+OPTIONAL[ \n]+->[ \n]+nopkg::x"
     "system_too_old|sysdep[ \n]+2\\.0\\+[ \n]+\\(alpha\\)[ \n]+not[ \n]+found\\.[ \n]+Found[ \n]+only[ \n]+1\\.4"
-    "system_no_target|has[ \n]+no[ \n]+sysdep::gamma;[ \n]+its[ \n]+sysdep::[ \n]+targets:[ \n]+sysdep::alpha")
+    "system_no_target|has[ \n]+no[ \n]+sysdep::gamma;[ \n]+its[ \n]+sysdep::[ \n]+targets:[ \n]+sysdep::alpha"
+    "legacy_interface|badlib[ \n]+\\(legacy[ \n]+legacy_bad[ \n]+INSTALL,[ \n]+[^)]*api_misuse/CMakeLists\\.txt:[0-9]+\\)[ \n]+is[ \n]+installed[ \n]+with[ \n]+include[ \n]+dirs[ \n]+in[ \n]+the[ \n]+source[ \n]+or[ \n]+build[ \n]+tree:[ \n]+[^\n]*legacy_bad/include\\."
+    "legacy_not_installed|okl[ \n]+\\(legacy[ \n]+legacy_ok,[ \n]+[^)]*\\)[ \n]+isn't[ \n]+installed,[ \n]+but[ \n]+installed[ \n]+targets[ \n]+need[ \n]+it:[ \n]+px_add_legacy\\(legacy_ok[ \n]+INSTALL\\)"
+    "legacy_unknown|px_add_legacy\\(legacy_ok\\):[ \n]+unknown[ \n]+arguments[ \n]+'INSTAL'"
+    "legacy_nested|px_add_legacy\\(legacy_child\\)[ \n]+\\([^)]*dup_nested/CMakeLists\\.txt:[0-9]+\\):[ \n]+child[ \n]+is[ \n]+nested[ \n]+in[ \n]+api_misuse")
   string(REPLACE "|" ";" case_regex "${case_regex}")
   list(GET case_regex 0 case)
   list(GET case_regex 1 regex)
@@ -470,6 +474,65 @@ add_test(NAME api_misuse_generated_unwritten_multi_config
     -G "Ninja Multi-Config" -D CASE=generated_unwritten -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
 set_tests_properties(api_misuse_generated_unwritten_multi_config PROPERTIES
   PASS_REGULAR_EXPRESSION "nothing[ \n]+writes[ \n]+[^\n]*blit\\.spv")
+
+# px_add_legacy, in the legacy_migration copy's .build/test: projects/old/,
+# plain CMake (writes into its sources: WRITES_SOURCES), builds with px's
+# toolchain but none of its warnings (its unused parameter and C cast pass
+# PX_WARNINGS_AS_ERRORS) or visibility (oldshared has no export macros), its
+# fmt::fmt through px's wrapper; px's app and test link its libs by alias. The
+# log names its targets, warns WRITES_SOURCES, counts it (`Legacy ->`) and
+# finds fmt in its oldshared and px's pxshared. Installed (INSTALL), it is in
+# the package a plain project uses (legacy_consume).
+set(legacy "${CMAKE_CURRENT_BINARY_DIR}/legacy_migration")
+set(legacy_bin "${legacy}/.build/test")
+add_fixture(legacy_migration SOURCE "${legacy}" BIN "${legacy_bin}" AFTER prepared
+  ARGS "-DCMAKE_INSTALL_PREFIX=${legacy}/.install/test")
+set_tests_properties(legacy_migration_configure PROPERTIES PASS_REGULAR_EXPRESSION
+  "px_add_legacy\\(old WRITES_SOURCES\\): its configure may write.*Legacy old -> oldcore, oldshared, oldtool \\(plain CMake: no px warnings, checks, hardening or layout, INSTALL, WRITES_SOURCES\\).*myproj::oldshared -> [^\n]*oldshared[^\n]* \\(legacy\\)\n.*copied into several shared libs[^\n]*: fmt::fmt \\(in myproj::oldshared, myproj::pxshared\\).*Legacy -> 1 dir, 3 targets outside px \\(px migrate-check"
+  FAIL_REGULAR_EXPRESSION "CMake Error|Visibility ->")
+add_test(NAME legacy_migration_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${legacy_bin}")
+add_test(NAME legacy_migration_run
+  COMMAND ${CMAKE_COMMAND} -D "EXE_FILE=${legacy_bin}/exe/app" -P "${CMAKE_CURRENT_SOURCE_DIR}/run_exe.cmake")
+add_test(NAME legacy_migration_install COMMAND ${CMAKE_COMMAND} --install "${legacy_bin}")
+set_tests_properties(legacy_migration_test PROPERTIES FIXTURES_REQUIRED legacy_migration
+  PASS_REGULAR_EXPRESSION "100% tests passed")
+set_tests_properties(legacy_migration_run PROPERTIES FIXTURES_REQUIRED legacy_migration)
+set_tests_properties(legacy_migration_install PROPERTIES FIXTURES_REQUIRED legacy_migration
+  FIXTURES_SETUP legacy_migration_installed)
+set(legacy_consumer_bin "${CMAKE_CURRENT_BINARY_DIR}/legacy_consume")
+add_test(NAME legacy_consume_configure COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/legacy_consumer"
+  -B "${legacy_consumer_bin}" -G Ninja -D CMAKE_BUILD_TYPE=Debug "-DCMAKE_PREFIX_PATH=${legacy}/.install/test")
+add_test(NAME legacy_consume_build COMMAND ${CMAKE_COMMAND} --build "${legacy_consumer_bin}")
+add_test(NAME legacy_consume_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${legacy_consumer_bin}")
+set_tests_properties(legacy_consume_configure PROPERTIES FIXTURES_REQUIRED legacy_migration_installed
+  FIXTURES_SETUP legacy_consume_configured)
+set_tests_properties(legacy_consume_build PROPERTIES FIXTURES_REQUIRED legacy_consume_configured
+  FIXTURES_SETUP legacy_consume_built)
+set_tests_properties(legacy_consume_test PROPERTIES FIXTURES_REQUIRED legacy_consume_built
+  PASS_REGULAR_EXPRESSION "100% tests passed")
+if(WIN32)
+  file(TO_NATIVE_PATH "${legacy}/.install/test/bin" legacy_dlls)
+  set_tests_properties(legacy_consume_test PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${legacy_dlls}")
+endif()
+
+# px in the copy: a preset build, then px list and px migrate-check (against
+# itself: no differences) name the legacy targets in conversion order (oldtool,
+# which nothing links, first; oldcore, which oldshared links, last). After the
+# driver's build: both write the root compile_commands.json.
+if(uv_exe)
+  add_test(NAME px_cli_legacy_build COMMAND ${px_cli} build)
+  add_test(NAME px_cli_legacy_list COMMAND ${px_cli} list)
+  add_test(NAME px_cli_legacy_migrate_check COMMAND ${px_cli} migrate-check compile_commands.json)
+  set_tests_properties(px_cli_legacy_build PROPERTIES WORKING_DIRECTORY "${legacy}"
+    FIXTURES_REQUIRED "px_cli;legacy_migration" FIXTURES_SETUP px_cli_legacy_built
+    ENVIRONMENT_MODIFICATION "${px_cli_env}" FAIL_REGULAR_EXPRESSION "CMake Error")
+  set_tests_properties(px_cli_legacy_list PROPERTIES WORKING_DIRECTORY "${legacy}"
+    FIXTURES_REQUIRED px_cli_legacy_built ENVIRONMENT_MODIFICATION "${px_cli_env}"
+    PASS_REGULAR_EXPRESSION "Executables[^\n]*\n +app\n.*Legacy, plain CMake \\(px_add_legacy\\): convert in this order:\n +1\\. oldtool \\(exe, old\\)\n +2\\. oldshared \\(shared, old\\)\n +3\\. oldcore \\(static, old\\)\n")
+  set_tests_properties(px_cli_legacy_migrate_check PROPERTIES WORKING_DIRECTORY "${legacy}"
+    FIXTURES_REQUIRED px_cli_legacy_built ENVIRONMENT_MODIFICATION "${px_cli_env}"
+    PASS_REGULAR_EXPRESSION "sources in both builds\nLegacy, plain CMake \\(px_add_legacy\\), 3 targets not px yet[^\n]*\n  1\\. oldtool \\(exe, old\\)\n  2\\. oldshared")
+endif()
 
 # Lib headers, in the header_visibility copy's .build/test: a target finds
 # only those of the libs it links (_unlinked fails on the include), and a

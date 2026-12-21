@@ -102,7 +102,7 @@ same major. What that covers:
 - functions: `px_pre_project`, `px_post_project`, `px_make_exe`,
   `px_make_lib`, `px_make_test`, `px_make_tests`, `px_setup_testing`, `px_setup_export`,
   `px_import_dependency`, `px_find_dependency`, `px_import_prebuilt`, `px_dep_source_dir`,
-  `px_runtime_files`, with their keywords
+  `px_runtime_files`, `px_add_legacy`, with their keywords
   (`DEPS`, `PRIVATE_DEPS`, `EXCLUDE`, `LTO`, `NO_INSTALL`, `GUI`,
   `LEGACY_INCLUDES`, ...: [Targets](targets.md), [Dependencies](dependencies.md));
 - the logging ones, each taking the text to print, as `message()` does

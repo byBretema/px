@@ -274,6 +274,18 @@ class Project:
             return ["-k"]
         die(f"-k: not known for the {generator or 'unknown'} generator: pass its own flag after `--`")
 
+    def target_rows(self):
+        """<build>/px_targets.txt of the active preset's build dir, split, or None."""
+        listed = Path(self.active[1]) / "px_targets.txt" if self.active[1] else None
+        if not listed or not listed.is_file():
+            return None
+        return [line.split(maxsplit=3) for line in listed.read_text().splitlines() if line.strip()]
+
+    def legacy(self):
+        """px_add_legacy targets, in the order to convert them in: '<name> (<kind>, <dir>)'."""
+        return [f"{r[1]} ({r[2].lower().replace('_', '-')}, {r[3]})"
+                for r in self.target_rows() or [] if r[0] == "legacy" and len(r) >= 4]
+
     def tests(self):
         """tests/<name>/ dirs, and with px_make_tests each source file in tests/."""
         tests = self.root / "tests"
@@ -302,12 +314,13 @@ def cmd_list(p, args, rest):
         if items:
             print(f"{title}:\n" + "".join(f"    {i}\n" for i in items))
 
-    listed = Path(p.active[1]) / "px_targets.txt" if p.active[1] else None
-    if listed and listed.is_file():
-        rows = [line.split() for line in listed.read_text().splitlines() if line.strip()]
+    rows = p.target_rows()
+    if rows is not None:
         section("Executables (px run <name>)", sorted(r[1] for r in rows if r[0] == "exe"))
         section("Libraries", sorted(f"{r[1]} ({r[2].lower().replace('_', '-')})" for r in rows if r[0] == "lib"))
         section("Tests (px test <name>)", sorted(r[1] for r in rows if r[0] == "test"))
+        section("Legacy, plain CMake (px_add_legacy): convert in this order",
+                [f"{i}. {line}" for i, line in enumerate(p.legacy(), 1)])
     else:
         section("Executables (px run <name>)", p.names("px_make_exe("))
         section("Libraries", p.names("px_make_lib("))
@@ -578,9 +591,11 @@ def cmd_migrate_check(p, args, rest):
         die(f"no {new_db}: `px build` writes it")
     old = sources(args.old, None)
     new = sources(new_db, p.root / ".build")
+    # A file both compile (migrated in place) is in both lists, and pairs with itself.
     by_name = {}
-    for path in old | new:
-        by_name.setdefault(path.name, ([], []))[path in new].append(path)
+    for side, paths in enumerate((old, new)):
+        for path in paths:
+            by_name.setdefault(path.name, ([], []))[side].append(path)
 
     def tail(a, b):
         n = 0
@@ -631,6 +646,12 @@ def cmd_migrate_check(p, args, rest):
                 print(f"    new: {shown(path)}")
             for path in olds:
                 print(f"    old: {path.as_posix()}")
+    legacy = p.legacy()
+    if legacy:
+        print(f"Legacy, plain CMake (px_add_legacy), {len(legacy)} targets not px yet; convert in this order "
+              "(those nothing else legacy links first):")
+        for i, line in enumerate(legacy, 1):
+            print(f"  {i}. {line}")
     if extra or missing or ambiguous:
         sys.exit(1)
 

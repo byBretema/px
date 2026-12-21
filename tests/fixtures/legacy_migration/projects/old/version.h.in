@@ -1,0 +1,2 @@
+#pragma once
+#define OLDCORE_VERSION 7
