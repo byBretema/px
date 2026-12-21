@@ -699,6 +699,13 @@ function(__px_quiet_dep dir)
       continue()
     endif()
     set_target_properties(${target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    # MSVC's STL annotates containers under ASan and the linker refuses to
+    # mix annotated objects with plain ones (LNK2038 'annotate_string'):
+    # deps build without ASan, so annotated without it (their calls go to
+    # the STL's no-op defaults), and own code keeps its container checks.
+    if(MSVC AND PX_ENABLE_ASAN)
+      target_compile_definitions(${target} PRIVATE _ANNOTATE_STRING _ANNOTATE_VECTOR _ANNOTATE_OPTIONAL)
+    endif()
     if(PX_DEPS_WARNINGS)
       continue()
     endif()
