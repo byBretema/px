@@ -155,6 +155,9 @@ Changed:
   CMakeLists.txt text, and says so.
 
 Fixed:
+- clang-tidy and clang-format are found by versioned names too
+  (`clang-tidy-18`, as Debian and Ubuntu install them, often without the
+  plain one): the compiler's major (Clang) or the pinned one first.
 - `px` in a project on another px release runs that release's `px` from
   the checkout its first configure fetched into `.deps/px-v<version>`, so it
   works offline; `uvx`, which needs the network for a git tag, only without

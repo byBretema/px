@@ -22,7 +22,14 @@ endif()
 if(CLANG_FORMAT)
   set(clang_format "${CLANG_FORMAT}")
 else()
-  find_program(clang_format clang-format REQUIRED)
+  # The pinned major's versioned name first (clang-format-21), as distros
+  # install several side by side.
+  include("${CMAKE_CURRENT_LIST_DIR}/llvm_tools.cmake")
+  string(REGEX MATCH "^[0-9]+" wanted "${pin}")
+  __px_find_llvm_tool(clang_format clang-format "${wanted}")
+  if(NOT clang_format)
+    message(FATAL_ERROR "clang-format not found (clang-format, clang-format-<n>): install it, or point CLANG_FORMAT at it")
+  endif()
 endif()
 
 execute_process(COMMAND "${clang_format}" --version OUTPUT_VARIABLE version_out)

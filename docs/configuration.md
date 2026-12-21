@@ -254,6 +254,8 @@ px format --check   # fails on unformatted files (CI)
 Style lives in `.clang-format`. Its `# clang-format-version: <version>` line
 pins the clang-format version, since each release formats slightly
 differently. A different version warns, and an older major version fails.
+px looks for `clang-format-<pinned major>` first, then `clang-format`, then
+the newest `clang-format-<n>` (as Debian and Ubuntu install them).
 `CLANG_FORMAT=<path>` picks a specific binary.
 
 ## Static analysis
@@ -267,7 +269,9 @@ Checks live in `.clang-tidy`: bug-prone patterns, the Clang static analyzer,
 performance, and modernizations, minus the noisiest ones. Deps are never
 checked, and only headers under `projects/` and `tests/` are
 (`HeaderFilterRegex`). Silence one finding with `// NOLINT(<check>)` on its
-line. `CLANG_TIDY=<path>` picks a specific binary.
+line. px looks for `clang-tidy-<Clang's major>` first (the compiler's own
+parser), then `clang-tidy`, then the newest `clang-tidy-<n>`;
+`CLANG_TIDY=<path>` picks a specific binary.
 
 It runs on every compile of an own file, so builds get slower while it is on.
 

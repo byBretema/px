@@ -476,6 +476,15 @@ add_test(NAME compiler_cache_auto_remote
 set_tests_properties(compiler_cache_auto_remote PROPERTIES PASS_REGULAR_EXPRESSION "${sccache_remote_regex}")
 set(compiler_cache_remote_tests compiler_cache_auto_remote)
 
+# clang-tidy and clang-format by versioned names too (utils/llvm_tools.cmake):
+# the wanted major's, the plain name, the newest. Stand-ins are sh scripts.
+if(NOT WIN32)
+  add_test(NAME llvm_tools_versioned
+    COMMAND ${CMAKE_COMMAND} -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/llvm_tools"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/llvm_tools.cmake")
+  set_tests_properties(llvm_tools_versioned PROPERTIES PASS_REGULAR_EXPRESSION "versioned names found in order")
+endif()
+
 # Misused px calls stop configure (or warn: import_genex_option, moc_header_only, shared_plain). Messages wrap at any space (long paths
 # on Windows), so regexes match spaces as [ \n]+.
 foreach(case_regex
