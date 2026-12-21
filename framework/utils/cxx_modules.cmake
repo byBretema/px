@@ -95,6 +95,17 @@ function(__px_cxx_modules project)
       px_log_fatal("${names} link libs with C++20 modules, but ${why}")
     endif()
   endif()
+  # An installed lib's modules are built again by each consumer, with the
+  # options CMake records: the consumer's own, not the lib's private ones
+  # (px's warnings, hardening, sanitizers), as a compiler refuses a module
+  # file built with other language options (-fcf-protection, -fsanitize).
+  foreach(target IN LISTS own)
+    get_target_property(exported ${target} INTERFACE_CXX_MODULE_SETS)
+    get_property(options TARGET ${target} PROPERTY COMPILE_OPTIONS)
+    if(exported AND options)
+      set_property(TARGET ${target} PROPERTY COMPILE_OPTIONS "$<BUILD_INTERFACE:${options}>")
+    endif()
+  endforeach()
   foreach(target IN LISTS scanned)
     set_property(TARGET ${target} PROPERTY CXX_SCAN_FOR_MODULES ON)
     if(__px_clang_tidy)
