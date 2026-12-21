@@ -45,7 +45,7 @@ endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/sources.cmake")
 # Objective-C++/C too, whatever the host: the tree is the same everywhere.
-set(exts ${__px_source_exts} ${__px_objc_exts} ${__px_header_exts})
+set(exts ${__px_source_exts} ${__px_objc_exts} ${__px_header_exts} ${__px_module_exts})
 list(REMOVE_DUPLICATES exts)
 __px_ext_patterns(patterns "${root}/projects;${root}/tests" ${exts})
 file(GLOB_RECURSE sources ${patterns})

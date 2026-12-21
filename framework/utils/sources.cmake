@@ -13,8 +13,13 @@ endif()
 # inline and template definitions.
 set(__px_inline_exts inl ipp tpp tcc)
 set(__px_header_exts hpp hh hxx h ${__px_inline_exts})
+# C++20 module interface units (and partitions): a target's CXX_MODULES file
+# set, scanned for import order. Implementation units (module x;) are plain
+# sources. The extensions CMake knows as C++, but c++m (a glob's +).
+set(__px_module_exts cppm ixx ccm cxxm)
 list(JOIN __px_source_exts "|" __px_source_ext_regex)
 list(JOIN __px_inline_exts "|" __px_inline_ext_regex)
+list(JOIN __px_module_exts "|" __px_module_ext_regex)
 
 # file(GLOB_RECURSE) patterns: every extension of ARGN under each of `dirs`.
 function(__px_ext_patterns out dirs)
