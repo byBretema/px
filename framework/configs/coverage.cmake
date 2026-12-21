@@ -83,7 +83,7 @@ function(__px_setup_coverage project_name)
   # OpenCppCoverage reads PDBs: in every config, embedded (/Z7: ccache).
   if(__px_cov_backend STREQUAL "opencppcoverage")
     target_link_options(${project_name} PRIVATE /DEBUG)
-    if(NOT CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
+    if(NOT CMAKE_MSVC_DEBUG_INFORMATION_FORMAT OR __px_msvc_debug_format)
       set_target_properties(${project_name} PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
     endif()
   endif()

@@ -127,6 +127,8 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
     # (those with policy CMP0141, CMake 3.25+). The linker still writes the
     # exe's PDB.
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
+    # px's, not the project's: sanitizers and coverage still set theirs.
+    set(__px_msvc_debug_format ON)
     string(APPEND __cache_note ", debug info in the objects (/Z7)")
   endif()
   if(__cache)

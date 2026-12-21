@@ -4,7 +4,7 @@
 # "Next: px run", which would fail).
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${DIR}")
-file(WRITE "${DIR}/.gitignore" "build/\n*.o")
+file(WRITE "${DIR}/.gitignore" "build/\n*.o\n.cache")
 file(WRITE "${DIR}/CMakePresets.json"
   "{\"version\": 3, \"configurePresets\": [{\"name\": \"mine\", \"generator\": \"Ninja\", \"binaryDir\": \"b\"}]}\n")
 file(WRITE "${DIR}/CMakeLists.txt" "cmake_minimum_required(VERSION 3.28)\nproject(old)\n")
@@ -14,7 +14,8 @@ if(rc OR NOT out MATCHES "Added px v[^\n]*Its CMakeLists.txt is its own" OR out 
   message(FATAL_ERROR "px init --force:\n${out}")
 endif()
 file(READ "${DIR}/.gitignore" ignore)
-if(NOT ignore MATCHES "^build/\n\\*\\.o\n\n# px \\(px init\\)\n\\.build/\n\\.install/\n\\.deps/\n")
+# Its own .cache (no slash) counts: not added again.
+if(NOT ignore MATCHES "^build/\n\\*\\.o\n\\.cache\n\n# px \\(px init\\)\n\\.build/\n\\.install/\n\\.deps/\n/compile_commands")
   message(FATAL_ERROR ".gitignore:\n${ignore}")
 endif()
 execute_process(COMMAND "${CMAKE_COMMAND}" --list-presets WORKING_DIRECTORY "${DIR}" OUTPUT_VARIABLE presets)
