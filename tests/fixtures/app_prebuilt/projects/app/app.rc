@@ -10,6 +10,9 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "FileDescription", "px fixture app"
+      // .NET Framework's FileVersionInfo (Windows PowerShell) reads a
+      // block only if it has a FileVersion: the others read empty without.
+      VALUE "FileVersion", "1.0.0.0"
     END
   END
   BLOCK "VarFileInfo"
