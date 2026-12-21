@@ -14,8 +14,8 @@
 # projects without modules, build as before.
 #
 # Toolchains CMake scans with: Clang 16+ (with clang-scan-deps), GCC 14+,
-# MSVC 19.34+, on Ninja 1.11+ or Visual Studio 17.4+; clang-cl and
-# AppleClang not yet with CMake 3.28. px asks CMake (CMAKE_CXX_SCANDEP_SOURCE),
+# MSVC 19.34+, on Ninja 1.11+ or Visual Studio 17.4+; clang-cl (newer CMakes)
+# and AppleClang not yet with CMake 3.28. px asks CMake (CMAKE_CXX_SCANDEP_SOURCE),
 # so a newer CMake that scans with more compilers needs no px change.
 # `import std;` is CMake's experiment (3.30+), left to the project.
 
@@ -31,7 +31,7 @@ function(__px_cxx_modules_unsupported out)
   endif()
   if(NOT DEFINED CMAKE_CXX_SCANDEP_SOURCE)
     set(why "CMake ${CMAKE_VERSION} can't scan C++20 modules with ${compiler}: it can with Clang 16+, GCC 14+ "
-      "and MSVC 19.34+ (clang-cl and AppleClang not yet)")
+      "and MSVC 19.34+ (clang-cl with newer CMakes, AppleClang not yet)")
   elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS)
     set(why "clang-scan-deps, which scans C++20 modules for ${compiler}, isn't found: install it (it comes "
       "with Clang, e.g. the clang-tools package) or -D CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS=<path>")
@@ -106,8 +106,18 @@ function(__px_cxx_modules project)
       set_property(TARGET ${target} PROPERTY COMPILE_OPTIONS "$<BUILD_INTERFACE:${options}>")
     endif()
   endforeach()
+  # clang-cl: CMake passes -TP to a module unit's compile, which also gets
+  # -x c++-module from its modmap, so the -TP is unused (fatal with -WX).
+  set(clang_cl OFF)
+  if(CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(clang_cl ON)
+  endif()
   foreach(target IN LISTS scanned)
     set_property(TARGET ${target} PROPERTY CXX_SCAN_FOR_MODULES ON)
+    if(clang_cl)
+      set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS
+        "$<BUILD_INTERFACE:$<$<COMPILE_LANGUAGE:CXX>:-Wno-unused-command-line-argument>>")
+    endif()
     if(__px_clang_tidy)
       set_property(TARGET ${target} PROPERTY CXX_CLANG_TIDY "")
     endif()
