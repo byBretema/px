@@ -491,7 +491,7 @@ set_tests_properties(app_prebuilt_install PROPERTIES FIXTURES_SETUP app_prebuilt
 # Windows: the app's app.rc, globbed, gives the exe its version info.
 if(WIN32)
   add_test(NAME app_prebuilt_rc COMMAND powershell -NoProfile -Command
-    "Select-String -Path '${app}/.build/test/build.ninja' -Pattern 'app\\.rc' | Select-Object -First 3 | Out-String; (Get-Item '${app}/.build/test/bin/app.exe').VersionInfo | Format-List | Out-String")
+    "$v = (Get-Item '${app}/.build/test/bin/app.exe').VersionInfo; 'major=' + $v.FileMajorPart; 'desc=' + $v.FileDescription; $u = [Text.Encoding]::Unicode; 'res=' + $u.GetString([IO.File]::ReadAllBytes('${app}/.build/test/projects/app/CMakeFiles/app.dir/app.rc.res')).Contains('px fixture app'); 'exe=' + $u.GetString([IO.File]::ReadAllBytes('${app}/.build/test/bin/app.exe')).Contains('px fixture app'); Get-Content '${app}/projects/app/app.rc' -Encoding Byte -TotalCount 4")
   set_tests_properties(app_prebuilt_rc PROPERTIES FIXTURES_REQUIRED app_prebuilt PASS_REGULAR_EXPRESSION "px fixture app")
 endif()
 # Its NO_INSTALL exe: built, but not in the install tree, which has the app.
