@@ -420,14 +420,14 @@ if(NOT WIN32 AND NOT APPLE)
       -D CMAKE_CXX_COMPILER_LAUNCHER=env)
   set_tests_properties(launcher_user PROPERTIES
     PASS_REGULAR_EXPRESSION "Launcher: set by the project or environment \\(CXX: env\\)"
-    FAIL_REGULAR_EXPRESSION "ccache: enabled for [^\n]*CXX")
+    FAIL_REGULAR_EXPRESSION "Compiler cache -> [^\n]*CXX")
   # ccache's own cache dir, not one px picks.
   find_program(ccache_exe ccache)
   if(ccache_exe)
     add_test(NAME ccache_dir_own
       COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B ccache_dir_own ${linker_args})
     set_tests_properties(ccache_dir_own PROPERTIES
-      PASS_REGULAR_EXPRESSION "cache dir: ccache's own\\)")
+      PASS_REGULAR_EXPRESSION "Compiler cache -> ccache [^\n]*cache: ccache's own\\)")
     set(ccache_dir_tests ccache_dir_own)
     # Two worktrees of one project share it, debug info included (ccache 4.8+
     # takes base_dir on its command line).
@@ -443,6 +443,38 @@ if(NOT WIN32 AND NOT APPLE)
     endif()
   endif()
 endif()
+
+# The compiler cache (PX_COMPILER_CACHE, configs/cache.cmake): a name not
+# found or unknown stops configure, none sets no launcher, sccache's remote
+# storage in the environment makes auto take it, PX_USE_CCACHE=OFF (gone)
+# warns and means none.
+set(cache_args -G Ninja -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK= -D COMPAT=${px_major_minor})
+find_program(sccache_exe sccache)
+set(sccache_regex "PX_COMPILER_CACHE=sccache:[ \n]+not[ \n]+found")
+set(sccache_remote_regex "Compiler cache -> ccache|Compiler cache -> none")
+if(sccache_exe)
+  set(sccache_regex "Compiler cache -> sccache for C, CXX \\([^\n]*cache: local")
+  set(sccache_remote_regex "Compiler cache -> sccache for C, CXX \\([^\n]*cache: remote, SCCACHE_REDIS_ENDPOINT")
+endif()
+foreach(case_args_regex
+    "none|-DPX_COMPILER_CACHE=none|Compiler cache -> none \\(PX_COMPILER_CACHE\\)"
+    "unknown_refused|-DPX_COMPILER_CACHE=buildcache|auto, ccache, sccache or none, got 'buildcache'"
+    "sccache|-DPX_COMPILER_CACHE=sccache|${sccache_regex}"
+    "use_ccache_gone|-DPX_USE_CCACHE=OFF|PX_USE_CCACHE[ \n]+is[ \n]+gone:[^\n]*\\(taken[ \n]+as[ \n]+none\\).*Compiler cache -> none")
+  string(REPLACE "|" ";" case_args_regex "${case_args_regex}")
+  list(GET case_args_regex 0 case)
+  list(GET case_args_regex 1 args)
+  list(GET case_args_regex 2 regex)
+  add_test(NAME compiler_cache_${case}
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compiler_cache_${case} ${cache_args} ${args})
+  set_tests_properties(compiler_cache_${case} PROPERTIES PASS_REGULAR_EXPRESSION "${regex}")
+endforeach()
+# auto with sccache's remote storage set: sccache (configure only, nothing
+# reaches the endpoint); without sccache, still ccache or none.
+add_test(NAME compiler_cache_auto_remote
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compiler_cache_auto_remote ${cache_args})
+set_tests_properties(compiler_cache_auto_remote PROPERTIES PASS_REGULAR_EXPRESSION "${sccache_remote_regex}")
+set(compiler_cache_remote_tests compiler_cache_auto_remote)
 
 # Misused px calls stop configure (or warn: import_genex_option, moc_header_only, shared_plain). Messages wrap at any space (long paths
 # on Windows), so regexes match spaces as [ \n]+.
@@ -1101,3 +1133,5 @@ set_tests_properties(${tests} PROPERTIES ENVIRONMENT "CCACHE_DIR=${CMAKE_CURRENT
 if(ccache_dir_tests)
   set_tests_properties(${ccache_dir_tests} PROPERTIES ENVIRONMENT_MODIFICATION "CCACHE_DIR=unset:")
 endif()
+set_tests_properties(${compiler_cache_remote_tests} PROPERTIES
+  ENVIRONMENT_MODIFICATION "SCCACHE_REDIS_ENDPOINT=set:tcp://127.0.0.1:1")
