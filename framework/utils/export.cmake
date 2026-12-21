@@ -20,6 +20,7 @@ function(px_setup_export)
     return()
   endif()
   px_log_header("Export")
+  __px_warn_sanitized_install()
 
   set(ns "${PROJECT_NAME}")
   set(export_set "${ns}-targets")
@@ -31,6 +32,17 @@ function(px_setup_export)
   __px_drop_no_install(targets ${ARG_NO_PACKAGE} ${targets})
   if(ARG_NO_PACKAGE)
     __px_drop_link_only(targets ${targets})
+  endif()
+  # vendor/ is the build tree's: an installed interface can't carry it.
+  if(TARGET ${ns}_vendor)
+    foreach(target IN LISTS targets)
+      __px_link_closure(interface "INTERFACE_LINK_LIBRARIES" "(BUILD_INTERFACE|LINK_ONLY)" ${target})
+      if(${ns}_vendor IN_LIST interface)
+        get_target_property(site ${target} __px_call_site)
+        px_log_fatal("${target} (${site}) is installed with ${ns}::vendor in its interface (DEPS), "
+          "whose headers aren't installed: move it to PRIVATE_DEPS, or make that lib NO_INSTALL")
+      endif()
+    endforeach()
   endif()
   # An LTO archive holds compiler IR: it links only with the same compiler.
   foreach(target IN LISTS targets)
@@ -111,6 +123,14 @@ function(px_setup_export)
     return()
   endif()
 
+  # A STATIC lib's PRIVATE_DEPS vendor stays in its interface ($<LINK_ONLY>):
+  # exported as an empty target (its include dir is the build tree's).
+  if(TARGET ${ns}_vendor)
+    __px_link_closure(linked "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${targets})
+    if(${ns}_vendor IN_LIST linked)
+      install(TARGETS ${ns}_vendor EXPORT ${export_set})
+    endif()
+  endif()
   install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest})
 
   set(content "@PACKAGE_INIT@\n\n")
@@ -449,4 +469,27 @@ function(__px_find_dependency_code out wrapper)
       "endif()\n")
   endif()
   set(${out} "${code}" PARENT_SCOPE)
+endfunction()
+
+
+# A sanitizer build installs (consumers can test with it), but its libs carry
+# the runtime and link flags (PUBLIC) to whatever links them: a warning when
+# installing or packaging it, not on every configure.
+function(__px_warn_sanitized_install)
+  set(sanitizers "")
+  set(flags "")
+  foreach(check ASAN UBSAN TSAN MSAN LSAN)
+    if(PX_ENABLE_${check})
+      string(TOLOWER ${check} check)
+      list(APPEND sanitizers ${check})
+      list(APPEND flags --no-${check})
+    endif()
+  endforeach()
+  if(NOT sanitizers)
+    return()
+  endif()
+  list(JOIN sanitizers ", " sanitizers)
+  list(JOIN flags " " flags)
+  px_log_status("Sanitizers -> ${sanitizers}: installing or packaging this build warns")
+  install(CODE "message(WARNING [[px: this build has ${sanitizers} on. Its libs bring the sanitizer runtime and link flags to whatever links them: fine for testing, not to ship. Install or package a build without them for that (px build ${flags}).]])")
 endfunction()

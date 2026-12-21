@@ -384,7 +384,12 @@ def cmd_upgrade(p, args, rest):
         return
     if numbers(current) > numbers(VERSION):
         die(f"cmake/px/ is px {current}, newer than this px ({VERSION}): `px self update` first")
-    shutil.rmtree(p.root / "cmake/px")
+    # Kept as it was, local edits included (never meant, but nothing stops
+    # them): cmake/px_<old>.bak/, git-ignored by the template's *.bak.
+    backup = p.root / f"cmake/px_{current}.bak"
+    if backup.exists():
+        shutil.rmtree(backup)
+    shutil.move(p.root / "cmake/px", backup)
     shutil.copytree(TEMPLATE / "cmake/px", p.root / "cmake/px")
 
     # The release notes after the current version, up to this one.
@@ -394,7 +399,8 @@ def cmd_upgrade(p, args, rest):
         if m and numbers(current) < numbers(m.group(1)) <= numbers(VERSION):
             print(section.rstrip() + "\n")
 
-    print(f"px: cmake/px/ upgraded from px {current} to {VERSION}.")
+    print(f"px: cmake/px/ upgraded from px {current} to {VERSION}; the old one is in "
+          f"cmake/{backup.name}/ (delete it once nothing there is missed).")
     if compat(current) != compat(VERSION):
         print("px: a release that may break the project: the notes above say what to change.")
     # The project's own copies of template files: left as they are.

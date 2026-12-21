@@ -5,6 +5,9 @@
 Presets are the build types: `debug`, `profile` (RelWithDebInfo) and
 `release`. Select one with `px build --release` (`--profile`,
 `--preset <name>`); `px` then remembers the last configured preset. The build goes to `.build/<preset>/`.
+Plain `cmake -B build` with no `CMAKE_BUILD_TYPE` gets RelWithDebInfo, as
+`profile`: optimised, with debug info for crash stack traces (a top-level
+px project only; a parent's choice, even empty, is left alone).
 
 Checks are options on top of any preset: sanitizers, warnings as errors, the
 warning level.

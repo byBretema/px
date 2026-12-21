@@ -116,6 +116,10 @@ elseif(CASE STREQUAL "module_clash")
   # A MODULE plug here and in the nested px project (dup_nested/plug/): one file.
   add_subdirectory(plug)
   add_subdirectory(dup_nested)
+elseif(CASE STREQUAL "vendor_public")
+  # vendor/ in an installed lib's interface (DEPS): its headers aren't installed.
+  add_subdirectory(vendor_public)
+  px_setup_export()
 elseif(CASE STREQUAL "moc_header_only")
   # A warning, not an error: configure goes on.
   add_subdirectory(moc_header_only)

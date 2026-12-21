@@ -326,7 +326,7 @@ function(__px_make_target target kind)
     return()
   endif()
   __px_link_deps(${target} PRIVATE ${ARG_PRIVATE_DEPS})
-  target_include_directories(${target} PRIVATE "${dir}" "${PROJECT_SOURCE_DIR}/vendor")
+  target_include_directories(${target} PRIVATE "${dir}")
   __px_setup_warnings(${target})
   __px_setup_sanitizers(${target})
   __px_setup_hardening(${target})
@@ -354,6 +354,22 @@ function(__px_make_target target kind)
   string(REGEX REPLACE "^${PROJECT_NAME}_" "" short "${target}")
   __px_call_site(site "px_make_[a-z]+\\([ \t\n]*(${short}|${target})[ \t\n)]" "px_make_tests\\(")
   set_target_properties(${target} PROPERTIES __px_call_site "${site}")
+endfunction()
+
+
+# vendor/ (code copied in): a target of its own, <project>::vendor, linked
+# by the targets that list it (DEPS, PRIVATE_DEPS), its dir a SYSTEM include
+# (third-party: not px's warnings). Build tree only: an installed lib must
+# keep it private (px_setup_export checks).
+function(__px_vendor_target)
+  set(dir "${PROJECT_SOURCE_DIR}/vendor")
+  if(NOT IS_DIRECTORY "${dir}" OR TARGET ${PROJECT_NAME}_vendor)
+    return()
+  endif()
+  add_library(${PROJECT_NAME}_vendor INTERFACE)
+  target_include_directories(${PROJECT_NAME}_vendor SYSTEM INTERFACE "$<BUILD_INTERFACE:${dir}>")
+  set_target_properties(${PROJECT_NAME}_vendor PROPERTIES EXPORT_NAME vendor)
+  add_library(${PROJECT_NAME}::vendor ALIAS ${PROJECT_NAME}_vendor)
 endfunction()
 
 
