@@ -123,6 +123,37 @@ function(px_import_dependency qualified)
   endif()
 
   __px_check_compilers("px_import_dependency(${qualified})" ${ARG_COMPILERS})
+
+  string(REGEX REPLACE "^https?://[^/]+/|\\.git$" "" fetch_id "${url}")
+  # Also ':' and '\' (D:/repo, git@host:org/repo): not allowed in Windows names.
+  string(REGEX REPLACE "[/:\\\\]" "_" fetch_id "${fetch_id}")
+  string(TOLOWER "${fetch_id}" fetch_id)
+  set(src "${PX_DEPS_DIR}/${fetch_id}-src")
+
+  set(build_type "${PX_DEPS_BUILD_TYPE}")
+  if(DEFINED ARG_BUILD_TYPE)
+    set(build_type "${ARG_BUILD_TYPE}")
+  endif()
+  if(__px_multi_config)
+    set(build_type "")
+  endif()
+  # A repo is configured once (its first import): a later import of it (another
+  # of its targets, a nested px project's) can't change its OPTIONS or build type.
+  get_property(configured GLOBAL PROPERTY __px_configured_${fetch_id} SET)
+  if(configured)
+    set(asked "")
+    if(DEFINED ARG_BUILD_TYPE AND NOT __px_multi_config)
+      set(asked "${build_type}")
+    endif()
+    __px_check_reimport(${qualified} ${fetch_id} "${ARG_OPTIONS}" "${asked}")
+    get_property(build_type GLOBAL PROPERTY __px_build_type_${fetch_id})
+    set(ARG_OPTIONS "")
+  else()
+    set_property(GLOBAL PROPERTY __px_configured_${fetch_id} ${qualified})
+    set_property(GLOBAL PROPERTY __px_options_${fetch_id} "${ARG_OPTIONS}")
+    set_property(GLOBAL PROPERTY __px_build_type_${fetch_id} "${build_type}")
+  endif()
+
   # BUILD_SHARED_LIBS is each dep's own: its OPTIONS value or its default
   # (an option() declaring it ON), never one an earlier dep left in the
   # cache, so import order can't turn deps shared or static.
@@ -134,12 +165,6 @@ function(px_import_dependency qualified)
   __px_warn_plain_shared("${shared_cached}" "${shared_was}")
   __px_set_options(${ARG_OPTIONS})
 
-  string(REGEX REPLACE "^https?://[^/]+/|\\.git$" "" fetch_id "${url}")
-  # Also ':' and '\' (D:/repo, git@host:org/repo): not allowed in Windows names.
-  string(REGEX REPLACE "[/:\\\\]" "_" fetch_id "${fetch_id}")
-  string(TOLOWER "${fetch_id}" fetch_id)
-  set(src "${PX_DEPS_DIR}/${fetch_id}-src")
-
   __px_sync_source(status ${qualified} ${ns} "${url}" "${ARG_TAG}" "${ARG_PATCH}" ${fetch_id} "${src}")
   if(ARG_PATCH)
     string(APPEND status "  (patched)")
@@ -148,13 +173,6 @@ function(px_import_dependency qualified)
 
   if(ARG_OPTIONS AND NOT EXISTS "${src}/CMakeLists.txt")
     px_log_warning("px_import_dependency(${qualified}): no CMakeLists.txt, OPTIONS are ignored (use DEFINES for macros)")
-  endif()
-  set(build_type "${PX_DEPS_BUILD_TYPE}")
-  if(DEFINED ARG_BUILD_TYPE)
-    set(build_type "${ARG_BUILD_TYPE}")
-  endif()
-  if(__px_multi_config)
-    set(build_type "")
   endif()
   __px_build_dep(${qualified} ${fetch_id} "${src}" "${build_type}")
   if(shared_cached)
@@ -516,6 +534,34 @@ endfunction()
 #-------------------------------------------------------------------------------
 # Internals
 #-------------------------------------------------------------------------------
+
+# A later import of a configured repo: OPTIONS or a BUILD_TYPE (`build_type`,
+# empty: none given) other than its first import's would be silently
+# ignored, so warned (the same ones, from nested px projects importing one
+# dep each, are fine).
+function(__px_check_reimport qualified fetch_id options build_type)
+  get_property(first GLOBAL PROPERTY __px_configured_${fetch_id})
+  get_property(first_options GLOBAL PROPERTY __px_options_${fetch_id})
+  get_property(first_build_type GLOBAL PROPERTY __px_build_type_${fetch_id})
+  set(ignored "")
+  set(extra "${options}")
+  if(first_options)
+    list(REMOVE_ITEM extra ${first_options})
+  endif()
+  if(extra)
+    list(JOIN extra " " extra)
+    list(APPEND ignored "OPTIONS ${extra}")
+  endif()
+  if(build_type AND NOT build_type STREQUAL first_build_type)
+    list(APPEND ignored "BUILD_TYPE '${build_type}' (it builds as '${first_build_type}')")
+  endif()
+  if(ignored)
+    list(JOIN ignored ", " ignored)
+    px_log_warning("px_import_dependency(${qualified}): its repo is already configured, by the "
+      "import of ${first}, so this one's ${ignored} can't apply. Give them to that first import.")
+  endif()
+endfunction()
+
 
 # px_find_dependency's find_package arguments; empty when the target is
 # already there (a parent px project found it).
@@ -1028,9 +1074,7 @@ function(__px_fetch_source out qualified url ref tag patch fetch_id dir)
     if(patch_file MATCHES "\\.(patch|diff)$")
       __px_git("${tmp}" apply --whitespace=nowarn "${patch_file}")
     else()
-      set(PX_DEP_SOURCE_DIR "${tmp}")
-      set(${fetch_id}_SOURCE_DIR "${tmp}")
-      include("${patch_file}")
+      __px_patch_script("${patch_file}" "${tmp}" ${fetch_id})
     endif()
     cmake_path(GET patch_file FILENAME name)
     list(APPEND names ${name})
@@ -1046,6 +1090,15 @@ function(__px_fetch_source out qualified url ref tag patch fetch_id dir)
   file(REMOVE_RECURSE "${dir}")
   file(RENAME "${tmp}" "${dir}")
   set(${out} ${commit} PARENT_SCOPE)
+endfunction()
+
+
+# A .cmake PATCH, in a scope of its own: what it sets can't reach the fetch
+# (__px_fetch_source's tmp, names, commit), nor the next script.
+function(__px_patch_script file dir fetch_id)
+  set(PX_DEP_SOURCE_DIR "${dir}")
+  set(${fetch_id}_SOURCE_DIR "${dir}")
+  include("${file}")
 endfunction()
 
 

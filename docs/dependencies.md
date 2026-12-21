@@ -37,6 +37,11 @@ How sources are handled:
   (`PX_DEPS_DIR`) must agree on each shared dep's URL, `TAG` and patch: if
   they differ, each configure re-fetches it over the other's. Give such
   projects separate deps dirs.
+- A repo is configured once, by its first import. Importing it again for
+  another of its targets (`absl::base` after `absl::strings`, or the same dep
+  in a nested px project) links that target, but its `OPTIONS` and
+  `BUILD_TYPE` can't apply any more: configure warns when they differ from
+  the first import's. Give them all to the first one.
 - Editing a dep in `.deps/<id>-src` to debug it is fine. If a re-fetch would
   throw your edits away, configure stops and prints the commands to save them
   as a patch.

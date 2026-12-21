@@ -106,6 +106,12 @@ Changed:
   CMakeLists.txt text, and says so.
 
 Fixed:
+- A second `px_import_dependency` of an already configured repo (another of
+  its targets) warns when its `OPTIONS` or `BUILD_TYPE` differ from the
+  first import's, which alone apply; its `OPTIONS` no longer reach the
+  cache, where later deps would see them.
+- A `.cmake` `PATCH` runs in a scope of its own: a variable it sets (`tmp`)
+  can't break the fetch or reach the next script.
 - A deps.lock commit on a git server that won't send commits by SHA is
   fetched through its `TAG` (the tag itself, or its history), not refused;
   a tag moved away from it stops configure, naming the stale line.

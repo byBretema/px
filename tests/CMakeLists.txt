@@ -414,6 +414,7 @@ foreach(case_regex
     "shared_plain|BUILD_SHARED_LIBS[ \n]+is[ \n]+set[ \n]+as[ \n]+a[ \n]+plain[ \n]+variable[ \n]+\\(OFF"
     "moc_header_only|Q_NAMESPACE[ \n]+in[ \n]+receiver\\.hpp"
     "system_dep|System[ \n]+->[ \n]+sysdep::alpha[ \n]+\\(sysdep[ \n]+1\\.4,.*Already[ \n]+found[ \n]+->[ \n]+sysdep::alpha.*config:[ \n]+find_dependency\\(sysdep[ \n]+1\\.2[ \n]+COMPONENTS[ \n]+alpha[ \n]+beta\\)"
+    "reimport|fmt::fmt-header-only\\):[ \n]+its[ \n]+repo[ \n]+is[ \n]+already[ \n]+configured,[ \n]+by[ \n]+the[ \n]+import[ \n]+of[ \n]+fmt::fmt,[ \n]+so[ \n]+this[ \n]+one's[ \n]+OPTIONS[ \n]+FMT_REIMPORT_PROBE=ON,[ \n]+BUILD_TYPE[ \n]+'Debug'[ \n]+\\(it[ \n]+builds[ \n]+as[ \n]+'Release'\\)[ \n]+can't[ \n]+apply.*Build[ \n]+files[ \n]+have"
     "system_missing|nopkg[ \n]+not[ \n]+found\\.[ \n]+Install[ \n]+it"
     "system_optional|Not[ \n]+found,[ \n]+OPTIONAL[ \n]+->[ \n]+nopkg::x"
     "system_too_old|sysdep[ \n]+2\\.0\\+[ \n]+\\(alpha\\)[ \n]+not[ \n]+found\\.[ \n]+Found[ \n]+only[ \n]+1\\.4"
