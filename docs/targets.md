@@ -252,8 +252,8 @@ export MYPROJ_MATHM_API int add(int a, int b);
 ```
 
 - They need C++20 or later (`PX_CXX_STANDARD`), and a toolchain CMake can
-  scan: Clang 16+ with `clang-scan-deps`, GCC 14+ or MSVC 19.34+ (not yet
-  clang-cl or AppleClang), with Ninja 1.11+ or Visual Studio. Configure stops
+  scan: Clang 16+ with `clang-scan-deps`, GCC 14+ or MSVC 19.34+ (clang-cl with
+  newer CMakes, not AppleClang yet), with Ninja 1.11+ or Visual Studio. Configure stops
   when a target holds module units, or links a lib that exports them, and
   the toolchain can't build them, saying why.
 - Only those targets are scanned (the log's `C++20 modules ->` line); the
