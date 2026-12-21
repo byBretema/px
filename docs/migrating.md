@@ -20,6 +20,7 @@ add_subdirectory(app)       # px_make_exe(app DEPS myproj::oldcore)
   dirs) and can link px deps (`fmt::fmt` links px's wrapper of it) and px
   libs. Each lib gets the alias `<project>::<name>`, so px targets link it as
   they will once it is converted.
+- Its `add_test()`s run with the project's (`px test`, ctest).
 - They get none of px's warnings, sanitizers, hardening, visibility, C++
   standard or header layout: what px guarantees (and its checks catch) holds
   for px targets only.

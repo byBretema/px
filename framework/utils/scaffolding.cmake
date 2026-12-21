@@ -732,9 +732,38 @@ endfunction()
 # End of configure (deferred from px_post_project): each lib's file, which
 # code loading it by name needs; visibility, when shared libs could disagree
 # on an inline function's static locals; one nudge for all LEGACY_INCLUDES.
+# add_test() in a px_make_* target's dir (not px's own tests): px tests go
+# in tests/. Legacy dirs keep theirs.
+function(__px_stray_tests project)
+  get_property(made GLOBAL PROPERTY __px_made_${project})
+  get_property(px_tests GLOBAL PROPERTY __px_tests_${project})
+  set(dirs "")
+  foreach(target IN LISTS made)
+    if(NOT target IN_LIST px_tests)
+      get_target_property(dir ${target} SOURCE_DIR)
+      list(APPEND dirs "${dir}")
+    endif()
+  endforeach()
+  list(REMOVE_DUPLICATES dirs)
+  foreach(dir IN LISTS dirs)
+    get_property(tests DIRECTORY "${dir}" PROPERTY TESTS)
+    list(REMOVE_ITEM tests ${px_tests})
+    if(tests)
+      cmake_path(RELATIVE_PATH dir BASE_DIRECTORY "${PROJECT_SOURCE_DIR}")
+      list(JOIN tests ", " tests)
+      string(MAKE_C_IDENTIFIER "${project}_${dir}" key)
+      __px_log_warning_once(stray_tests_${key} "add_test() in ${dir} (${tests})"
+        "add_test() in ${dir} (${tests}): px tests go in tests/ (px_make_test, px_make_tests), "
+        "a plain CMake dir's stay with it through px_add_legacy")
+    endif()
+  endforeach()
+endfunction()
+
+
 function(__px_targets_summary project)
   set(__px_deferred ON)
   __px_cxx_modules(${project})
+  __px_stray_tests(${project})
   __px_write_target_list(${project})
   get_property(targets GLOBAL PROPERTY __px_export_${project})
   set(lines "")

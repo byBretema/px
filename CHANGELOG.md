@@ -7,6 +7,12 @@ for its own minor and, from 0.10, the one before it.
 ## Unreleased
 
 Fixed:
+- `add_test()` under `projects/` reaches ctest: testing is on from the end of
+  `px_post_project()` (top-level project; deps' tests stay out), so a
+  `px_add_legacy` dir keeps its tests. In a `px_make_*` dir it is warned:
+  tests go in `tests/`.
+- The linker px picks links under a path with a space (wild's `-B` dir in
+  the build dir, Clang's `--ld-path=`): the flag is quoted.
 - The template's CI caches ccache's cache again (`CCACHE_DIR` in the
   workspace): since ccache keeps its own dir, every run was a cold build.
   Existing projects: add `CCACHE_DIR: ${{ github.workspace }}/.cache/ccache`

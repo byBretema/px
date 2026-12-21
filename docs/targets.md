@@ -215,6 +215,8 @@ px_make_test(test_util DEPS myproj::util)
   listed in `tests/CMakeLists.txt` (`add_subdirectory(test_<name>)`).
   `px new <name> --test` writes a one-file test, `tests/test_<name>.cpp`
   (adding `px_make_tests()` to `tests/CMakeLists.txt` when it's missing).
+  An `add_test()` in a `projects/` target's dir still reaches ctest, with a
+  warning: tests go in `tests/`. Deps' tests never do.
 
 What every target gets without asking:
 
