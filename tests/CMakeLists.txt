@@ -392,6 +392,12 @@ set_tests_properties(compat_logged PROPERTIES
   PASS_REGULAR_EXPRESSION "Compat  -> written for px 0\\.2: the CHANGELOG lists what changed since"
   FAIL_REGULAR_EXPRESSION "CMake Error")
 
+# add_test() under projects/ reaches ctest; in a px_make_* dir it's warned.
+add_test(NAME stray_tests
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/stray_tests" -P "${CMAKE_CURRENT_SOURCE_DIR}/stray_tests.cmake")
+set_tests_properties(stray_tests PROPERTIES PASS_REGULAR_EXPRESSION "add_test\\(\\) under projects/: in ctest")
+
 # Linker and launcher are px's defaults (configs/linker.cmake, cache.cmake):
 # the project's or environment's win. ELF only (px picks no linker elsewhere).
 if(NOT WIN32 AND NOT APPLE)
@@ -415,6 +421,11 @@ if(NOT WIN32 AND NOT APPLE)
     COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B linker_auto ${linker_args})
   set_tests_properties(linker_auto PROPERTIES
     PASS_REGULAR_EXPRESSION "Linker +-> (wild \\(|mold \\([^\n]*over wild|lld \\([^\n]*over wild|the compiler's own \\(wild: [^\n]*mold: [^\n]*lld: )")
+  # A path with a space reaches the linker as one argument.
+  add_test(NAME linker_space
+    COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+      -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/linker_space" -P "${CMAKE_CURRENT_SOURCE_DIR}/linker_space.cmake")
+  set_tests_properties(linker_space PROPERTIES PASS_REGULAR_EXPRESSION "linked under a path with a space")
   add_test(NAME launcher_user
     COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B launcher_user ${linker_args}
       -D CMAKE_CXX_COMPILER_LAUNCHER=env)

@@ -156,6 +156,12 @@ macro(px_post_project)
   # Generated files in a globbed target dir would be compiled.
   set(CMAKE_DISABLE_SOURCE_CHANGES ON)
 
+  # Testing on for every dir added from here (projects/, legacy dirs, tests/),
+  # not for deps' (added above): their add_test()s stay out of ctest.
+  if(PROJECT_IS_TOP_LEVEL)
+    enable_testing()
+  endif()
+
   __px_drop_temporaries()
 
 endmacro()

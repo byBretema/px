@@ -8,12 +8,23 @@
 # mislinks them with GCC's plugin). The flag goes to every link,
 # deps' too. CMAKE_LINKER_TYPE (3.29+) would do the same; the floor is 3.28.
 
+# The flag as written in the linker flags strings (the shell reads them): in
+# double quotes when it holds a space (wild's -B dir in a build dir path, a
+# --ld-path= program).
+function(__px_linker_arg out flag)
+  if(flag MATCHES "[ \t]")
+    set(flag "\"${flag}\"")
+  endif()
+  set(${out} "${flag}" PARENT_SCOPE)
+endfunction()
+
 # Inherited from a parent px project (its flag in our linker flags): not the
 # project's choice.
 set(__linker_flags_text "${CMAKE_EXE_LINKER_FLAGS} ${CMAKE_SHARED_LINKER_FLAGS} ${CMAKE_MODULE_LINKER_FLAGS}")
 set(__linker_inherited "")
 if(__px_linker_flag)
-  string(FIND "${__linker_flags_text}" "${__px_linker_flag}" __at)
+  __px_linker_arg(__arg "${__px_linker_flag}")
+  string(FIND "${__linker_flags_text}" "${__arg}" __at)
   if(NOT __at EQUAL -1)
     set(__linker_inherited "${__px_linker_flag}")
   endif()
@@ -172,8 +183,11 @@ else()
     string(APPEND __linker_text ", over ${__linker_skipped}")
   endif()
   if(__px_linker_flag)
+    # The strings, not add_link_options: try_compile checks (CheckLinkerFlag,
+    # deps' own) link with it too.
+    __px_linker_arg(__arg "${__px_linker_flag}")
     foreach(__kind EXE SHARED MODULE)
-      string(APPEND CMAKE_${__kind}_LINKER_FLAGS " ${__px_linker_flag}")
+      string(APPEND CMAKE_${__kind}_LINKER_FLAGS " ${__arg}")
     endforeach()
   endif()
 endif()
