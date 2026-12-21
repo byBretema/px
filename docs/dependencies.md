@@ -254,6 +254,30 @@ Qt's own DLLs, plugins and QML modules are deployed by Qt's
 install). It works alongside `px_runtime_files`: Qt's deploy for Qt,
 `px_runtime_files` for what Qt's deploy doesn't know.
 
+## Mirrors
+
+Where deps can't come from their hosts (an offline network, a company git
+server that mirrors GitHub, CI that must not depend on github.com), map URL
+prefixes to mirrors:
+
+```sh
+cmake --preset debug -D "PX_DEPS_MIRROR=https://github.com/=https://git.corp/github/;https://gitlab.com/=https://git.corp/gitlab/"
+# or for every project on the machine or CI runner:
+export PX_DEPS_MIRROR="https://github.com/=https://git.corp/github/"
+```
+
+- A dep whose URL starts with a prefix is fetched from that mirror (the
+  first that matches; `GITHUB org/repo` is `https://github.com/org/repo.git`).
+  The configure log says so on its fetch line.
+- The dep keeps its own URL everywhere else: its checkout in `.deps/`, its
+  stamp and its `deps.lock` line. Turning a mirror on or off fetches nothing
+  again, and a lock written with one works without it.
+- The mirror must hold the same tags and commits.
+- Only px's fetches use it. px itself, when a project fetches it, comes from
+  `PX_GIT_REPOSITORY` (`-D PX_GIT_REPOSITORY=https://git.corp/github/byBretema/px.git`).
+  git's own `url.<mirror>.insteadOf` setting also works, for every git
+  command on the machine.
+
 ## Lock file
 
 Configure writes `cmake/deps.lock`: the commit each dep's URL and `TAG`

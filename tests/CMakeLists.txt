@@ -337,6 +337,20 @@ set_tests_properties(warnings_late_plain_line PROPERTIES
   PASS_REGULAR_EXPRESSION "px warning: [^\n]*CMakeLists\\.txt sets PX_WARNINGS after px_post_project"
   FAIL_REGULAR_EXPRESSION "CMake Error|CMake Warning")
 # A dep's configure says only its errors, not its warnings (noisy_dep/).
+# PX_DEPS_MIRROR: a GITHUB dep fetched from a local mirror; its stamp (and
+# so the lock) keeps the github URL.
+set(mirror_bin "${CMAKE_CURRENT_BINARY_DIR}/deps_mirror")
+add_test(NAME deps_mirror
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B "${mirror_bin}" -G Ninja
+    -D CASE=mirror -D "PX_DEPS_DIR=${mirror_bin}/deps" -D PX_DEPS_LOCK=
+    "-DPX_DEPS_MIRROR=https://gitlab.com/=https://px.invalid/;https://github.com/=${mirror_bin}/mirror/")
+set_tests_properties(deps_mirror PROPERTIES PASS_REGULAR_EXPRESSION
+  "From fetch -> noisy::noisy  \\(mirror: [^\n]*deps_mirror/mirror/org/noisy\\.git\\).*stamp: https://github\\.com/org/noisy\\.git@v1\n.*Build files have")
+add_test(NAME deps_mirror_malformed
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B "${mirror_bin}_malformed" -G Ninja
+    -D CASE=mirror -D "PX_DEPS_DIR=${mirror_bin}_malformed/deps" -D PX_DEPS_LOCK= -D "PX_DEPS_MIRROR=https://github.com/")
+set_tests_properties(deps_mirror_malformed PROPERTIES PASS_REGULAR_EXPRESSION "isn't <url prefix>=<mirror prefix>")
+
 add_test(NAME dep_messages_hidden
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B dep_messages_hidden -G Ninja
     -D CASE=dep_messages -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)

@@ -77,6 +77,22 @@ elseif(CASE STREQUAL "dep_messages")
     endforeach()
   endif()
   px_import_dependency(noisy::noisy REPOSITORY "${repo}" TAG v1 INCLUDE_DIR .)
+elseif(CASE STREQUAL "mirror")
+  # GITHUB org/noisy from -D PX_DEPS_MIRROR=https://github.com/=<bin>/mirror/
+  # (a git repo made here, noisy_dep/), into a deps dir of its own, fetched
+  # each time; its stamp keeps the github URL (deps_mirror).
+  set(repo "${CMAKE_BINARY_DIR}/mirror/org/noisy.git")
+  if(NOT EXISTS "${repo}/.git")
+    file(COPY "${CMAKE_CURRENT_LIST_DIR}/noisy_dep/" DESTINATION "${repo}")
+    foreach(args "init -q" "add -A" "-c user.name=px -c user.email=px@localhost commit -q -m noisy" "tag v1")
+      separate_arguments(args)
+      execute_process(COMMAND git ${args} WORKING_DIRECTORY "${repo}" COMMAND_ERROR_IS_FATAL ANY)
+    endforeach()
+  endif()
+  file(REMOVE_RECURSE "${PX_DEPS_DIR}")
+  px_import_dependency(noisy::noisy GITHUB org/noisy TAG v1 INCLUDE_DIR .)
+  file(STRINGS "${PX_DEPS_DIR}/org_noisy.stamp" stamp LIMIT_COUNT 1)
+  message(STATUS "stamp: ${stamp}")
 elseif(CASE STREQUAL "generated_unwritten")
   # No add_custom_command writes it.
   px_runtime_files(GENERATED shaders/blit.spv OUTPUT_VARIABLE spv)

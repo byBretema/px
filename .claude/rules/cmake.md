@@ -34,6 +34,7 @@ paths:
 - `OPTIONS` use `CACHE FORCE`: the only way to override dep cache entries before `add_subdirectory`.
 - Dep build type: plain `set(CMAKE_BUILD_TYPE)` in function scope, not `CACHE FORCE` (reconfigure loops).
 - Toolchain settings (ccache, the linker, PIC, output dirs) set before deps so they reach them; ccache and the linker only where the project, toolchain or environment set none; a nested px project keeps its parent px project's.
+- Mirrors: `PX_DEPS_MIRROR` (else `$PX_DEPS_MIRROR`), `<prefix>=<mirror>` pairs, first match, applied only to the fetch's remote (`__px_mirror_url` in `__px_fetch_source`, noted on the fetch line); id, stamp and lock keep the original URL (`deps_mirror`, `_malformed`).
 - Patches: `cmake/patches/<ns>.patch` (git diff, preferred) or `<ns>.cmake` script (`__px_patch_script`: a function scope of its own; libs_with_deps' utfcpp scripts check it), several in order; see `cmake/patches/README.md`.
 - A repo is configured by its first import (GLOBAL `__px_configured_<id>`, `_options_`, `_build_type_`); a later one (another target, a nested project's) gets that build type, its `OPTIONS` are dropped, and differing `OPTIONS`/explicit `BUILD_TYPE` warn (`__px_check_reimport`, `api_misuse_reimport`).
 - A dep's configure must not change own targets: cache entries are snapshotted around `FetchContent_MakeAvailable` and restored (`__px_guard_cache`).
