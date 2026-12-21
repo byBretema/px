@@ -201,6 +201,11 @@ reads, instead of misreading it.
 - Changing a dep's URL or `TAG` resolves it again and rewrites its line;
   removed deps drop out.
 - To take a branch's or moved tag's new commit, delete its line (or the file).
+- Some git servers won't send a commit by its SHA, only branches and tags
+  (`uploadpack.allowReachableSHA1InWant` off, older protocols). px then
+  fetches the `TAG` and uses it when it still is the locked commit, else the
+  tag's history, which must hold that commit. A tag moved to a history
+  without it stops configure: the lock is stale, delete its line.
 - Nested px projects share deps, so only the outermost px project's lock is
   used, and it lists the nested projects' deps too. Under a plain CMake
   parent it is read but never written.

@@ -100,6 +100,9 @@ Changed:
   CMakeLists.txt text, and says so.
 
 Fixed:
+- A deps.lock commit on a git server that won't send commits by SHA is
+  fetched through its `TAG` (the tag itself, or its history), not refused;
+  a tag moved away from it stops configure, naming the stale line.
 - macOS: configure failed for a project with a MODULE and a GUI exe ("TARGET
   was not created in this directory"): the copy into the bundle's
   `Contents/PlugIns` is now a build step of its own, built with `all`.

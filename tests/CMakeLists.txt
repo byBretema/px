@@ -677,6 +677,30 @@ if(NOT WIN32)
   add_test(NAME nested_px_tsan_lock_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${nested}/.build/tsan" --output-on-failure)
   set_tests_properties(nested_px_tsan_lock_kept nested_px_tsan_lock_test PROPERTIES FIXTURES_REQUIRED nested_px_tsan_lock)
 
+  # A server that won't send a deps.lock commit by SHA (git protocol v0 here):
+  # the dep comes through its tag's history (_v0: the locked commit is the
+  # tag's parent); a locked commit that isn't in it stops configure
+  # (_v0_stale). Configure only, each with deps dir of its own.
+  set(v0_env "GIT_CONFIG_COUNT=1;GIT_CONFIG_KEY_0=protocol.version;GIT_CONFIG_VALUE_0=0")
+  foreach(case v0 v0_stale)
+    if(case STREQUAL "v0")
+      set(commit v1~1)
+    else()
+      set(commit 0123456789abcdef0123456789abcdef01234567)
+    endif()
+    set(lock_file "${CMAKE_CURRENT_BINARY_DIR}/lock_${case}.lock")
+    add_test(NAME lock_${case}_write COMMAND ${CMAKE_COMMAND} -D MODE=write -D "DIR=${nested}"
+      -D "OUT=${lock_file}" -D COMMIT=${commit} -P "${CMAKE_CURRENT_SOURCE_DIR}/lock.cmake")
+    set_tests_properties(lock_${case}_write PROPERTIES FIXTURES_REQUIRED prepared FIXTURES_SETUP lock_${case}_written)
+    add_test(NAME lock_${case}_configure
+      COMMAND ${CMAKE_COMMAND} --fresh -S "${nested}" -B "${nested}/.build/lock_${case}" ${common}
+        -D "PX_DEPS_DIR=${nested}/.build/lock_${case}_deps" -D "PX_DEPS_LOCK=${lock_file}")
+    set_tests_properties(lock_${case}_configure PROPERTIES FIXTURES_REQUIRED lock_${case}_written
+      ENVIRONMENT "${v0_env}")
+  endforeach()
+  set_tests_properties(lock_v0_configure PROPERTIES FAIL_REGULAR_EXPRESSION "lock is stale")
+  set_tests_properties(lock_v0_stale_configure PROPERTIES PASS_REGULAR_EXPRESSION "lock is stale")
+
   # MSan (Clang only: other compilers must refuse it) reports test_uninit.
   # TSan can't be combined with ASan.
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")

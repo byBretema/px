@@ -563,7 +563,7 @@ function(__px_sync_source out qualified ns url tag patch fetch_id src)
     set(ref ${locked})
   endif()
   __px_check_clean("${src}" ${ns})
-  __px_fetch_source(new_commit ${qualified} "${url}" "${ref}" "${patch}" ${fetch_id} "${src}")
+  __px_fetch_source(new_commit ${qualified} "${url}" "${ref}" "${tag}" "${patch}" ${fetch_id} "${src}")
   file(WRITE "${stamp_file}" "${stamp}\n${new_commit}\n")
   __px_lock_record(${qualified} "${url}@${tag}" ${new_commit})
   if(old STREQUAL stamp AND commit)
@@ -881,16 +881,17 @@ endfunction()
 
 
 # Built in `dir`.tmp and swapped in when complete: a failed fetch never leaves
-# a half-made `dir`. `git fetch <ref>` takes tags, branches and SHAs alike.
-# The upstream commit is tagged px-base, so `git diff px-base` yields a patch.
-function(__px_fetch_source out qualified url ref patch fetch_id dir)
+# a half-made `dir`. `git fetch <ref>` takes tags, branches and SHAs alike
+# (`ref`: the TAG, or its deps.lock commit). The upstream commit is tagged
+# px-base, so `git diff px-base` yields a patch.
+function(__px_fetch_source out qualified url ref tag patch fetch_id dir)
   set(tmp "${dir}.tmp")
   file(REMOVE_RECURSE "${tmp}")
   file(MAKE_DIRECTORY "${tmp}")
   __px_git("${tmp}" init -q)
   __px_git("${tmp}" remote add origin "${url}")
-  __px_fetch_ref(${qualified} "${url}" "${ref}" "${tmp}")
-  __px_git("${tmp}" checkout -q FETCH_HEAD)
+  __px_fetch_ref(checkout ${qualified} "${url}" "${ref}" "${tag}" "${tmp}")
+  __px_git("${tmp}" checkout -q ${checkout})
   __px_git("${tmp}" tag px-base)
   execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
     WORKING_DIRECTORY "${tmp}"
@@ -925,14 +926,53 @@ endfunction()
 
 # GIT_TERMINAL_PROMPT=0: a wrong GitHub URL asks for credentials, hanging
 # configure. ls-remote tells an unreachable repo from a missing ref.
-function(__px_fetch_ref qualified url ref dir)
+# A deps.lock commit (`ref` != `tag`) a server refuses to send by SHA
+# (uploadpack.allowReachableSHA1InWant off, protocol v0): fetched through
+# its TAG, shallow when the TAG still is that commit, else the TAG's whole
+# history, which must hold it. `out`: what to check out.
+function(__px_fetch_ref out qualified url ref tag dir)
   set(git ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 "${GIT_EXECUTABLE}")
   execute_process(COMMAND ${git} fetch -q --depth 1 origin "${ref}"
     WORKING_DIRECTORY "${dir}"
     RESULT_VARIABLE rc
     ERROR_VARIABLE err)
   if(rc EQUAL 0)
+    set(${out} FETCH_HEAD PARENT_SCOPE)
     return()
+  endif()
+
+  if(NOT ref STREQUAL tag)
+    execute_process(COMMAND ${git} fetch -q --depth 1 origin "${tag}"
+      WORKING_DIRECTORY "${dir}"
+      RESULT_VARIABLE tag_rc
+      ERROR_QUIET)
+    if(tag_rc EQUAL 0)
+      execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse "FETCH_HEAD^{commit}"
+        WORKING_DIRECTORY "${dir}"
+        OUTPUT_VARIABLE tag_commit
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+      if(tag_commit STREQUAL ref)
+        set(${out} FETCH_HEAD PARENT_SCOPE)
+        return()
+      endif()
+      execute_process(COMMAND ${git} fetch -q --unshallow origin "${tag}"
+        WORKING_DIRECTORY "${dir}"
+        RESULT_VARIABLE deep_rc
+        ERROR_QUIET)
+      execute_process(COMMAND "${GIT_EXECUTABLE}" cat-file -e "${ref}^{commit}"
+        WORKING_DIRECTORY "${dir}"
+        RESULT_VARIABLE has_rc
+        OUTPUT_QUIET ERROR_QUIET)
+      if(deep_rc EQUAL 0 AND has_rc EQUAL 0)
+        set(${out} ${ref} PARENT_SCOPE)
+        return()
+      endif()
+      file(REMOVE_RECURSE "${dir}")
+      px_log_fatal("px_import_dependency(${qualified}): deps.lock's commit ${ref} for ${url}@${tag} "
+        "isn't in ${tag}'s history (the tag was moved), and the server won't send it by commit, so "
+        "the lock is stale: drop its line from deps.lock to lock ${tag}'s current commit.")
+    endif()
   endif()
   file(REMOVE_RECURSE "${dir}")
 

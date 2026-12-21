@@ -28,7 +28,7 @@ paths:
 
 ## Dependencies
 - Only through `px_import_dependency()`; `INCLUDE_DIR` required, no auto-detection.
-- Importer owns sources: shallow `git fetch <TAG>` (or the `deps.lock` commit) into `PX_DEPS_DIR/<id>-src` (`<id>`: the URL without scheme/host and `.git`, `/` `:` `\` as `_`, lowercase), keyed by `<id>.stamp` (URL@TAG + PATCH hash, then the fetched upstream commit). Sources shared across build dirs; build trees (`<build>/_deps/`) never shared.
+- Importer owns sources: shallow `git fetch <TAG>` (or the `deps.lock` commit; refused by SHA: the TAG, then its history, `__px_fetch_ref`) into `PX_DEPS_DIR/<id>-src` (`<id>`: the URL without scheme/host and `.git`, `/` `:` `\` as `_`, lowercase), keyed by `<id>.stamp` (URL@TAG + PATCH hash, then the fetched upstream commit). Sources shared across build dirs; build trees (`<build>/_deps/`) never shared.
 - `FetchContent_Declare(SOURCE_DIR ... SYSTEM EXCLUDE_FROM_ALL)` + `MakeAvailable` only for `add_subdirectory`; around it `CMAKE_MESSAGE_LOG_LEVEL` is `ERROR` unless `PX_DEPS_WARNINGS` (`NOTICE`): a dep's configure says only its errors (libs_with_deps' utfcpp patch warns, `libs_*_configure` FAIL on it). `EXCLUDE_FROM_ALL` keeps dep install rules out; `px_setup_export` adds `install(SCRIPT <dep build>/cmake_install.cmake)` only for deps installed targets need, run under the dep's build type (install(EXPORT) rules are per config).
 - Dep install options defaulting OFF as a subproject go ON in `OPTIONS` (harmless: only run when needed). No usable install rules: `INSTALL_HEADERS` (automatic for header-only targets linking nothing) or keep it out of installed interfaces.
 - `OPTIONS` use `CACHE FORCE`: the only way to override dep cache entries before `add_subdirectory`.
