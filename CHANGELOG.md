@@ -13,7 +13,8 @@ Breaking:
   installed lib with it in `DEPS` stops configure.
 - A build with no `CMAKE_BUILD_TYPE` (plain `cmake -B build`) is
   RelWithDebInfo, as the `profile` preset, not Release; as a subproject px
-  leaves the parent's build type alone, even an empty one.
+  leaves the parent's build type alone, even an empty one. MSVC and
+  clang-cl keep CMake's own Debug there.
 - `.mm` and `.m` files in a target's tree are compiled on macOS
   (Objective-C++/C, enabled when present); a macOS-only one that was left
   out before needs `EXCLUDE`. Other OSes still ignore them.
@@ -96,6 +97,9 @@ Changed:
   CMakeLists.txt text, and says so.
 
 Fixed:
+- A dep fetched from a local path with a drive letter (`D:/repo`) or an
+  scp-style URL (`git@host:org/repo`) failed on Windows: its sources dir
+  name kept the `:`. Such deps fetch again once, into the new name.
 - `-D PX_DEPS_DIR=<path>` given without a type no longer counts as the
   project's default for it, which made a nested px project (or the next
   configure) warn that the default had changed.
