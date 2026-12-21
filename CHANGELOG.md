@@ -57,7 +57,6 @@ Breaking:
   the project's `cmake/deps.cmake` sets stay. A project that read px's
   internals breaks. ccache and clang-tidy are no longer found into cache
   entries (`__ccache_found`, `__clang_tidy_found`).
-
 - An option whose default changed (a px upgrade, or the project's `set()`
   before `px_post_project()`) is listed in one warning for the build dir,
   naming the px versions when px changed: values still on the old default
