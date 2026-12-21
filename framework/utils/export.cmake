@@ -70,12 +70,33 @@ function(px_setup_export)
     endif()
   endforeach()
 
+  # Libs exporting C++20 modules (installed beside their headers). CMake 3.28
+  # exports them so that no CMake can import them (3.29 can, and reads only
+  # exports of 3.29+): the build is fine, installing stops before it starts.
+  set(export_modules "")
+  set(module_libs "")
+  foreach(target IN LISTS targets)
+    get_target_property(prefix ${target} __px_include_prefix)
+    get_target_property(module_sets ${target} INTERFACE_CXX_MODULE_SETS)
+    if(module_sets AND prefix AND export)
+      get_target_property(name ${target} EXPORT_NAME)
+      list(APPEND export_modules ${target})
+      list(APPEND module_libs "${ns}::${name}")
+    endif()
+  endforeach()
+  if(export_modules AND CMAKE_VERSION VERSION_LESS 3.29)
+    list(JOIN module_libs ", " module_libs)
+    set(why "${module_libs} export C++20 modules, and installing them needs CMake 3.29+: CMake ${CMAKE_VERSION} exports them so that no CMake can import them")
+    __px_log_warning_once(cxx_modules_install "${module_libs}: installing their C++20 modules needs CMake 3.29+"
+      "${why}. Building works, installing stops. Configure with CMake 3.29+ to install them, or make them NO_INSTALL.")
+    install(CODE "message(FATAL_ERROR \"${why}: configure with CMake 3.29+, or make them NO_INSTALL.\")")
+  endif()
+
   set(bundles "")
   if(APPLE)
     __px_bundles(bundles ${targets})
   endif()
   set(names "")
-  set(export_modules OFF)
   foreach(target IN LISTS targets)
     get_target_property(name ${target} EXPORT_NAME)
     if(NOT name)
@@ -99,10 +120,8 @@ function(px_setup_export)
     # C++20 module units a lib exports: beside its headers, for consumers
     # to build their own module files from (an exe's are its own).
     set(modules "")
-    get_target_property(module_sets ${target} INTERFACE_CXX_MODULE_SETS)
-    if(module_sets AND prefix)
+    if(target IN_LIST export_modules)
       set(modules FILE_SET CXX_MODULES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix})
-      set(export_modules ON)
     endif()
     install(TARGETS ${target}
       ${export}
@@ -154,6 +173,12 @@ function(px_setup_export)
   install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest} ${module_info})
 
   set(content "@PACKAGE_INIT@\n\n")
+  if(export_modules)
+    string(APPEND content "if(CMAKE_VERSION VERSION_LESS 3.29)\n"
+      "  message(FATAL_ERROR \"${ns}: its libs export C++20 modules, which CMake 3.29+ imports, \"\n"
+      "    \"this is CMake \${CMAKE_VERSION}\")\n"
+      "endif()\n\n")
+  endif()
   if(find_deps)
     string(APPEND content "include(CMakeFindDependencyMacro)\n${find_deps}")
   endif()

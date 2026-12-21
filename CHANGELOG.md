@@ -26,6 +26,12 @@ Breaking:
 - `.mm` and `.m` files in a target's tree are compiled on macOS
   (Objective-C++/C, enabled when present); a macOS-only one that was left
   out before needs `EXCLUDE`. Other OSes still ignore them.
+- A target's files are one glob of its directory (it was one per
+  extension): adding or removing any file there, an editor's swap file
+  too, reruns configure at the next build (nothing recompiles). At 10,000
+  files a no-op build checks the tree in about 0.2 s instead of 0.5 s.
+  Module units (`.cppm .ixx .ccm .cxxm`) are now picked up: one left out
+  before needs `EXCLUDE`.
 - `PX_USE_MOLD` is gone: `PX_LINKER` (below) picks the linker, `default`
   for the compiler's own.
 - ccache's cache is ccache's own (`CCACHE_DIR`, `ccache.conf`), not
@@ -52,6 +58,11 @@ Breaking:
   line per followed option and a warning per kept one.
 
 New:
+- C++20 modules: module units in a target's tree go in its `CXX_MODULES`
+  file set; only targets with modules, or linking a lib that exports them,
+  are scanned. An unsupported toolchain, HEADER_ONLY lib, standard below 20
+  or module unit at the top of `tests/` stops configure. Installing them
+  needs CMake 3.29+ (3.28: a configure warning, and install stops).
 - `px_add_legacy(<dir> [INSTALL] [WRITES_SOURCES])`: a dir of plain CMake
   added as it is, to move a project to px a target at a time. Its targets
   get px's toolchain and deps (and `<project>::<name>` aliases), none of its

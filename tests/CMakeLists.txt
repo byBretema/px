@@ -462,6 +462,9 @@ foreach(case_regex
     "legacy_interface|badlib[ \n]+\\(legacy[ \n]+legacy_bad[ \n]+INSTALL,[ \n]+[^)]*api_misuse/CMakeLists\\.txt:[0-9]+\\)[ \n]+is[ \n]+installed[ \n]+with[ \n]+include[ \n]+dirs[ \n]+in[ \n]+the[ \n]+source[ \n]+or[ \n]+build[ \n]+tree:[ \n]+[^\n]*legacy_bad/include\\."
     "legacy_not_installed|okl[ \n]+\\(legacy[ \n]+legacy_ok,[ \n]+[^)]*\\)[ \n]+isn't[ \n]+installed,[ \n]+but[ \n]+installed[ \n]+targets[ \n]+need[ \n]+it:[ \n]+px_add_legacy\\(legacy_ok[ \n]+INSTALL\\)"
     "legacy_unknown|px_add_legacy\\(legacy_ok\\):[ \n]+unknown[ \n]+arguments[ \n]+'INSTAL'"
+    "cxx_modules_header_only|cxx_modules/header:[ \n]+C\\+\\+20[ \n]+module[ \n]+units[ \n]+\\(hm\\.cppm\\)[ \n]+are[ \n]+compiled:[ \n]+a[ \n]+STATIC[ \n]+or[ \n]+SHARED[ \n]+lib"
+    "cxx_modules_standard|cxx_modules/lib:[ \n]+C\\+\\+20[ \n]+module[ \n]+units[ \n]+\\(ml\\.cppm\\)[ \n]+need[ \n]+C\\+\\+20[ \n]+or[ \n]+later,[ \n]+the[ \n]+project[ \n]+is[ \n]+on[ \n]+17"
+    "cxx_modules_tests_stray|C\\+\\+20[ \n]+module[ \n]+units[ \n]+go[ \n]+in[ \n]+[^\n]*tests_stray/common/[ \n]+\\(a[ \n]+lib[ \n]+each[ \n]+test[ \n]+links\\),[ \n]+got[ \n]+[^\n]*stray\\.cppm"
     "legacy_nested|px_add_legacy\\(legacy_child\\)[ \n]+\\([^)]*dup_nested/CMakeLists\\.txt:[0-9]+\\):[ \n]+child[ \n]+is[ \n]+nested[ \n]+in[ \n]+api_misuse")
   string(REPLACE "|" ";" case_regex "${case_regex}")
   list(GET case_regex 0 case)
@@ -518,6 +521,70 @@ set_tests_properties(legacy_consume_test PROPERTIES FIXTURES_REQUIRED legacy_con
 if(WIN32)
   file(TO_NATIVE_PATH "${legacy}/.install/test/bin" legacy_dlls)
   set_tests_properties(legacy_consume_test PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${legacy_dlls}")
+endif()
+
+# C++20 modules, in the cxx_modules copy's .build/test, where CMake scans with
+# this compiler (Clang 16+ with clang-scan-deps, GCC 14+, MSVC; Ninja 1.11+;
+# else the refusal, api_misuse_cxx_modules_unsupported): SHARED mathm (an
+# interface unit re-exporting a partition, an implementation unit), STATIC
+# shapes whose module imports mathm's, plain (no modules: not scanned), app
+# (a module unit of its own), test_shapes importing tests/common/'s module.
+# Installed (CMake 3.29+; 3.28 can't export modules: install stops), a plain
+# project imports them (cxx_modules_consume).
+set(cxx_modules OFF)
+if(DEFINED CMAKE_CXX_SCANDEP_SOURCE AND NOT (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS))
+  find_program(ninja_exe ninja NO_CACHE)
+  if(ninja_exe)
+    execute_process(COMMAND "${ninja_exe}" --version OUTPUT_VARIABLE ninja_version OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(ninja_version VERSION_GREATER_EQUAL 1.11)
+      set(cxx_modules ON)
+    endif()
+  endif()
+endif()
+if(NOT cxx_modules)
+  message(STATUS "No C++20 module scanning with ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}: cxx_modules_* skipped, api_misuse_cxx_modules_unsupported instead")
+  add_test(NAME api_misuse_cxx_modules_unsupported
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B api_misuse_cxx_modules_unsupported -G Ninja
+      -D CASE=cxx_modules_unsupported -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+  set_tests_properties(api_misuse_cxx_modules_unsupported PROPERTIES PASS_REGULAR_EXPRESSION
+    "cxx_modules/lib:[ \n]+C\\+\\+20[ \n]+module[ \n]+units[ \n]+\\(ml\\.cppm\\),[ \n]+but[ \n]+")
+else()
+  set(cxx "${CMAKE_CURRENT_BINARY_DIR}/cxx_modules")
+  set(cxx_bin "${cxx}/.build/test")
+  add_fixture(cxx_modules SOURCE "${cxx}" BIN "${cxx_bin}" AFTER prepared
+    ARGS "-DCMAKE_INSTALL_PREFIX=${cxx}/.install/test")
+  set_tests_properties(cxx_modules_configure PROPERTIES PASS_REGULAR_EXPRESSION
+    "C\\+\\+20 modules -> myproj::mathm, myproj::shapes, app, myproj_tests_common, test_shapes \\(scanned"
+    FAIL_REGULAR_EXPRESSION "CMake Error")
+  add_test(NAME cxx_modules_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${cxx_bin}")
+  add_test(NAME cxx_modules_run
+    COMMAND ${CMAKE_COMMAND} -D "EXE_FILE=${cxx_bin}/exe/app" -P "${CMAKE_CURRENT_SOURCE_DIR}/run_exe.cmake")
+  add_test(NAME cxx_modules_install COMMAND ${CMAKE_COMMAND} --install "${cxx_bin}")
+  set_tests_properties(cxx_modules_test PROPERTIES FIXTURES_REQUIRED cxx_modules
+    PASS_REGULAR_EXPRESSION "100% tests passed")
+  set_tests_properties(cxx_modules_run PROPERTIES FIXTURES_REQUIRED cxx_modules)
+  if(CMAKE_VERSION VERSION_LESS 3.29)
+    set_tests_properties(cxx_modules_install PROPERTIES FIXTURES_REQUIRED cxx_modules PASS_REGULAR_EXPRESSION
+      "myproj::mathm,[ \n]+myproj::shapes[ \n]+export[ \n]+C\\+\\+20[ \n]+modules,[ \n]+and[ \n]+installing[ \n]+them[ \n]+needs[ \n]+CMake[ \n]+3\\.29\\+")
+  else()
+    set_tests_properties(cxx_modules_install PROPERTIES FIXTURES_REQUIRED cxx_modules
+      FIXTURES_SETUP cxx_modules_installed)
+    set(cxx_consumer_bin "${CMAKE_CURRENT_BINARY_DIR}/cxx_modules_consume")
+    add_test(NAME cxx_modules_consume_configure COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/cxx_modules_consumer"
+      -B "${cxx_consumer_bin}" -G Ninja -D CMAKE_BUILD_TYPE=Debug "-DCMAKE_PREFIX_PATH=${cxx}/.install/test")
+    add_test(NAME cxx_modules_consume_build COMMAND ${CMAKE_COMMAND} --build "${cxx_consumer_bin}")
+    add_test(NAME cxx_modules_consume_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${cxx_consumer_bin}")
+    set_tests_properties(cxx_modules_consume_configure PROPERTIES FIXTURES_REQUIRED cxx_modules_installed
+      FIXTURES_SETUP cxx_modules_consume_configured)
+    set_tests_properties(cxx_modules_consume_build PROPERTIES FIXTURES_REQUIRED cxx_modules_consume_configured
+      FIXTURES_SETUP cxx_modules_consume_built)
+    set_tests_properties(cxx_modules_consume_test PROPERTIES FIXTURES_REQUIRED cxx_modules_consume_built
+      PASS_REGULAR_EXPRESSION "100% tests passed")
+    if(WIN32)
+      file(TO_NATIVE_PATH "${cxx}/.install/test/bin" cxx_dlls)
+      set_tests_properties(cxx_modules_consume_test PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${cxx_dlls}")
+    endif()
+  endif()
 endif()
 
 # px in the copy: a preset build, then px list and px migrate-check (against

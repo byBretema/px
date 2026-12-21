@@ -92,6 +92,11 @@ px_make_test(test_util DEPS myproj::util)
   `EXCLUDE` keeps one out of a target on macOS too.
 - On Windows, `.rc` files in an exe's, SHARED or MODULE lib's directory
   (icon, version info) are compiled into it; other OSes ignore them.
+- A target's file list is one glob of its directory, checked at each build:
+  adding or removing any file there (an editor's swap file too) reruns
+  configure, which recompiles nothing.
+- C++20 module units (`.cppm .ixx .ccm .cxxm`) are found as the other
+  sources are; see [C++20 modules](#c20-modules).
 - `EXCLUDE <globs>` leaves files out, headers too: globs relative to the
   target directory (`*_mac.cpp`, `win32/*.cpp`), and a directory leaves out
   its whole tree. For another platform's sources:
@@ -230,6 +235,43 @@ What every target gets without asking:
 
 None of this leaks to dependencies (except ccache, the linker, PIC and output dirs)
 or to the consumers of your installed libraries (except the C++ standard).
+
+## C++20 modules
+
+Module units (`.cppm .ixx .ccm .cxxm`) in a target's tree are compiled into
+it, as its `CXX_MODULES` file set; its plain `.cpp` files can hold module
+implementation units (`module myproj.math;`).
+
+```cpp
+// projects/mathm/math.cppm
+module;
+#include "myproj/mathm/export.hpp"
+export module myproj.math;
+export import :ops;   // the partition in ops.cppm
+export MYPROJ_MATHM_API int add(int a, int b);
+```
+
+- They need C++20 or later (`PX_CXX_STANDARD`), and a toolchain CMake can
+  scan: Clang 16+ with `clang-scan-deps`, GCC 14+ or MSVC 19.34+ (not yet
+  clang-cl or AppleClang), with Ninja 1.11+ or Visual Studio. Configure stops
+  when a target holds module units, or links a lib that exports them, and
+  the toolchain can't build them, saying why.
+- Only those targets are scanned (the log's `C++20 modules ->` line); the
+  others build as before. clang-tidy skips them: it can't read module files.
+- Libs: STATIC, SHARED or MODULE (whose units stay private), not
+  HEADER_ONLY. A SHARED lib's exported names carry its API macro, from
+  `export.hpp` included in the global module fragment (`module;` above).
+  Name modules after the target (`<project>.<name>`), unique as the header
+  paths are.
+- One-file tests: module units go in `tests/common/`, the lib each test
+  links; at the top of `tests/` they stop configure.
+- Installing a lib that exports modules needs CMake 3.29+ (3.28's install
+  rules for them can't be imported): with 3.28 building works, the configure
+  log warns and installing stops. Consumers need CMake 3.29+ too, and build
+  the lib's modules again with their own flags, which must match the lib's
+  language options: the same C++ standard, and
+  `set(CMAKE_CXX_EXTENSIONS OFF)` as px's own targets.
+- `import std;` is not set up.
 
 ## Qt
 
