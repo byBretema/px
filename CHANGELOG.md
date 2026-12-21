@@ -7,6 +7,13 @@ for its own minor and, from 0.10, the one before it.
 ## Unreleased
 
 Breaking:
+- `vendor/` is no longer on every target's include path: it is the target
+  `<project>::vendor`, listed by the targets that include it (`DEPS`, or
+  `PRIVATE_DEPS` for a lib whose headers don't), as a system include. An
+  installed lib with it in `DEPS` stops configure.
+- A build with no `CMAKE_BUILD_TYPE` (plain `cmake -B build`) is
+  RelWithDebInfo, as the `profile` preset, not Release; as a subproject px
+  leaves the parent's build type alone, even an empty one.
 - `.mm` and `.m` files in a target's tree are compiled on macOS
   (Objective-C++/C, enabled when present); a macOS-only one that was left
   out before needs `EXCLUDE`. Other OSes still ignore them.
@@ -36,6 +43,9 @@ Breaking:
   line per followed option and a warning per kept one.
 
 New:
+- Installing or packaging a build with a sanitizer on warns: its libs bring
+  the sanitizer runtime and flags to whatever links them.
+- `px upgrade` keeps the replaced `cmake/px/` in `cmake/px_<old>.bak/`.
 - Errors and warnings px raises at the end of configure, past the project's
   call stack, name the call they are about as `<CMakeLists.txt>:<line>`: a
   `px_runtime_files(GENERATED)` file nothing writes, two MODULE libs

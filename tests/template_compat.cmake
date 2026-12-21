@@ -60,10 +60,17 @@ message("template_compat: project from the template of ${made_from}")
 
 set(ENV{PX_DIR} "${REPO}/framework")
 set(ENV{PX_DEPS_DIR} "${DEPS}")
+file(STRINGS "${dir}/cmake/px/px.cmake" old_line REGEX "^set\\(__px_version ")
+string(REGEX REPLACE "^set\\(__px_version ([^)]*)\\)$" "\\1" old_version "${old_line}")
 run("${PX}" upgrade)
 file(STRINGS "${dir}/cmake/px/px.cmake" line REGEX "^set\\(__px_version ")
 if(NOT line STREQUAL "set(__px_version ${PX_VERSION})")
   message(FATAL_ERROR "px upgrade left cmake/px/px.cmake at '${line}', not ${PX_VERSION}")
+endif()
+# The replaced cmake/px/ is kept as it was, in cmake/px_<old>.bak/.
+file(STRINGS "${dir}/cmake/px_${old_version}.bak/px.cmake" bak_line REGEX "^set\\(__px_version ")
+if(NOT bak_line STREQUAL old_line)
+  message(FATAL_ERROR "px upgrade kept no cmake/px_${old_version}.bak/px.cmake of '${old_line}' (got '${bak_line}')")
 endif()
 # The format check: template_compat_format, as CI's compiler jobs lack the pinned clang-format.
 foreach(args "new util --static" "new app" "new geo --test" "build" "run app" "build --strict" "test" "list")

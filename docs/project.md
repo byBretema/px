@@ -12,7 +12,7 @@ cmake/deps.lock       the commit each one resolved to (written by configure)
 cmake/patches/        local changes to dependencies
 projects/<name>/      one target per directory: an exe or a lib
 tests/*.cpp           one test per file (tests/common/ shared), or tests/<name>/
-vendor/               third-party code you copy in (on the include path)
+vendor/               third-party code you copy in (<project>::vendor)
 .github/workflows/    CI: GCC and Clang, ASan, UBSan, warnings as errors, format
 
 .build/  .deps/  .install/  .cache/     generated, git-ignored
@@ -66,7 +66,9 @@ px docs migrating       # these docs, of the installed release (px docs: the top
 ```
 
 `px upgrade` replaces `cmake/px/` with the installed px's (so the project
-then loads that px) and prints the CHANGELOG sections in between. It never
+then loads that px) and prints the CHANGELOG sections in between. The old
+`cmake/px/` moves to `cmake/px_<old version>.bak/`, git-ignored, so an edit
+made there despite the rule isn't lost: delete it once nothing is missed. It never
 moves a project back: an older `px` refuses. For another release than the
 installed one: `uvx --from "git+https://github.com/byBretema/px@v<version>" px upgrade`.
 Without `px`: copy that release's `template/cmake/px/` over yours. Your files stay as they

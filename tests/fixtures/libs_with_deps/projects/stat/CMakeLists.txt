@@ -1,4 +1,4 @@
-px_make_lib(stat STATIC PRIVATE_DEPS fmt::fmt PCH <vector> <string>)
+px_make_lib(stat STATIC PRIVATE_DEPS fmt::fmt lib::vendor PCH <vector> <string>)
 # PCH only with PX_USE_PCH (libs_release_lto_asan), never under clang-tidy.
 get_target_property(pch ${PX_TARGET} PRECOMPILE_HEADERS)
 if(PX_USE_PCH AND NOT PX_USE_CLANG_TIDY)

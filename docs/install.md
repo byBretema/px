@@ -31,6 +31,10 @@ target_link_libraries(app PRIVATE myproj::util)
   `px_import_dependency` docs in `framework/utils/importer.cmake`: turn its install
   option on in `OPTIONS`, or keep it in `PRIVATE_DEPS` of a SHARED lib.
   Header-only deps don't hit this: px installs their headers itself.
+- A build with a sanitizer on (`--asan`, ...) installs and packages, with a
+  warning: its libs bring the sanitizer runtime and link flags to whatever
+  links them, which suits testing a consumer, not shipping. Ship a build
+  without them.
 
 Installed executables find px shared libraries next to them
 (`$ORIGIN/../lib`), so the tree can be moved anywhere. A macOS `GUI` exe's

@@ -181,6 +181,11 @@ px_make_test(test_util DEPS myproj::util)
   `configure_file(version.hpp.in "${PX_GENERATED_DIR}/myproj/version.hpp")`,
   then `#include "myproj/version.hpp"`. Install them yourself if installed
   headers include them.
+- Code copied into `vendor/` is the target `<project>::vendor`: a target
+  that includes it lists it (`DEPS myproj::vendor`; a lib whose own headers
+  don't include it: `PRIVATE_DEPS`). Its dir is a system include, so px's
+  warnings skip it. Its headers aren't installed, so an installed lib
+  keeps it in `PRIVATE_DEPS` (configure stops otherwise).
 - A test of a SHARED lib's unexported code can compile those `.cpp` files
   itself (`target_sources(${PX_TARGET} PRIVATE ../../projects/util/x.cpp)`).
   If it also links the lib, their statics exist twice (a singleton per

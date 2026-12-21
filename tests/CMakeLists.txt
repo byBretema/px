@@ -192,6 +192,11 @@ foreach(variant IN LISTS variants)
     set(consumer_prefix "${prefix}/Release")
   else()
     add_test(NAME ${lib}_install COMMAND ${CMAKE_COMMAND} --install "${bin}")
+    # A sanitizer build installs, warned (its libs carry the runtime).
+    if(variant STREQUAL "release_lto_asan")
+      set_tests_properties(${lib}_install PROPERTIES
+        PASS_REGULAR_EXPRESSION "px: this build has asan[^\n]*on\.")
+    endif()
   endif()
   set(tests ${installs})
   if(configs)
@@ -400,6 +405,7 @@ foreach(case_regex
     "install_kept|Export[ \n]+generated[ \n]+\\(api_misuse[ \n]+::[ \n]+kept\\)"
     "install_exe|INSTALL[ \n]+is[ \n]+for[ \n]+libs"
     "generated_unwritten|api_misuse/CMakeLists\\.txt:[0-9]+:[ \n]+nothing[ \n]+writes[ \n]+[^\n]*blit\\.spv"
+    "vendor_public|api_misuse_vlib[ \n]+\\([^)]*vendor_public/CMakeLists\\.txt:1\\)[ \n]+is[ \n]+installed[ \n]+with[ \n]+api_misuse::vendor"
     "module_clash|api_misuse_plug[ \n]+\\([^)]*api_misuse/plug/CMakeLists\\.txt:1\\)[ \n]+and[ \n]+child_plug[ \n]+\\([^)]*dup_nested/plug/CMakeLists\\.txt:1\\)[ \n]+both[ \n]+build"
     "runtime_destination_outside|DESTINATION[ \n]+takes[ \n]+a[ \n]+dir[ \n]+in[ \n]+the[ \n]+exes'[ \n]+dir"
     "shared_plain|BUILD_SHARED_LIBS[ \n]+is[ \n]+set[ \n]+as[ \n]+a[ \n]+plain[ \n]+variable[ \n]+\\(OFF"
@@ -617,6 +623,13 @@ set_tests_properties(options_default_kept_seed PROPERTIES FIXTURES_SETUP options
   FAIL_REGULAR_EXPRESSION "CMake Error|defaults changed")
 set_tests_properties(options_default_kept PROPERTIES FIXTURES_REQUIRED options_default_kept
   PASS_REGULAR_EXPRESSION "Option[ \n]+defaults[ \n]+changed[ \n]+for[ \n]+this[ \n]+build[ \n]+dir[ \n]+\\(px's.*\n +PX_DEPS_BUILD_TYPE -> 'MinSizeRel' \\(yours, kept: its default is now 'RelWithDebInfo'"
+  FAIL_REGULAR_EXPRESSION "CMake Error")
+# No build type given: RelWithDebInfo (profile's), logged.
+add_test(NAME build_type_default
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B build_type_default -G Ninja
+    -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(build_type_default PROPERTIES
+  PASS_REGULAR_EXPRESSION "Preset  -> none \\(RelWithDebInfo: none given, profile's\\)"
   FAIL_REGULAR_EXPRESSION "CMake Error")
 # One set after px_post_project() is warned.
 add_test(NAME warnings_set_late_warned

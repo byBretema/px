@@ -65,8 +65,12 @@ macro(px_post_project)
   include(${__px_base_dir}/utils/scaffolding.cmake)
 
   get_property(__px_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
-  if(NOT __px_multi_config AND NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+  # No build type (plain cmake -B build): profile's, optimised with debug
+  # info. Top level only: a parent's choice, even none, is its own.
+  set(__px_build_type_chosen OFF)
+  if(NOT __px_multi_config AND NOT CMAKE_BUILD_TYPE AND PROJECT_IS_TOP_LEVEL)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "" FORCE)
+    set(__px_build_type_chosen ON)
   endif()
 
   px_log_ln()
@@ -82,6 +86,9 @@ macro(px_post_project)
     set(__build_type "multi-config: ${__build_type}")
   else()
     set(__build_type "${CMAKE_BUILD_TYPE}")
+    if(__px_build_type_chosen)
+      string(APPEND __build_type ": none given, profile's")
+    endif()
   endif()
   if(PX_ACTIVE_PRESET)
     px_log_status("Preset  -> ${PX_ACTIVE_PRESET} (${__build_type}, ${CMAKE_BINARY_DIR})")
@@ -129,6 +136,8 @@ macro(px_post_project)
   get_cmake_property(__px_vars_before_deps VARIABLES)
   include(${PROJECT_SOURCE_DIR}/cmake/deps.cmake OPTIONAL)
   get_cmake_property(__px_vars_after_deps VARIABLES)
+
+  __px_vendor_target()
 
   # After deps: own targets only.
   include(${__px_base_dir}/configs/defaults.cmake)
