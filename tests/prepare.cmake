@@ -1,8 +1,8 @@
 # cmake -D OUT=<dir> [-D "NAMES=<name>;..."] -P prepare.cmake
 # Lays each template project fixture (tests/fixtures/<name>/ with a projects/
 # dir) over a copy of the template, into OUT/<name>/: a project as a user
-# would have it, where px (the CLI) works. Its .env points px at this
-# checkout's framework. NAMES empty or ALL: every one. nested_px_tsan_lock also
+# would have it, where px (the CLI) works with PX_DIR=<this checkout>/framework
+# in the environment (printed). NAMES empty or ALL: every one. nested_px_tsan_lock also
 # brings the libs_with_deps copy it nests, and its lock repo.
 # Run again, it refreshes the copies: changed files only, removed ones go.
 cmake_minimum_required(VERSION 3.28)
@@ -47,17 +47,10 @@ foreach(name IN LISTS NAMES)
   list(JOIN instantiated "\n" content)
   file(WRITE "${manifest}" "${content}\n")
 
-  # Deps sources shared with the test driver, except template_example_project's:
-  # it patches deps differently.
-  set(env "PX_DIR=${repo}/framework\nCCACHE_DIR=${OUT}/ccache\n")
-  if(NOT name STREQUAL "template_example_project")
-    string(APPEND env "PX_DEPS_DIR=${repo}/tests/.deps\n")
-  endif()
-  file(CONFIGURE OUTPUT "${DEST}/.env" CONTENT "${env}" @ONLY)
-
   if(name STREQUAL "nested_px_tsan_lock")
     execute_process(COMMAND ${CMAKE_COMMAND} -D MODE=repo -D "DIR=${DEST}" -P "${CMAKE_CURRENT_LIST_DIR}/lock.cmake"
       COMMAND_ERROR_IS_FATAL ANY)
   endif()
   message(STATUS "${name}: ${DEST}")
 endforeach()
+message(STATUS "px (the CLI) in them: PX_DIR=${repo}/framework in the environment")

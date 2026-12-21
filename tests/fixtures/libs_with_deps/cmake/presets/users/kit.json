@@ -1,0 +1,12 @@
+{
+  "version": 8,
+  "include": ["../../../CMakePresets.json"],
+  "configurePresets": [
+    {
+      "name": "user_kit",
+      "inherits": "debug",
+      "description": "Test (px_cli_user_preset): a personal preset (px user), a configure entry only, as one per Qt or compiler.",
+      "cacheVariables": {"PX_DEPS_LOCK": "", "PX_WARNINGS_AS_ERRORS": "ON"}
+    }
+  ]
+}

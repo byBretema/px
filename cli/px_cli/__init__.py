@@ -103,18 +103,18 @@ def repo_key(url):
     return re.sub(r"(\.git)?/*$", "", url.removeprefix("git+"))
 
 
-def seed(root, loader):
+def seed(root, loader, setting=lambda name: os.environ.get(name, "")):
     """A project's first configure loads px from <deps>/px-v<version>, fetched
     there if missing (cmake/px/px.cmake). Installed from that tag of that repo,
     this px ships the same framework/: copied there, nothing is fetched, and
     plain `cmake --preset` finds it too."""
-    if os.environ.get("PX_DIR") or pinned(loader) != VERSION or not (FRAMEWORK / "pxConfig.cmake").is_file():
+    if pinned(loader) != VERSION or not (FRAMEWORK / "pxConfig.cmake").is_file():
         return
     installed = origin()
     if (installed.get("vcs_info", {}).get("requested_revision") != f"v{VERSION}"
-            or repo_key(installed.get("url", "")) != repo_key(repository(loader))):
+            or repo_key(installed.get("url", "")) != repo_key(repository(loader)) or setting("PX_DIR")):
         return
-    dest = Path(os.environ.get("PX_DEPS_DIR") or root / ".deps") / f"px-v{VERSION}"
+    dest = Path(root, setting("PX_DEPS_DIR") or ".deps") / f"px-v{VERSION}"
     if (dest / "framework/pxConfig.cmake").is_file():
         return
     # Beside it first: a configure never finds half a copy.
@@ -134,28 +134,39 @@ class Project:
             die("not in a px project: `px init` creates one")
         self.root = root
         self.loader = (root / "cmake/px/px.cmake").read_text()
-        self.load_env()
+        self._settings = {}
 
-    # Like a .env next to the CMakeLists (PX_DIR, CC, CXX...); the environment wins.
-    def load_env(self):
-        env = self.root / ".env"
-        if not env.is_file():
-            return
-        for line in env.read_text().splitlines():
-            m = re.match(r"\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$", line)
-            if m and not line.lstrip().startswith("#"):
-                value = m.group(2)
-                if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-                    value = value[1:-1]
-                os.environ.setdefault(m.group(1), value)
+    def setting(self, name):
+        """name as the configure of the chosen preset sees it: its
+        cacheVariables, else its environment, else this process's environment
+        (as cmake/px/px.cmake reads PX_DIR and PX_DEPS_DIR). CMake resolves the
+        preset (includes, inherits, macros): `cmake --preset <p> -N` prints it
+        without configuring."""
+        if self.preset not in self._settings:
+            out = subprocess.run(["cmake", "--preset", self.preset, "-N"], cwd=self.root,
+                                 capture_output=True, text=True).stdout
+            cache, env, section = {}, {}, None
+            for line in out.splitlines():
+                if line.startswith("Preset CMake variables:"):
+                    section = cache
+                elif line.startswith("Preset environment variables:"):
+                    section = env
+                elif section is not None and (m := re.match(r'^  ([^:=\s]+)(?::\w+)?="(.*)"$', line)):
+                    section[m.group(1)] = m.group(2)
+            self._settings[self.preset] = (cache, env)
+        cache, env = self._settings[self.preset]
+        for source in (cache, env, os.environ):
+            if source.get(name):
+                return source[name]
+        return ""
 
     # The px release this project is on; another major (minor in 0.x) runs
     # that release's px through uvx, as its commands may differ.
     def delegate(self, argv):
         version = pinned(self.loader)
-        if not version or os.environ.get("PX_DIR") or os.environ.get("PX_CLI_DELEGATED"):
+        if not version or os.environ.get("PX_CLI_DELEGATED"):
             return
-        if compat(version) == compat(VERSION) or compat(version) < (0, 5):
+        if compat(version) == compat(VERSION) or compat(version) < (0, 5) or self.setting("PX_DIR"):
             return
         uvx = shutil.which("uvx")
         if not uvx:
@@ -206,15 +217,15 @@ class Project:
         if (not always and self.preset == preset and build_dir and (Path(build_dir) / "CMakeCache.txt").is_file()
                 and not self.checks() and not self.fresh()):
             return
-        seed(self.root, self.loader)
+        seed(self.root, self.loader, self.setting)
         banner("CONFIG")
         call(["cmake", "-S", self.root, "--preset", self.preset, *self.checks(), *self.fresh()], cwd=self.root)
 
     def px_dir(self):
-        """px's framework dir: PX_DIR, else the one the last configure loaded
+        """px's framework dir: PX_DIR (the preset's or the environment's), else the one the last configure loaded
         (configuring first if needed: px may still have to be fetched)."""
-        if os.environ.get("PX_DIR"):
-            return Path(os.environ["PX_DIR"])
+        if self.setting("PX_DIR"):
+            return Path(self.setting("PX_DIR"))
         self.configure()
         return Path(self.active[2])
 
@@ -412,6 +423,60 @@ def cmd_upgrade(p, args, rest):
               + "".join(f"\n    {f}" for f in differ))
     major_minor = ".".join(VERSION.split(".")[:2])
     print(f"px: once the project builds with it, set px_pre_project(PX_VERSION {major_minor}) in CMakeLists.txt.")
+
+
+USER_PRESET = """{{
+  "version": 8,
+  "include": ["../../../CMakePresets.json"],
+  "configurePresets": [
+    {{
+      "name": "{name}",
+      "inherits": "debug",
+      "displayName": "{name} (Debug)",
+      "description": "{name}'s settings: cacheVariables (PX_DIR, CMAKE_PREFIX_PATH...), environment (CC, CXX...)",
+      "cacheVariables": {{}},
+      "environment": {{}}
+    }}
+  ]
+}}
+"""
+
+
+def cmd_user(p, args, rest):
+    """A personal preset file, committed (cmake/presets/users/<name>.json),
+    and this machine's CMakeUserPresets.json (ignored by git) including it:
+    one's settings follow them to every clone."""
+    name = args.name
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
+        die(f"a user name: letters, digits, '_', '-' or '.', got '{name}'")
+    if name in ("base", "debug", "profile", "release", "test-base"):
+        die(f"'{name}' is one of px's presets: name the file after you")
+    rel = f"cmake/presets/users/{name}.json"
+    file = p.root / rel
+    if file.is_file():
+        print(f"px: {rel} is there: kept")
+    else:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(USER_PRESET.format(name=name), encoding="utf-8")
+        print(f"px: wrote {rel}: your presets (inherit px's debug, profile, release); commit it")
+    stub = p.root / "CMakeUserPresets.json"
+    if stub.is_file():
+        try:
+            data = json.loads(stub.read_text(encoding="utf-8"))
+        except ValueError as e:
+            die(f"{stub} isn't JSON ({e}): add \"{rel}\" to its include list by hand")
+        if not isinstance(data, dict):
+            die(f"{stub} isn't a presets file: add \"{rel}\" to its include list by hand")
+    else:
+        data = {"version": 8}
+    include = data.setdefault("include", [])
+    if rel in include:
+        print("px: CMakeUserPresets.json already includes it")
+    else:
+        include.append(rel)
+        stub.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        print(f"px: CMakeUserPresets.json (this machine's, ignored by git) includes {rel}")
+    print(f"  px build --preset {name}   (or cmake --preset {name})")
 
 
 def cmd_set_remote(p, args, rest):
@@ -762,6 +827,8 @@ def parser():
         "compare the sources this build compiles with an old build's compile_commands.json").add_argument(
         "old", help="the old build's compile_commands.json")
     add("upgrade", cmd_upgrade, "update the project's cmake/px/ to this px's release (newer px: px self update)")
+    add("user", cmd_user, "personal presets: cmake/presets/users/<name>.json (committed), "
+        "included by this machine's CMakeUserPresets.json").add_argument("name", help="your name, as the file's")
     add("set-remote", cmd_set_remote, "set the project's git remote origin (added, or replaced)").add_argument("url")
     add("format", cmd_format, "clang-format over projects/ and tests/").add_argument(
         "--check", action="store_true", help="fail on unformatted files instead (what CI runs)")
@@ -815,8 +882,8 @@ def main():
             return
         p = Project(args)
         # upgrade moves the project to this px's release: never another px's;
-        # set-remote doesn't depend on the release.
-        if args.command not in ("upgrade", "set-remote"):
+        # set-remote and user don't depend on the release.
+        if args.command not in ("upgrade", "set-remote", "user"):
             p.delegate(sys.argv[1:])
         args.func(p, args, rest)
     except KeyboardInterrupt:

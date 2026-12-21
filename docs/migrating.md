@@ -153,7 +153,7 @@ names the function that failed.
 ## Build dirs
 
 One build dir per preset (`.build/debug`), so switching Qt version or
-compiler in it is a `--fresh` rebuild. A `CMakeUserPresets.json` entry per
-kit, inheriting `debug`, keeps one dir each, as an IDE's per-kit dirs do
-([Configuration](configuration.md)). IDEs that open `CMakePresets.json`
+compiler in it is a `--fresh` rebuild. A personal preset per kit
+(`px user <name>`), inheriting `debug`, keeps one dir each, as an IDE's
+per-kit dirs do ([Personal presets](configuration.md#personal-presets)). IDEs that open `CMakePresets.json`
 (Qt Creator, VS Code, CLion) share these dirs with `px`.

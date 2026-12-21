@@ -7,6 +7,9 @@ for its own minor and, from 0.10, the one before it.
 ## Unreleased
 
 Breaking:
+- `px` no longer reads a `.env` file: plain `cmake --preset` never did, so
+  the two could load different px dirs or compilers. Put those settings in
+  personal presets (below), or in the environment.
 - Compiled deps build with the project's build type (Debug deps in a Debug
   build), as with multi-config generators: no `NDEBUG` mismatch, and the
   debugger steps into them. `-D PX_DEPS_BUILD_TYPE=Release` keeps them
@@ -49,6 +52,14 @@ Breaking:
   line per followed option and a warning per kept one.
 
 New:
+- Personal presets: `px user <name>` writes `cmake/presets/users/<name>.json`
+  (committed, so your settings follow you to every clone; its presets inherit
+  px's) and this machine's `CMakeUserPresets.json` (ignored by git) that
+  includes it. The template has the `cmake/presets/users/` dir.
+- `px` reads `PX_DIR` and `PX_DEPS_DIR` as the chosen preset's configure sees
+  them (its `cacheVariables`, else its `environment`, else the environment),
+  so a px checkout set in a preset is the one `px` uses too, without
+  delegating to another release.
 - `PX_DEPS_MIRROR` (or `$PX_DEPS_MIRROR`): fetch deps from mirrors by URL
   prefix (`https://github.com/=https://git.corp/github/`); the deps dir,
   stamps and `deps.lock` keep the original URLs.

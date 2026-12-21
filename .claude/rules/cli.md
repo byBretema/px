@@ -17,11 +17,12 @@ paths:
 - `migrate-check <old compile_commands.json>` pairs the root `compile_commands.json`'s sources with an old build's by longest path tail (2+ parts when a name has several files, else listed as name-only matches; old sources under their CMake build dir skipped; a dir all on one side is one line (`by_dir`); stale copies, dropped sources; exit 1 on differences; `px_cli_migrate_check`, `fixtures/migrate_check`).
 - `list`: `<build>/px_targets.txt` of `active_preset`'s build dir (written by `__px_write_target_list` at the summary, top level only: `exe|lib|test <name> [<kind>]`), else the CMakeLists.txt text scan (`Project.names`/`tests`) with a note (`new_project_list`, `px_cli_list_one_file_tests`).
 - `docs [<topic>]` lists the shipped docs or prints `docs/<topic>.md` (outside projects too; `px_cli_docs*`).
+- `user <name>`: writes `cmake/presets/users/<name>.json` if missing (committed; includes `../../../CMakePresets.json`, a `<name>` preset inheriting `debug`; px's preset names refused) and adds it to the include list of this machine's `CMakeUserPresets.json` (ignored by git; created, or extended keeping its JSON), never delegated (`new_project_user`, `_build`: `PX_DIR` from the file, unset in the environment).
 - `set-remote <url>` adds or replaces the project repo's origin (refused inside an outer repo).
 - `self update [<v>]` reinstalls from the git repo it came from (`direct_url.json`): GitHub's `releases/latest` (published only after green CI; never downgrades), elsewhere the highest tag.
 - Other commands only trigger `cmake`/`ctest`/`utils/*.cmake` (`-k`; after `--`: build tool for `build`, ctest for `test`, program for `run`), run with the terminal (exit codes passed through).
 
 ## Behaviour
-- Finds the project root by `cmake/px/px.cmake`, reads `.env`.
-- `seed`: installed from `v<its version>` of the repo the project fetches px from (`direct_url.json`), `px init` and `configure` copy its `framework/` into `<PX_DEPS_DIR env or .deps>/px-v<version>` (project pinned to its version, no `PX_DIR`), so `px.cmake` fetches nothing (`new_project_seed_*`).
-- Another compat release than its own (major, minor in 0.x) re-runs through `uvx` unless `PX_DIR` or `upgrade`.
+- Finds the project root by `cmake/px/px.cmake`. No `.env`: `Project.setting(<name>)` reads `PX_DIR`/`PX_DEPS_DIR` as the chosen preset's configure sees them, from `cmake --preset <p> -N` (CMake resolves includes, inherits, macros): `cacheVariables`, else `environment`, else `os.environ` (delegation, `seed`, `px_dir`).
+- `seed`: installed from `v<its version>` of the repo the project fetches px from (`direct_url.json`), `px init` and `configure` copy its `framework/` into `<PX_DEPS_DIR (setting) or .deps>/px-v<version>` (project pinned to its version, no `PX_DIR` setting), so `px.cmake` fetches nothing (`new_project_seed_*`).
+- Another compat release than its own (major, minor in 0.x) re-runs through `uvx` unless a `PX_DIR` setting, `upgrade`, `set-remote` or `user`.

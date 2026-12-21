@@ -175,15 +175,17 @@ px_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
 
 ### vcpkg and Conan
 
-Both feed `find_package` through a toolchain file. Set it in a user preset
-(`CMakeUserPresets.json`, not committed) that inherits px's:
+Both feed `find_package` through a toolchain file. Set it in a preset that
+inherits px's: the project's `CMakePresets.json` when everyone uses it, else
+your [personal presets](configuration.md#personal-presets):
 
 ```json
 {
   "version": 8,
+  "include": ["../../../CMakePresets.json"],
   "configurePresets": [
     {
-      "name": "debug-vcpkg",
+      "name": "ana-vcpkg",
       "inherits": "debug",
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
     }
@@ -193,7 +195,7 @@ Both feed `find_package` through a toolchain file. Set it in a user preset
 
 Conan 2: `conan install . --output-folder=.build/conan --build=missing`, then
 `"toolchainFile": "${sourceDir}/.build/conan/conan_toolchain.cmake"`.
-`px build --preset debug-vcpkg`, and `px_find_dependency()` finds their
+`px build --preset ana-vcpkg`, and `px_find_dependency()` finds their
 packages. A package that's also a px dep stays one or the other: fetched
 with `px_import_dependency`, or found.
 
