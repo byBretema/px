@@ -640,7 +640,9 @@ function(__px_bundle_modules project)
       __px_module_subdir(${target} rel)
       set(dest "$<TARGET_BUNDLE_CONTENT_DIR:${exe}>/PlugIns/${rel}")
       set(stamp "${CMAKE_CURRENT_BINARY_DIR}/px_bundle/$<CONFIG>/${exe}/${target}.stamp")
-      add_custom_command(OUTPUT "${stamp}" DEPENDS ${target}
+      # The file as well: under Ninja Multi-Config cross-config builds the
+      # target name resolves to the build file's config, not the stamp's.
+      add_custom_command(OUTPUT "${stamp}" DEPENDS ${target} "$<TARGET_FILE:${target}>"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${dest}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${target}>" "${dest}"
         COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
