@@ -133,6 +133,10 @@ Changed:
   CMakeLists.txt text, and says so.
 
 Fixed:
+- `px` in a project on another px release runs that release's `px` from
+  the checkout its first configure fetched into `.deps/px-v<version>`, so it
+  works offline; `uvx`, which needs the network for a git tag, only without
+  one.
 - `px migrate-check`: a source at the same path in both builds (a project
   moved in place) pairs with itself; it was listed as only in the new build.
 - A dep's target is only taken from the dep itself: another dep's or the

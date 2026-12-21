@@ -92,6 +92,11 @@ if(uv_exe)
     PASS_REGULAR_EXPRESSION " migrating +Migrating a project\n")
   set_tests_properties(px_cli_docs PROPERTIES FIXTURES_REQUIRED px_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     PASS_REGULAR_EXPRESSION "^# Migrating a project\n")
+  # Pinned to another minor: that release's px from the project's checkout
+  # of it (.deps/px-v<x>), with no uvx (offline); without one, the uvx note.
+  add_test(NAME px_cli_delegate_offline COMMAND ${CMAKE_COMMAND} -D "PX_CLI=${px_cli}"
+    -D "DIR=${CMAKE_CURRENT_BINARY_DIR}/delegate_offline" -P "${CMAKE_CURRENT_SOURCE_DIR}/delegate_offline.cmake")
+  set_tests_properties(px_cli_delegate_offline PROPERTIES FIXTURES_REQUIRED px_cli)
   add_test(NAME px_cli_wheel COMMAND ${CMAKE_COMMAND} -D "UV=${uv_exe}" -D "REPO=${repo}"
     -D "OUT=${CMAKE_CURRENT_BINARY_DIR}/px_wheel" -P "${CMAKE_CURRENT_SOURCE_DIR}/wheel.cmake")
   # The fixture's CMakeUserPresets.json includes its personal preset file
