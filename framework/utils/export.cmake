@@ -75,6 +75,7 @@ function(px_setup_export)
     __px_bundles(bundles ${targets})
   endif()
   set(names "")
+  set(export_modules OFF)
   foreach(target IN LISTS targets)
     get_target_property(name ${target} EXPORT_NAME)
     if(NOT name)
@@ -95,12 +96,21 @@ function(px_setup_export)
       set(includes INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
       __px_install_headers(${target} ${prefix})
     endif()
+    # C++20 module units a lib exports: beside its headers, for consumers
+    # to build their own module files from (an exe's are its own).
+    set(modules "")
+    get_target_property(module_sets ${target} INTERFACE_CXX_MODULE_SETS)
+    if(module_sets AND prefix)
+      set(modules FILE_SET CXX_MODULES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix})
+      set(export_modules ON)
+    endif()
     install(TARGETS ${target}
       ${export}
       RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
       BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR}
       LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
       ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+      ${modules}
       ${includes})
   endforeach()
 
@@ -137,7 +147,11 @@ function(px_setup_export)
       install(TARGETS ${ns}_vendor EXPORT ${export_set})
     endif()
   endif()
-  install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest})
+  set(module_info "")
+  if(export_modules)
+    set(module_info CXX_MODULES_DIRECTORY cxx-modules)
+  endif()
+  install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest} ${module_info})
 
   set(content "@PACKAGE_INIT@\n\n")
   if(find_deps)

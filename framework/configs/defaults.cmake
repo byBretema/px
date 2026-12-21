@@ -21,7 +21,12 @@ if(PX_USE_LTO AND (__px_multi_config OR CMAKE_BUILD_TYPE MATCHES "^(Release|RelW
   endif()
 endif()
 
-set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+# C++20 module scanning costs a step per source: own targets scan only when
+# they have module units or link a lib that exports some (__px_cxx_modules,
+# at the end of configure). A project's own setting wins.
+if(NOT DEFINED CMAKE_CXX_SCAN_FOR_MODULES)
+  set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+endif()
 
 # Every px project of the build, outermost first (__px_check_duplicate_archives).
 set_property(GLOBAL APPEND PROPERTY __px_projects ${PROJECT_NAME})
