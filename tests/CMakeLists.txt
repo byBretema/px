@@ -337,6 +337,21 @@ set_tests_properties(warnings_late_plain_line PROPERTIES
   PASS_REGULAR_EXPRESSION "px warning: [^\n]*CMakeLists\\.txt sets PX_WARNINGS after px_post_project"
   FAIL_REGULAR_EXPRESSION "CMake Error|CMake Warning")
 # A dep's configure says only its errors, not its warnings (noisy_dep/).
+# Deps build as the project (_project), unless PX_DEPS_BUILD_TYPE (_option).
+foreach(case_args_regex
+    "project|-DCMAKE_BUILD_TYPE=Debug|Build type of deps -> the project's \\(Debug;.*fmt builds as: Debug\n"
+    "option|-DCMAKE_BUILD_TYPE=Debug,-DPX_DEPS_BUILD_TYPE=Release|Build type of deps -> Release \\(PX_DEPS_BUILD_TYPE\\).*fmt builds as: Release\n")
+  string(REPLACE "|" ";" case_args_regex "${case_args_regex}")
+  list(GET case_args_regex 0 case)
+  list(GET case_args_regex 1 args)
+  list(GET case_args_regex 2 regex)
+  string(REPLACE "," ";" args "${args}")
+  add_test(NAME deps_build_type_${case}
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B deps_build_type_${case} -G Ninja
+      -D CASE=deps_build_type ${args} -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+  set_tests_properties(deps_build_type_${case} PROPERTIES PASS_REGULAR_EXPRESSION "${regex}")
+endforeach()
+
 # PX_DEPS_MIRROR: a GITHUB dep fetched from a local mirror; its stamp (and
 # so the lock) keeps the github URL.
 set(mirror_bin "${CMAKE_CURRENT_BINARY_DIR}/deps_mirror")
@@ -428,7 +443,7 @@ foreach(case_regex
     "shared_plain|BUILD_SHARED_LIBS[ \n]+is[ \n]+set[ \n]+as[ \n]+a[ \n]+plain[ \n]+variable[ \n]+\\(OFF"
     "moc_header_only|Q_NAMESPACE[ \n]+in[ \n]+receiver\\.hpp"
     "system_dep|System[ \n]+->[ \n]+sysdep::alpha[ \n]+\\(sysdep[ \n]+1\\.4,.*Already[ \n]+found[ \n]+->[ \n]+sysdep::alpha.*config:[ \n]+find_dependency\\(sysdep[ \n]+1\\.2[ \n]+COMPONENTS[ \n]+alpha[ \n]+beta\\)"
-    "reimport|fmt::fmt-header-only\\):[ \n]+its[ \n]+repo[ \n]+is[ \n]+already[ \n]+configured,[ \n]+by[ \n]+the[ \n]+import[ \n]+of[ \n]+fmt::fmt,[ \n]+so[ \n]+this[ \n]+one's[ \n]+OPTIONS[ \n]+FMT_REIMPORT_PROBE=ON,[ \n]+BUILD_TYPE[ \n]+'Debug'[ \n]+\\(it[ \n]+builds[ \n]+as[ \n]+'Release'\\)[ \n]+can't[ \n]+apply.*Build[ \n]+files[ \n]+have"
+    "reimport|fmt::fmt-header-only\\):[ \n]+its[ \n]+repo[ \n]+is[ \n]+already[ \n]+configured,[ \n]+by[ \n]+the[ \n]+import[ \n]+of[ \n]+fmt::fmt,[ \n]+so[ \n]+this[ \n]+one's[ \n]+OPTIONS[ \n]+FMT_REIMPORT_PROBE=ON,[ \n]+BUILD_TYPE[ \n]+'Debug'[ \n]+\\(it[ \n]+builds[ \n]+as[ \n]+the[ \n]+project's\\)[ \n]+can't[ \n]+apply.*Build[ \n]+files[ \n]+have"
     "target_own|-> mydep::core  \\(target mydep_core\\).*linked: [^\n]*mydep_core>?\n"
     "target_none|mydep::missing\\):[ \n]+the[ \n]+dep[ \n]+defines[ \n]+none[ \n]+of[ \n]+mydep::missing,[ \n]+missing,[ \n]+mydep_missing,[ \n]+mydep::mydep,[ \n]+mydep,.*Its[ \n]+library[ \n]+targets:[ \n]+mydep_core,[ \n]+mydep_extra\\..*-> mydep::missing  \\(headers only\\)"
     "system_missing|nopkg[ \n]+not[ \n]+found\\.[ \n]+Install[ \n]+it"

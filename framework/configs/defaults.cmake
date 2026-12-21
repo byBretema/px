@@ -6,7 +6,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
-# No CMAKE_DEBUG_POSTFIX: deps build as PX_DEPS_BUILD_TYPE, so names would mismatch.
+# No CMAKE_DEBUG_POSTFIX: a dep may build as another type (PX_DEPS_BUILD_TYPE, BUILD_TYPE), so names would mismatch.
 
 # LTO in Release and RelWithDebInfo: px_make_* sets it on or off on each own
 # target, so targets others make (Qt's resource objects) never inherit it.

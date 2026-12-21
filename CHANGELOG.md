@@ -7,6 +7,11 @@ for its own minor and, from 0.10, the one before it.
 ## Unreleased
 
 Breaking:
+- Compiled deps build with the project's build type (Debug deps in a Debug
+  build), as with multi-config generators: no `NDEBUG` mismatch, and the
+  debugger steps into them. `-D PX_DEPS_BUILD_TYPE=Release` keeps them
+  Release; an existing build dir still on the old default follows it, with
+  a warning.
 - `vendor/` is no longer on every target's include path: it is the target
   `<project>::vendor`, listed by the targets that include it (`DEPS`, or
   `PRIVATE_DEPS` for a lib whose headers don't), as a system include. An
@@ -53,9 +58,9 @@ New:
   get its `find_dependency()` in their package config (no
   `px_setup_export(PACKAGES)` needed). docs/dependencies.md "System
   packages" also shows the vcpkg and Conan user presets.
-- docs/dependencies.md: what Release deps mean under a Debug or sanitizer
-  build (headers that change with `NDEBUG`, TSan and MSan reports, stepping
-  into a dep) and `BUILD_TYPE` for one dep.
+- docs/dependencies.md "Deps build as your project": what Release deps
+  cost under a Debug build (headers that change with `NDEBUG`, stepping
+  into a dep), and what sanitizers miss in deps (TSan and MSan reports).
 - ASan on MSVC keeps the STL's container annotations (container overflows
   in own code are reported): deps, and whatever links a lib, build with
   them too, instead of annotations being off for everything.
