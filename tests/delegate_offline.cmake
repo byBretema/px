@@ -18,19 +18,26 @@ file(WRITE "${checkout}/cli/px_cli/__init__.py"
 unset(ENV{PX_DIR})
 unset(ENV{PX_DEPS_DIR})
 unset(ENV{PX_CLI_DELEGATED})
-# No uvx on PATH: the checkout must be enough.
-get_filename_component(cmake_dir "${CMAKE_COMMAND}" DIRECTORY)
-set(ENV{PATH} "${cmake_dir}")
+# A stand-in uvx first on PATH (one may sit beside cmake: Homebrew).
+set(bin "${DIR}/bin")
+if(WIN32)
+  file(WRITE "${bin}/uvx.cmd" "@echo uvx %*\r\n@exit /b 4\r\n")
+  set(ENV{PATH} "${bin};$ENV{PATH}")
+else()
+  file(WRITE "${bin}/uvx" "#!/bin/sh\necho uvx \"$@\"\nexit 4\n")
+  file(CHMOD "${bin}/uvx" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+  set(ENV{PATH} "${bin}:$ENV{PATH}")
+endif()
 execute_process(COMMAND "${PX_CLI}" build --preset debug WORKING_DIRECTORY "${DIR}"
   OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 3 OR NOT out MATCHES "px ${version} from the checkout: build --preset debug 1")
   message(FATAL_ERROR "expected the checkout's px (exit 3), got ${rc}:\n${out}\n${err}")
 endif()
-# A copy seed made (framework/ only) is no checkout: px says uvx is needed.
+# A copy seed made (framework/ only) is no checkout: uvx runs that release.
 file(REMOVE_RECURSE "${checkout}/cli")
 execute_process(COMMAND "${PX_CLI}" build --preset debug WORKING_DIRECTORY "${DIR}"
   OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
-if(NOT err MATCHES "this project is on px ${version}.*uvx")
-  message(FATAL_ERROR "expected the uvx note without a checkout, got ${rc}:\n${out}\n${err}")
+if(NOT rc EQUAL 4 OR NOT out MATCHES "uvx --from git\\+[^ ]+@v${version} px build --preset debug")
+  message(FATAL_ERROR "expected uvx without a checkout (exit 4), got ${rc}:\n${out}\n${err}")
 endif()
-message(STATUS "delegated to the checkout, offline")
+message(STATUS "delegated to the checkout, offline, else to uvx")
