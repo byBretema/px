@@ -7,7 +7,8 @@ Presets are the build types: `debug`, `profile` (RelWithDebInfo) and
 `--preset <name>`); `px` then remembers the last configured preset. The build goes to `.build/<preset>/`.
 Plain `cmake -B build` with no `CMAKE_BUILD_TYPE` gets RelWithDebInfo, as
 `profile`: optimised, with debug info for crash stack traces (a top-level
-px project only; a parent's choice, even empty, is left alone).
+px project only; a parent's choice, even empty, is left alone). With MSVC
+and clang-cl, CMake itself picks Debug there, which px keeps.
 
 Checks are options on top of any preset: sanitizers, warnings as errors, the
 warning level.
