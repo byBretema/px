@@ -51,6 +51,8 @@ if(NOT __lock_set)
   endif()
   set(__lock_lines "")
   if(PX_DEPS_LOCK AND EXISTS "${PX_DEPS_LOCK}")
+    # A pull that changes it reconfigures (the build fetches the new commits).
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PX_DEPS_LOCK}")
     file(STRINGS "${PX_DEPS_LOCK}" __lock_lines REGEX "^[^#]")
     # No format line: written before formats (0.1.x), the same as 1.
     list(FILTER __lock_lines EXCLUDE REGEX "^format ")
@@ -699,6 +701,8 @@ function(__px_sync_source out qualified ns url tag patch fetch_id src)
   # The URL, not just fetch_id: that drops the host (github vs gitlab org/repo).
   set(stamp "${url}@${tag}")
   if(patch)
+    # An edited patch reconfigures, which re-fetches and applies it.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patch})
     set(hashes "")
     foreach(patch_file IN LISTS patch)
       file(SHA1 "${patch_file}" hash)

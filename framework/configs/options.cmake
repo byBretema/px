@@ -6,9 +6,19 @@
 # normal variable shadows the cache entry of its name. A later change of the
 # default (the project's, or px's own) reaches a build dir still holding the
 # old one; a value set by -D or a flag stays, warned once.
+#
+# A nested px project (a parent px project configured first) shares the
+# parent's cache: its options are the tree's. Its own default neither seeds
+# nor moves them (each would undo the other every configure); one that
+# differs is logged.
 macro(__px_option name type default doc)
   set(__px_default "${default}")
-  if(DEFINED CACHE{${name}})
+  if(__px_nested_options AND DEFINED CACHE{${name}})
+    if(DEFINED ${name} AND NOT "${${name}}" STREQUAL "$CACHE{${name}}")
+      list(APPEND __px_nested_differ "${name} ${${name}}")
+    endif()
+    unset(${name})
+  elseif(DEFINED CACHE{${name}})
     # A probe in the cache: a normal variable still reads its own (CMP0126).
     set(__px_cached "$CACHE{${name}}")
     set(${name} __px_probe CACHE ${type} "${doc}" FORCE)
@@ -21,9 +31,11 @@ macro(__px_option name type default doc)
   elseif(DEFINED ${name})
     set(__px_default "${${name}}")
   endif()
-  set(__px_default_${name} "${__px_default}" CACHE INTERNAL "")
-  unset(${name})
-  set(${name} "${__px_default}" CACHE ${type} "${doc}")
+  if(NOT (__px_nested_options AND DEFINED CACHE{${name}}))
+    set(__px_default_${name} "${__px_default}" CACHE INTERNAL "")
+    unset(${name})
+    set(${name} "${__px_default}" CACHE ${type} "${doc}")
+  endif()
   set_property(GLOBAL APPEND PROPERTY __px_options ${name})
 endmacro()
 
@@ -89,6 +101,9 @@ function(__px_late_options)
 endfunction()
 cmake_language(DEFER CALL __px_late_options)
 
+get_property(__px_nested_options GLOBAL PROPERTY __px_projects)
+set(__px_nested_differ "")
+
 __px_option(PX_USE_COMPILE_COMMANDS BOOL ON  "compile_commands.json at the root")
 __px_option(PX_USE_CLANG_TIDY       BOOL OFF "clang-tidy on own targets")
 __px_option(PX_USE_PCH              BOOL OFF "Precompiled headers of targets with PCH (cold builds: CI)")
@@ -131,7 +146,14 @@ endif()
 
 
 set_property(CACHE PX_DEPS_BUILD_TYPE PROPERTY STRINGS Debug Release RelWithDebInfo MinSizeRel)
-__px_report_option_changes()
+if(__px_nested_options)
+  if(__px_nested_differ)
+    list(JOIN __px_nested_differ ", " __px_nested_differ)
+    px_log_status("Options -> the parent px project's, not this one's defaults (${__px_nested_differ})")
+  endif()
+else()
+  __px_report_option_changes()
+endif()
 
 # Checks requested (-D, or px's --strict/--asan/...). They stay in the cache
 # until set again; sanitizers.cmake rejects bad combinations.

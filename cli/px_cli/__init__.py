@@ -19,12 +19,13 @@ from typing import NoReturn
 
 VERSION = distribution("px-cli").version
 UPSTREAM = "https://github.com/byBretema/px.git"
-# template/, docs/, framework/ and CHANGELOG.md, copied into the package when
+# template/, docs/, framework/, CHANGELOG.md and README.md, copied into the package when
 # it's built (pyproject.toml); an editable install uses the checkout's.
 HERE = Path(__file__).parent
 SHIPPED = HERE if (HERE / "template").is_dir() else HERE.parents[1]
 TEMPLATE = SHIPPED / "template"
 DOCS = SHIPPED / "docs"
+README = SHIPPED / "README.md"
 FRAMEWORK = SHIPPED / "framework"
 # Source files px globs (framework/utils/sources.cmake): .mm/.m on macOS only.
 SOURCE_SUFFIXES = (".cpp", ".cc", ".cxx", ".c") + ((".mm", ".m") if sys.platform == "darwin" else ())
@@ -53,6 +54,29 @@ def die(msg) -> NoReturn:
 
 def banner(title):
     print(f"\n{'- ' * 16}[ {title} ]{' -' * 16}\n", flush=True)
+
+
+def windows_compiler_hint():
+    """Windows without VS's compiler environment: Ninja finds no cl (CMake's
+    own error doesn't say why). A note, not an error: a preset may name a
+    compiler of its own."""
+    if sys.platform != "win32" or os.environ.get("VSCMD_VER") or os.environ.get("CXX"):
+        return
+    if any(shutil.which(c) for c in ("cl", "clang-cl", "clang++", "g++")):
+        return
+    print("px: no C++ compiler on PATH: run px from a Developer PowerShell (or Developer Command Prompt) "
+          "for VS, or after vcvarsall.bat x64", file=sys.stderr)
+
+
+def remove_tree(path):
+    """shutil.rmtree, read-only files too (git's objects on Windows)."""
+    def writable(func, failed, _exc):
+        os.chmod(failed, 0o700)
+        func(failed)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=writable)
+    else:
+        shutil.rmtree(path, onerror=writable)
 
 
 def call(cmd, cwd=None):
@@ -244,6 +268,7 @@ class Project:
                 and not self.checks() and not self.fresh()):
             return
         seed(self.root, self.loader, self.setting)
+        windows_compiler_hint()
         banner("CONFIG")
         call(["cmake", "-S", self.root, "--preset", self.preset, *self.checks(), *self.fresh()], cwd=self.root)
 
@@ -279,7 +304,7 @@ class Project:
         if getattr(self.args, "clean_first", False):
             cmd.append("--clean-first")
         if targets:
-            cmd += ["--target", *targets]
+            cmd += ["--target", *self.resolve(targets)]
         native = [*self.keep_going(), *native]
         if native:
             cmd += ["--", *native]
@@ -306,6 +331,16 @@ class Project:
         if not listed or not listed.is_file():
             return None
         return [line.split(maxsplit=3) for line in listed.read_text().splitlines() if line.strip()]
+
+    def resolve(self, names):
+        """Names as px list shows them, as CMake targets: a lib's (util is
+        myproj_util), a one-file test's without its test_ prefix (geo is
+        test_geo). Others (install, a CMake target) pass as given."""
+        rows = self.target_rows() or []
+        known = {r[1]: r[1] for r in rows if r[0] in ("exe", "test", "legacy")}
+        known.update({r[1]: r[3] if len(r) > 3 else r[1] for r in rows if r[0] == "lib"})
+        tests = {r[1] for r in rows if r[0] == "test"}
+        return [known.get(n) or (f"test_{n}" if f"test_{n}" in tests else n) for n in names]
 
     def legacy(self):
         """px_add_legacy targets, in the order to convert them in: '<name> (<kind>, <dir>)'."""
@@ -380,12 +415,16 @@ def cmd_run(p, args, rest):
 
 
 def cmd_test(p, args, rest):
+    p.configure()
+    args.tests = p.resolve(args.tests)
     p.build(args.tests)
     print()
     cmd = ["ctest", *p.target("test"), *rest]
     # As px's test presets (test-base).
     if cmd[1] == "--test-dir":
-        cmd[3:3] = ["--output-on-failure", "-j", "8"]
+        cmd[3:3] = ["--output-on-failure", "-j", p.jobs()]
+    elif getattr(args, "jobs", None):
+        cmd[3:3] = ["-j", p.jobs()]
     if args.tests:
         cmd += ["-R", f"^({'|'.join(args.tests)})$"]
     proc = subprocess.Popen(cmd, cwd=p.root, stdout=subprocess.PIPE, text=True, errors="replace")
@@ -422,7 +461,7 @@ def cmd_clean(p, args, rest):
     for rel in paths:
         path = p.root / rel
         if path.is_dir() and not path.is_symlink():
-            shutil.rmtree(path)
+            remove_tree(path)
         elif path.exists() or path.is_symlink():
             path.unlink()
 
@@ -438,7 +477,7 @@ def cmd_upgrade(p, args, rest):
     # them): cmake/px_<old>.bak/, git-ignored by the template's *.bak.
     backup = p.root / f"cmake/px_{current}.bak"
     if backup.exists():
-        shutil.rmtree(backup)
+        remove_tree(backup)
     shutil.move(p.root / "cmake/px", backup)
     shutil.copytree(TEMPLATE / "cmake/px", p.root / "cmake/px")
 
@@ -476,6 +515,12 @@ USER_PRESET = """{{
       "cacheVariables": {{}},
       "environment": {{}}
     }}
+  ],
+  "buildPresets": [
+    {{"name": "{name}", "configurePreset": "{name}"}}
+  ],
+  "testPresets": [
+    {{"name": "{name}", "configurePreset": "{name}", "inherits": ["test-base"]}}
   ]
 }}
 """
@@ -684,10 +729,14 @@ def cmd_migrate_check(p, args, rest):
 
 def cmd_docs(args):
     """This px's own docs: offline, and of the installed release."""
-    topics = {doc.stem: doc for doc in sorted(DOCS.glob("*.md"))}
+    # The README's quick start first, as `start`.
+    topics = {"start": README} if README.is_file() else {}
+    topics.update({doc.stem: doc for doc in sorted(DOCS.glob("*.md"))})
     if not args.topic:
         for name, doc in topics.items():
             title = next((line[2:] for line in doc.read_text(encoding="utf-8").splitlines() if line.startswith("# ")), "")
+            if doc == README:
+                title = "Quick start (the README)"
             print(f"  {name:<16}{title}")
         return
     if args.topic not in topics:
@@ -720,7 +769,7 @@ def cmd_init(args):
         if current and numbers(current) > numbers(VERSION):
             die(f"{dest}'s cmake/px/ is px {current}, newer than this px ({VERSION}): `px self update` first")
     if (dest / "cmake/px").is_dir():
-        shutil.rmtree(dest / "cmake/px")
+        remove_tree(dest / "cmake/px")
 
     # The dir's own files win: merging them (.gitignore, a CMakeLists.txt) is the user's call.
     kept = []
@@ -742,6 +791,16 @@ def cmd_init(args):
             root = f.read()
         with open(dest / "CMakeLists.txt", "w", encoding="utf-8", newline="") as f:
             f.write(re.sub(r"project\(myproj( |\))", rf"project({name}\1", root))
+    # Kept files px needs a part of: that part added, the rest left as it is.
+    if ".gitignore" in kept:
+        merge_gitignore(dest / ".gitignore")
+        kept.remove(".gitignore")
+    if "CMakePresets.json" in kept and merge_presets(dest / "CMakePresets.json"):
+        kept.remove("CMakePresets.json")
+    own_root = "CMakeLists.txt" in kept and "px_post_project(" not in (dest / "CMakeLists.txt").read_text(
+        encoding="utf-8", errors="replace")
+    if own_root:
+        kept.remove("CMakeLists.txt")
     if kept:
         print(f"px: kept the dir's own {', '.join(kept)}: merge in the template's by hand ({TEMPLATE})")
 
@@ -749,12 +808,67 @@ def cmd_init(args):
     inside = subprocess.run([git_exe, "-C", dest, "rev-parse", "--is-inside-work-tree"], capture_output=True)
     if inside.returncode:
         call([git_exe, "init", "-q", dest])
+        # main, as the template's CI runs on (git's own default may be master;
+        # `init -b` needs git 2.28).
+        call([git_exe, "-C", dest, "symbolic-ref", "HEAD", "refs/heads/main"])
     # Before any configure: an IDE's (plain cmake) finds px offline too.
     seed(dest, loader.read_text(encoding="utf-8", errors="replace"))
+    if own_root:
+        # Its CMakeLists.txt isn't px's yet: px new/run would fail.
+        print(f"Added px v{VERSION} to {dest}. Its CMakeLists.txt is its own: px builds once it loads px "
+              f"(as {TEMPLATE / 'CMakeLists.txt'}); `px docs migrating` moves a project over, "
+              "px_add_legacy() a dir at a time.")
+        return
     print(f"Created {name} (px v{VERSION}) in {dest}. Next:")
     if args.name:
         print(f"  cd {args.name}")
     print(f"  px new {name}\n  px run {name}")
+
+
+# .gitignore lines px needs: its dirs and per-machine files.
+PX_IGNORES = (".build/", ".install/", ".deps/", ".cache/", "/compile_commands.json", "CMakeUserPresets.json")
+
+
+def merge_gitignore(path):
+    """Appends the px lines a project's own .gitignore lacks."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    have = {line.strip() for line in text.splitlines()}
+    missing = [line for line in PX_IGNORES if line not in have and line.lstrip("/") not in have]
+    if not missing:
+        return
+    block = "\n# px (px init)\n" + "".join(f"{line}\n" for line in missing)
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        f.write(("" if text.endswith("\n") or not text else "\n") + block)
+    print(f"px: added to .gitignore: {' '.join(missing)}")
+
+
+def merge_presets(path):
+    """Includes px's presets in a project's own CMakePresets.json; False when
+    it can't (not JSON, or a preset of px's names): said, left as it is."""
+    rel = "cmake/px/presets.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        print(f"px: CMakePresets.json isn't a presets file: include \"{rel}\" in it by hand")
+        return False
+    include = data.get("include", [])
+    if rel in include:
+        return True
+    px_names = {"base", "test-base", "debug", "profile", "release"}
+    names = {p.get("name") for kind in ("configurePresets", "buildPresets", "testPresets", "workflowPresets")
+             for p in data.get(kind, []) if isinstance(p, dict)}
+    if names & px_names:
+        print(f"px: CMakePresets.json has presets named as px's ({', '.join(sorted(names & px_names))}): "
+              f"rename them, then include \"{rel}\"")
+        return False
+    data["include"] = [rel, *include]
+    # include needs version 4; px's own presets are 8.
+    data["version"] = max(int(data.get("version", 0)), 8)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    print(f"px: CMakePresets.json includes {rel} (px's debug, profile, release)")
+    return True
 
 
 def cmd_self_update(args):
@@ -917,7 +1031,14 @@ def main():
         close = difflib.get_close_matches(command, commands, n=1)
         hint = f"did you mean `px {close[0]}`? " if close else ""
         die(f"no command '{command}': {hint}(px -h lists them)")
-    args = top.parse_args(argv)
+    args, extra = top.parse_known_args(argv)
+    if extra:
+        hint = ""
+        if args.command in ("run", "test", "build"):
+            whose = {"run": "the program's", "test": "ctest's", "build": "the build tool's"}[args.command]
+            given = [a for a in argv if a not in extra]
+            hint = f": {whose} go after `--` (px {' '.join(given)} -- {' '.join(extra)})"
+        die(f"unknown args for `px {args.command}` {' '.join(extra)}{hint}")
     if rest and args.command not in ("build", "run", "test"):
         die(f"`--` args are for `px build`, `px run` and `px test` only, got them for `px {args.command}`")
     os.environ.setdefault("NINJA_STATUS", "[%p] ")

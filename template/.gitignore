@@ -5,8 +5,9 @@
 .install/
 .deps/
 .cache/
-build/
-compile_commands.json
+# Root only: projects/build/ or a lib named env is source.
+/build/
+/compile_commands.json
 # Personal presets (CMake reads it next to CMakePresets.json).
 CMakeUserPresets.json
 
@@ -31,9 +32,9 @@ __pycache__/
 *$py.class
 
 # Virtual Environments & Packages
-venv/
-.venv/
-env/
+/venv/
+/.venv/
+/env/
 .env
 pip-log.txt
 pip-delete-this-directory.txt

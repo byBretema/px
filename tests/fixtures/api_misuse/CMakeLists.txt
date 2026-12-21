@@ -152,6 +152,13 @@ elseif(CASE STREQUAL "duplicate_nested")
   add_subdirectory(dup/state)
   add_subdirectory(dup/a)
   add_subdirectory(dup_nested)
+elseif(CASE STREQUAL "nested_options")
+  # The nested px project (dup_nested/) sets PX_USE_LTO OFF, the tree's is ON.
+  px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 11.1.4 INCLUDE_DIR include OPTIONS FMT_TEST=OFF)
+  add_subdirectory(dup_nested)
+  if(NOT "$CACHE{PX_USE_LTO}" OR NOT "$CACHE{__px_default_PX_USE_LTO}")
+    px_log_fatal("the nested project's PX_USE_LTO default reached the cache")
+  endif()
 elseif(CASE STREQUAL "legacy_interface")
   # An installed legacy lib whose include dir is in the source tree.
   px_add_legacy(legacy_bad INSTALL)

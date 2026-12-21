@@ -13,8 +13,53 @@ Breaking:
   worktrees miss each other's objects unless set up as
   `docs/configuration.md` "Sharing the cache across worktrees" says
   (ccache's own `base_dir`, a prefix map in a personal preset).
+- An installed px is used only for the project's own minor:
+  `find_package(px <version>...<next minor>)`, so `PX_GIT_TAG` pins it and
+  CI and every machine run the same px (a newer one installed is skipped,
+  the tagged one fetched). From the template's `cmake/px/` (`px upgrade`).
+- The installed package accepts `find_package(<project> <version>)` of the
+  same major only (`SameMajorVersion`; was any newer):
+  `px_setup_export(COMPATIBILITY <mode>)` picks another.
+- A nested px project's option defaults (its `set()` before
+  `px_post_project()`) no longer reach the shared cache: the tree's options
+  are the parent px project's, and a differing default is logged
+  (`Options ->`), not fought over every configure with a warning.
+
+Added:
+- A nested px project installs its runtime (SHARED and MODULE libs, and the
+  SHARED deps they link) for the parent's install: no headers or package.
+- `px build <lib>` and `px test <name>` take the names `px list` shows (`util`
+  for `myproj_util`, `geo` for `test_geo`).
+- `px docs start`: the README's quick start.
+- `px user` writes a build and a test preset with the configure one, so plain
+  `cmake --build --preset <name>` and `ctest --preset <name>` work.
+- `px init --force` in an existing project adds px's lines to its
+  `.gitignore` and px's presets to its `CMakePresets.json`, and with a
+  CMakeLists.txt of its own points to `px docs migrating` instead of `px run`.
+- With MSVC or clang-cl and a compiler cache, debug info goes in the objects
+  (`/Z7`, unless `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT` is set): `/Zi`'s
+  shared PDB made every compile uncacheable.
 
 Fixed:
+- Editing a dep's PATCH file or `cmake/deps.lock` reconfigures, so a pull
+  that changes them builds the new dep sources.
+- `_FORTIFY_SOURCE=3` only where the toolchain takes it without a warning,
+  else 2: GCC before 12 with glibc 2.34+ (Ubuntu 22.04) warned per file,
+  fatal with `--strict`.
+- `px init` makes the repo on `main`, the branch the template's CI runs on,
+  whatever git's default.
+- The template's `.gitignore` ignores `build/`, `env/`, `venv/` and
+  `compile_commands.json` at the root only, not a `projects/env/`. Its
+  `.clang-tidy` header filter leaves out `.build/` and `.deps/` of a
+  checkout under a dir named `projects/`. Existing projects: copy both from
+  the template.
+- CPack settings a project sets (`CPACK_SOURCE_GENERATOR`,
+  `CPACK_PACKAGE_DIRECTORY`, `CPACK_SOURCE_IGNORE_FILES`) are kept; the
+  source package leaves out `build/` at the root only.
+- `px clean --deps` removes git's read-only files (Windows).
+- `px test -j <n>` reaches ctest; `px run app --foo` says the program's args
+  go after `--`; on Windows without the compiler environment, `px` says to
+  use a Developer PowerShell or Command Prompt.
 - `add_test()` under `projects/` reaches ctest: testing is on from the end of
   `px_post_project()` (top-level project; deps' tests stay out), so a
   `px_add_legacy` dir keeps its tests. In a `px_make_*` dir it is warned:
