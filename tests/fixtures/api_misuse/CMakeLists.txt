@@ -184,6 +184,12 @@ elseif(CASE MATCHES "^system_")
   elseif(CASE STREQUAL "system_no_target")
     px_find_dependency(sysdep::gamma COMPONENTS alpha)
   endif()
+elseif(CASE STREQUAL "deps_build_type")
+  # The build type fmt's own directory sees (deps_build_type_*).
+  px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 11.1.4 INCLUDE_DIR include OPTIONS FMT_TEST=OFF)
+  px_dep_source_dir(fmt::fmt fmt_src)
+  get_directory_property(fmt_type DIRECTORY "${fmt_src}" DEFINITION CMAKE_BUILD_TYPE)
+  message(STATUS "fmt builds as: ${fmt_type}")
 elseif(CASE STREQUAL "reimport")
   # fmt's repo again, for another of its targets: its OPTIONS and BUILD_TYPE
   # can't apply (a warning), and don't reach the cache; the same OPTIONS

@@ -10,7 +10,7 @@
 #                    never sees them (ABI switches go in OPTIONS)
 #   PATCH            .patch/.diff files or CMake scripts (PX_DEP_SOURCE_DIR:
 #                    the checkout), applied in order; see cmake/patches/README.md
-#   BUILD_TYPE       overrides PX_DEPS_BUILD_TYPE
+#   BUILD_TYPE       overrides PX_DEPS_BUILD_TYPE (empty: the project's)
 #   COMPILERS        minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   PACKAGE          find_package name, when it isn't <ns>
 #   INSTALL_HEADERS  px installs the INCLUDE_DIR headers instead of the dep's own
@@ -563,7 +563,10 @@ function(__px_check_reimport qualified fetch_id options build_type)
     list(APPEND ignored "OPTIONS ${extra}")
   endif()
   if(build_type AND NOT build_type STREQUAL first_build_type)
-    list(APPEND ignored "BUILD_TYPE '${build_type}' (it builds as '${first_build_type}')")
+    if(first_build_type STREQUAL "")
+      set(first_build_type "the project's")
+    endif()
+    list(APPEND ignored "BUILD_TYPE '${build_type}' (it builds as ${first_build_type})")
   endif()
   if(ignored)
     list(JOIN ignored ", " ignored)
