@@ -1,7 +1,13 @@
 # ccache (PX_USE_CCACHE), a default: a compiler launcher the project, the
 # toolchain, -D or the environment (CMAKE_<LANG>_COMPILER_LAUNCHER) set wins,
 # per language (sccache, distcc). ccache keeps its own cache dir and config
-# (CCACHE_DIR, ccache.conf).
+# (CCACHE_DIR, ccache.conf), so worktrees and clones of a project share it:
+# paths under the top source dir are hashed relative to it (base_dir, unless
+# ccache's config sets one) and mapped to "." in debug info (own targets and
+# deps), so an object built in one worktree is a hit in another. Debuggers
+# then find sources relative to their working directory (the worktree root).
+# Not with coverage, whose tools read those paths. Settings on ccache's
+# command line need ccache 4.8+.
 
 set(__ccache_langs "")
 set(__ccache_user "")
@@ -45,7 +51,26 @@ if(PX_USE_CCACHE AND __ccache_langs)
     if(NOT __ccache_dir)
       set(__ccache_dir "ccache's own")
     endif()
-    if(PX_USE_PCH)
+    execute_process(COMMAND "${__ccache_found}" --version OUTPUT_VARIABLE __ccache_version ERROR_QUIET)
+    string(REGEX MATCH "[0-9]+\\.[0-9]+(\\.[0-9]+)?" __ccache_version "${__ccache_version}")
+    set(__ccache_shared "")
+    if(__ccache_version VERSION_LESS 4.8)
+      set(__ccache_shared ", ccache ${__ccache_version}: worktrees miss each other's objects (4.8+ shares them)")
+    elseif(PX_ENABLE_COVERAGE)
+      set(__ccache_shared ", absolute paths for coverage: worktrees miss each other's objects")
+    else()
+      execute_process(COMMAND "${__ccache_found}" --get-config base_dir
+        OUTPUT_VARIABLE __ccache_base OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+      if(__ccache_base STREQUAL "")
+        set(__ccache_base "${CMAKE_SOURCE_DIR}")
+        list(APPEND __ccache_args "base_dir=${__ccache_base}")
+      endif()
+      if(NOT MSVC)
+        add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:-fdebug-prefix-map=${CMAKE_SOURCE_DIR}=.>")
+      endif()
+      set(__ccache_shared ", worktrees share it: base_dir ${__ccache_base}")
+    endif()
+    if(PX_USE_PCH AND __ccache_version VERSION_GREATER_EQUAL 4.8)
       list(APPEND __ccache_args "sloppiness=pch_defines,time_macros,include_file_mtime,include_file_ctime")
     endif()
     set(__px_ccache_launcher "${__ccache_found}" ${__ccache_args})
@@ -56,7 +81,7 @@ if(PX_USE_CCACHE AND __ccache_langs)
       set(__px_ccache ON)
     endif()
     list(JOIN __ccache_langs ", " __ccache_langs)
-    px_log_status("ccache: enabled for ${__ccache_langs} (${__ccache_found}, cache dir: ${__ccache_dir})")
+    px_log_status("ccache: enabled for ${__ccache_langs} (${__ccache_found}, cache dir: ${__ccache_dir})${__ccache_shared}")
   else()
     px_log_status("ccache: not found")
   endif()
