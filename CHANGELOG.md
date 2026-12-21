@@ -43,6 +43,9 @@ Breaking:
   line per followed option and a warning per kept one.
 
 New:
+- ASan on MSVC keeps the STL's container annotations (container overflows
+  in own code are reported): deps, and whatever links a lib, build with
+  them too, instead of annotations being off for everything.
 - Installing or packaging a build with a sanitizer on warns: its libs bring
   the sanitizer runtime and flags to whatever links them.
 - `px upgrade` keeps the replaced `cmake/px/` in `cmake/px_<old>.bak/`.

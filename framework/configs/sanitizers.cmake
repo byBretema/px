@@ -130,11 +130,12 @@ function(__px_setup_sanitizers project_name)
       if(NOT CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
         set_target_properties(${project_name} PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
       endif()
-      # The STL's container annotations must match in every object, and deps
-      # build without ASan (LNK2038 'annotate_string'): off, and on whatever
-      # links a lib.
-      target_compile_definitions(${project_name} ${scope} _DISABLE_STL_ANNOTATIONS
-        _DISABLE_STRING_ANNOTATION _DISABLE_VECTOR_ANNOTATION _DISABLE_OPTIONAL_ANNOTATION)
+      # The STL's container annotations stay on: deps, built without ASan,
+      # get them too (__px_quiet_dep), as does whatever links a lib (a plain
+      # parent, an installed lib's consumer), so every object matches.
+      if(NOT type STREQUAL "EXECUTABLE")
+        target_compile_definitions(${project_name} INTERFACE _ANNOTATE_STRING _ANNOTATE_VECTOR _ANNOTATE_OPTIONAL)
+      endif()
       if(type STREQUAL "EXECUTABLE" AND __px_san_asan_dll)
         add_custom_command(TARGET ${project_name} POST_BUILD
           COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__px_san_asan_dll}" "$<TARGET_FILE_DIR:${project_name}>")
