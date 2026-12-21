@@ -440,8 +440,8 @@ if(NOT WIN32 AND NOT APPLE)
     set_tests_properties(ccache_dir_own PROPERTIES
       PASS_REGULAR_EXPRESSION "Compiler cache -> ccache [^\n]*cache: ccache's own\\)")
     set(ccache_dir_tests ccache_dir_own)
-    # Two worktrees of one project share it, debug info included (ccache 4.8+
-    # takes base_dir on its command line).
+    # Two worktrees of one project share it, debug info included, as the
+    # docs set it up (ccache's base_dir, the user's prefix map); px adds none.
     execute_process(COMMAND "${ccache_exe}" --version OUTPUT_VARIABLE ccache_version)
     string(REGEX MATCH "[0-9]+\\.[0-9]+" ccache_version "${ccache_version}")
     if(ccache_version VERSION_GREATER_EQUAL 4.8)
@@ -450,7 +450,7 @@ if(NOT WIN32 AND NOT APPLE)
           -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/ccache_worktrees" -D "CCACHE=${ccache_exe}"
           -P "${CMAKE_CURRENT_SOURCE_DIR}/ccache_worktrees.cmake")
       set_tests_properties(ccache_worktrees PROPERTIES
-        PASS_REGULAR_EXPRESSION "worktrees share it: base_dir [^\n]*wt_one.*worktrees share ccache: [0-9]+ hits, 0 misses")
+        PASS_REGULAR_EXPRESSION "base_dir [^\n]*ccache_worktrees \\(ccache's config\\).*worktrees share ccache: [0-9]+ hits, 0 misses")
     endif()
   endif()
 endif()

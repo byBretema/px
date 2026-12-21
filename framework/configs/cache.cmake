@@ -6,13 +6,9 @@
 # configure stops).
 #
 # Each keeps its own cache dir and config (CCACHE_DIR, ccache.conf; SCCACHE_*).
-# ccache (4.8+) is shared by a project's worktrees and clones: paths under the
-# top source dir are hashed relative to it (base_dir, unless ccache's config
-# sets one) and mapped to "." in debug info (own targets and deps), so an
-# object built in one worktree is a hit in another; debuggers then find
-# sources relative to their working directory (the worktree root). Not with
-# coverage, whose tools read those paths. sccache reads such settings in its
-# server only (SCCACHE_BASEDIRS, every worktree's root), so px sets none.
+# px sets no path settings: sharing objects across worktrees takes relative
+# paths in diagnostics, __FILE__ and debug info, the user's choice (ccache's
+# base_dir and hash_dir, sccache's SCCACHE_BASEDIRS; docs/configuration.md).
 
 set(__cache_choice "${PX_COMPILER_CACHE}")
 # PX_USE_CCACHE (before 0.10): OFF still means none, with a warning.
@@ -104,21 +100,10 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
     endif()
     execute_process(COMMAND "${__cache_found}" --version OUTPUT_VARIABLE __cache_version ERROR_QUIET)
     string(REGEX MATCH "[0-9]+\\.[0-9]+(\\.[0-9]+)?" __cache_version "${__cache_version}")
-    if(__cache_version VERSION_LESS 4.8)
-      set(__cache_note ", ccache ${__cache_version}: worktrees miss each other's objects (4.8+ shares them)")
-    elseif(PX_ENABLE_COVERAGE)
-      set(__cache_note ", absolute paths for coverage: worktrees miss each other's objects")
-    else()
-      execute_process(COMMAND "${__cache_found}" --get-config base_dir
-        OUTPUT_VARIABLE __cache_base OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-      if(__cache_base STREQUAL "")
-        set(__cache_base "${CMAKE_SOURCE_DIR}")
-        list(APPEND __cache_args "base_dir=${__cache_base}")
-      endif()
-      if(NOT MSVC)
-        add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:-fdebug-prefix-map=${CMAKE_SOURCE_DIR}=.>")
-      endif()
-      set(__cache_note ", worktrees share it: base_dir ${__cache_base}")
+    execute_process(COMMAND "${__cache_found}" --get-config base_dir
+      OUTPUT_VARIABLE __cache_base OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(NOT __cache_base STREQUAL "")
+      set(__cache_note ", base_dir ${__cache_base} (ccache's config)")
     endif()
     if(PX_USE_PCH AND __cache_version VERSION_GREATER_EQUAL 4.8)
       list(APPEND __cache_args "sloppiness=pch_defines,time_macros,include_file_mtime,include_file_ctime")
@@ -131,8 +116,8 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
     if(__cache_remote)
       set(__cache_dir "remote, ${__cache_remote}")
     endif()
-    if("$ENV{SCCACHE_BASEDIRS}" STREQUAL "")
-      set(__cache_note ", worktrees miss each other's objects (SCCACHE_BASEDIRS: their roots)")
+    if(NOT "$ENV{SCCACHE_BASEDIRS}" STREQUAL "")
+      set(__cache_note ", SCCACHE_BASEDIRS $ENV{SCCACHE_BASEDIRS}")
     endif()
   endif()
 

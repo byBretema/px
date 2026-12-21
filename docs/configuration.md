@@ -159,7 +159,7 @@ Options, settable with `-D` or in a preset:
 
 | Option | Default | |
 |---|---|---|
-| `PX_COMPILER_CACHE` | `auto` | `auto`: sccache when its remote storage is set in the environment (`SCCACHE_BUCKET`, `SCCACHE_GHA_ENABLED`, `SCCACHE_REDIS_ENDPOINT`, ...: CI, a team cache), else the first of ccache, sccache found, else none; `ccache`, `sccache` (not found: configure stops) or `none`. Each keeps its own cache dir and config (`CCACHE_DIR`, `ccache.conf`; `SCCACHE_*`). ccache is shared by a project's worktrees and clones (4.8+: paths are hashed relative to the root, `base_dir` unless `ccache.conf` sets one, and debug info names files relative to it, so start the debugger from the root; not with coverage); sccache only with `SCCACHE_BASEDIRS` listing their roots, set for its server. A compiler launcher the project, toolchain or environment sets (`CMAKE_<LANG>_COMPILER_LAUNCHER`: distcc) wins. |
+| `PX_COMPILER_CACHE` | `auto` | `auto`: sccache when its remote storage is set in the environment (`SCCACHE_BUCKET`, `SCCACHE_GHA_ENABLED`, `SCCACHE_REDIS_ENDPOINT`, ...: CI, a team cache), else the first of ccache, sccache found, else none; `ccache`, `sccache` (not found: configure stops) or `none`. Each keeps its own cache dir and config (`CCACHE_DIR`, `ccache.conf`; `SCCACHE_*`). px sets no path settings, so worktrees and clones miss each other's objects unless you opt in ("Sharing the cache across worktrees", below). A compiler launcher the project, toolchain or environment sets (`CMAKE_<LANG>_COMPILER_LAUNCHER`: distcc) wins. |
 | `PX_USE_COMPILE_COMMANDS` | `ON` | `compile_commands.json` at the root. |
 | `PX_LINKER` | `auto` | The linker when the project, toolchain or environment sets none (`CMAKE_LINKER_TYPE`, `-fuse-ld=` or `--ld-path=` in the flags, `LDFLAGS`): `auto` takes the first of wild, mold and lld that links here (LTO objects with plain ones too, when the build uses LTO: lld can't link GCC's, wild 0.10 not always), else the compiler's own; `default` is the compiler's own; `wild`, `mold` or `lld` that one, or configure stops. Linux and other ELF platforms only: Windows and macOS keep the toolchain's. |
 | `PX_ENABLE_ASAN`, `PX_ENABLE_UBSAN`, `PX_ENABLE_TSAN`, `PX_ENABLE_MSAN`, `PX_ENABLE_LSAN` | `OFF` | Sanitizers, see above. Libs pass the sanitizer link flag on to whatever links them. |
@@ -243,6 +243,37 @@ an SDK dir, reach `projects/`), then sets the defaults of your targets. Then:
   which it sets to the real target name: `<project>_<name>` for libs
   (`myproj_util`) and for exes in a nested project, the name otherwise. A
   plain name breaks once the project is a subproject.
+
+## Sharing the cache across worktrees
+
+A compiler cache keys objects on the compiler's command line, which holds
+absolute paths: by default, a second worktree or clone of a project misses
+every object the first built. Sharing them takes relative paths, which then
+show everywhere the compiler writes a path: diagnostics read
+`../../projects/app/main.cpp:3:7`, `__FILE__` (so `assert` messages) is
+relative to the build dir, and so is debug info. Opt in with ccache's own
+config (`ccache.conf`), set once for the dir holding your worktrees:
+
+```ini
+base_dir = /home/ana/src
+```
+
+and, for debug builds (`-g`), a prefix map per worktree in your personal
+preset, so debug info names files relative to the worktree root (start the
+debugger there):
+
+```json
+{ "name": "ana", "inherits": "debug",
+  "cacheVariables": {
+    "CMAKE_C_FLAGS": "-fdebug-prefix-map=${sourceDir}=.",
+    "CMAKE_CXX_FLAGS": "-fdebug-prefix-map=${sourceDir}=." } }
+```
+
+`px build` logs ccache's `base_dir` on its `Compiler cache ->` line. With
+sccache, `SCCACHE_BASEDIRS` (every worktree's root, colon-separated) is read
+by its server: set it before the server starts. Don't add Clang's
+`-fdiagnostics-absolute-paths` on top: a hit replays the warnings stored with
+the object, naming the worktree that built it.
 
 ## Formatting
 
