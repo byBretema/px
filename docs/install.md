@@ -37,6 +37,10 @@ target_link_libraries(app PRIVATE myproj::util)
   links them, which suits testing a consumer, not shipping. Ship a build
   without them.
 
+`find_package(myproj 1.2)` accepts 1.2 and later of the same major
+(`SameMajorVersion`); `px_setup_export(COMPATIBILITY <mode>)` picks
+CMake's `AnyNewerVersion`, `SameMinorVersion` or `ExactVersion` instead.
+
 Installed executables find px shared libraries next to them
 (`$ORIGIN/../lib`), so the tree can be moved anywhere. A macOS `GUI` exe's
 binary sits deeper, in `<app>.app/Contents/MacOS/`, and its RPATH reaches

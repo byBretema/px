@@ -33,9 +33,20 @@ if(PX_ENABLE_HARDENING AND NOT MSVC)
   # Sanitizers replace these checks (ASan intercepts the same calls; MSan
   # reports the fortified ones). Needs optimization; -U: some toolchains
   # predefine it (Ubuntu, Arch), and a redefinition warns. MinGW's needs
-  # libssp linked by hand.
+  # libssp linked by hand. Level 3 where the C library takes it without a
+  # warning (glibc 2.34+ warns with GCC < 12, Ubuntu 22.04's), else 2.
   if(NOT __px_san_flags AND NOT WIN32)
-    list(APPEND __px_hardening_compile $<$<NOT:$<CONFIG:Debug>>:-U_FORTIFY_SOURCE;-D_FORTIFY_SOURCE=3>)
+    include(CheckCXXSourceCompiles)
+    set(CMAKE_REQUIRED_QUIET ON)
+    set(CMAKE_REQUIRED_FLAGS "-O2 -Werror -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3")
+    check_cxx_source_compiles("#include <cstdio>\nint main() { std::puts(\"\"); }" __px_fortify_3)
+    unset(CMAKE_REQUIRED_FLAGS)
+    unset(CMAKE_REQUIRED_QUIET)
+    set(__fortify 2)
+    if(__px_fortify_3)
+      set(__fortify 3)
+    endif()
+    list(APPEND __px_hardening_compile $<$<NOT:$<CONFIG:Debug>>:-U_FORTIFY_SOURCE;-D_FORTIFY_SOURCE=${__fortify}>)
   endif()
 endif()
 

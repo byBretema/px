@@ -84,6 +84,17 @@ if(uv_exe)
   set_tests_properties(px_cli_list PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
     ENVIRONMENT_MODIFICATION "${px_cli_env}"
     PASS_REGULAR_EXPRESSION "Executables[^\n]*\n +tool\n")
+  # Names as px list shows them: core is myproj_core, format_int test_format_int.
+  if(NOT WIN32)
+    add_test(NAME px_cli_build_lib_name COMMAND ${px_cli} build core)
+    add_test(NAME px_cli_test_one_file_name COMMAND ${px_cli} test format_int)
+    set_tests_properties(px_cli_build_lib_name px_cli_test_one_file_name PROPERTIES
+      FIXTURES_REQUIRED "px_cli;template_example_project_build_done" RESOURCE_LOCK template_example_project
+      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
+      ENVIRONMENT_MODIFICATION "${px_cli_env}" FAIL_REGULAR_EXPRESSION "unknown target|No tests were found")
+    set_tests_properties(px_cli_test_one_file_name PROPERTIES
+      PASS_REGULAR_EXPRESSION "100% tests passed, 0 tests failed out of 1\n")
+  endif()
   # No command: the help (exit 0, outside any project).
   add_test(NAME px_cli_no_command COMMAND ${px_cli})
   set_tests_properties(px_cli_no_command PROPERTIES FIXTURES_REQUIRED px_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
@@ -93,9 +104,13 @@ if(uv_exe)
   add_test(NAME px_cli_docs_list COMMAND ${px_cli} docs)
   add_test(NAME px_cli_docs COMMAND ${px_cli} docs migrating)
   set_tests_properties(px_cli_docs_list PROPERTIES FIXTURES_REQUIRED px_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
-    PASS_REGULAR_EXPRESSION " migrating +Migrating a project\n")
+    PASS_REGULAR_EXPRESSION "^  start +Quick start \\(the README\\)\n.* migrating +Migrating a project\n")
   set_tests_properties(px_cli_docs PROPERTIES FIXTURES_REQUIRED px_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     PASS_REGULAR_EXPRESSION "^# Migrating a project\n")
+  # Args of the program without `--`: px says where they go.
+  add_test(NAME px_cli_run_args_hint COMMAND ${px_cli} run tool --foo)
+  set_tests_properties(px_cli_run_args_hint PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
+    ENVIRONMENT_MODIFICATION "${px_cli_env}" PASS_REGULAR_EXPRESSION "go after `--` \\(px run tool -- --foo\\)")
   # Pinned to another minor: that release's px from the project's checkout
   # of it (.deps/px-v<x>), with no uvx (offline); without one, the uvx note.
   add_test(NAME px_cli_delegate_offline COMMAND ${CMAKE_COMMAND} -D "PX_CLI=${px_cli}"
@@ -310,6 +325,19 @@ if(oldest_major EQUAL 0 AND oldest_minor GREATER 0)
     PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version \"${below_oldest}.0\"")
 endif()
 
+# A range's upper end (cmake/px/px.cmake asks an installed px for its own
+# minor): this px is refused below it, accepted within it.
+string(REGEX MATCH "^([0-9]+)\\.([0-9]+)" _ "${px_major_minor}")
+math(EXPR next_minor "${CMAKE_MATCH_2} + 1")
+add_test(NAME px_version_rejected_range
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/px_version_rejected" -B px_version_rejected_range
+    "-DREQUEST=${PX_COMPAT_OLDEST}.0...<${px_major_minor}")
+set_tests_properties(px_version_rejected_range PROPERTIES
+  PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version range")
+add_test(NAME px_version_accepted_range
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/px_version_rejected" -B px_version_accepted_range
+    "-DREQUEST=${px_major_minor}.0...<${CMAKE_MATCH_1}.${next_minor}")
+
 # px's macros leave only its state in the project's scope.
 add_test(NAME scope_clean
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B scope_clean -G Ninja
@@ -340,6 +368,16 @@ add_test(NAME duplicate_archive_nested
 set_tests_properties(duplicate_archive_nested PROPERTIES
   PASS_REGULAR_EXPRESSION "copied into several shared libs[^\n]*: fmt::fmt \\(in api_misuse::a, child::x\\)\\. "
   FAIL_REGULAR_EXPRESSION "CMake Error|api_misuse::state \\(in|copied into several[^\n]*\n(.*\n)*.*copied into several|defaults[ \n]+changed")
+
+# A nested px project's option defaults don't fight the parent's: a second
+# configure changes nothing and warns nothing.
+add_test(NAME options_nested
+  COMMAND sh -c "\"$0\" --fresh \"$@\" >/dev/null && \"$0\" \"$@\"" ${CMAKE_COMMAND}
+    -S "${fixtures}/api_misuse" -B options_nested -G Ninja -D COMPAT=${px_major_minor}
+    -D CASE=nested_options -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(options_nested PROPERTIES
+  PASS_REGULAR_EXPRESSION "Options -> the parent px project's, not this one's defaults \\(PX_USE_LTO OFF\\)"
+  FAIL_REGULAR_EXPRESSION "CMake Error|defaults[ \n]+changed|CMake Warning")
 
 # End-of-configure warnings are a plain "px warning:" line, not a CMake
 # Warning with px's call stack.
@@ -917,6 +955,17 @@ if(NOT WIN32)
     COMMAND ${CMAKE_COMMAND} -E cat "${nested}/.build/tsan/compile_commands.json")
   set_tests_properties(nested_px_tsan_lock_compile_commands PROPERTIES FIXTURES_REQUIRED nested_px_tsan_lock
     PASS_REGULAR_EXPRESSION "libs_with_deps/projects/" FAIL_REGULAR_EXPRESSION "\"file\": \"[^\"]*-src/")
+  # Editing deps.lock or a PATCH file reconfigures (a pull brings the new deps).
+  add_test(NAME nested_px_tsan_lock_reconfigures COMMAND ${CMAKE_COMMAND} -D "BUILD=${nested}/.build/tsan"
+    -D "FILES=cmake/deps.lock;argparse.patch;utfcpp.cmake;utfcpp_cache.cmake" -P "${CMAKE_CURRENT_SOURCE_DIR}/configure_depends.cmake")
+  set_tests_properties(nested_px_tsan_lock_reconfigures PROPERTIES FIXTURES_REQUIRED nested_px_tsan_lock)
+  # Nested, libs_with_deps installs its runtime only: the SHARED lib, no
+  # headers or package.
+  add_test(NAME nested_px_tsan_lock_install
+    COMMAND ${CMAKE_COMMAND} --install "${nested}/.build/tsan" --prefix "${nested}/.install/tsan")
+  set_tests_properties(nested_px_tsan_lock_install PROPERTIES FIXTURES_REQUIRED nested_px_tsan_lock
+    PASS_REGULAR_EXPRESSION "(Installing|Up-to-date): [^\n]*/lib/liblib_shl\\.so\n"
+    FAIL_REGULAR_EXPRESSION "include/|cmake/lib/|Error")
   add_test(NAME nested_px_tsan_lock_kept COMMAND ${CMAKE_COMMAND} -D MODE=check -D "DIR=${nested}" -P "${CMAKE_CURRENT_SOURCE_DIR}/lock.cmake")
   add_test(NAME nested_px_tsan_lock_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${nested}/.build/tsan" --output-on-failure)
   set_tests_properties(nested_px_tsan_lock_kept nested_px_tsan_lock_test PROPERTIES FIXTURES_REQUIRED nested_px_tsan_lock)
@@ -1038,6 +1087,18 @@ if(NOT WIN32)
     add_test(NAME new_project_create COMMAND ${px_cli} init newproj)
     set_tests_properties(new_project_create PROPERTIES PASS_REGULAR_EXPRESSION
       "Created newproj \\(px v${px_version_regex}\\) in [^\n]*/newproj\\.")
+    add_test(NAME new_project_init_existing COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}"
+      -D "DIR=${CMAKE_CURRENT_BINARY_DIR}/init_existing" -P "${CMAKE_CURRENT_SOURCE_DIR}/init_existing.cmake")
+    set_tests_properties(new_project_init_existing PROPERTIES FIXTURES_REQUIRED px_cli
+      PASS_REGULAR_EXPRESSION "merged an existing project")
+    # Outside any repo (git stops at this build dir), px init makes one on
+    # main, the template CI's branch, whatever git's default.
+    set(branch_dir "${CMAKE_CURRENT_BINARY_DIR}/branchproj")
+    add_test(NAME new_project_branch
+      COMMAND sh -c "rm -rf \"$1\" && \"$0\" init \"$1\" >/dev/null && git -C \"$1\" symbolic-ref HEAD" ${px_cli} "${branch_dir}")
+    set_tests_properties(new_project_branch PROPERTIES FIXTURES_REQUIRED px_cli
+      ENVIRONMENT_MODIFICATION "GIT_CEILING_DIRECTORIES=set:${CMAKE_CURRENT_BINARY_DIR}"
+      PASS_REGULAR_EXPRESSION "^refs/heads/main\n$")
     # Again, now that the dir isn't empty and there's no terminal to ask on: refused.
     add_test(NAME new_project_not_empty COMMAND ${px_cli} init)
     set_tests_properties(new_project_not_empty PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
@@ -1097,6 +1158,12 @@ if(NOT WIN32)
       FIXTURES_REQUIRED new_project_user_done ENVIRONMENT_MODIFICATION PX_DIR=unset:
       PASS_REGULAR_EXPRESSION "px +-> ${px_version_regex} \\(${repo}/framework\\)\n[^\n]*Project +-> newproj\n[^\n]*Preset +-> ana \\(Debug"
       FAIL_REGULAR_EXPRESSION "CMake Error")
+    # px user's build and test presets: plain cmake and ctest take them.
+    add_test(NAME new_project_user_cmake_build COMMAND ${CMAKE_COMMAND} --build --preset ana)
+    add_test(NAME new_project_user_ctest COMMAND ${CMAKE_CTEST_COMMAND} --preset ana)
+    set_tests_properties(new_project_user_build PROPERTIES FIXTURES_SETUP new_project_user_built)
+    set_tests_properties(new_project_user_cmake_build new_project_user_ctest PROPERTIES
+      WORKING_DIRECTORY "${new_project_dir}" FIXTURES_REQUIRED new_project_user_built RESOURCE_LOCK new_project)
     set_tests_properties(new_project_configure PROPERTIES
       FIXTURES_REQUIRED "new_project_px_repo_done;new_project_created;new_project_lib_added" FIXTURES_SETUP new_project_configured
       ENVIRONMENT_MODIFICATION PX_DIR=unset:

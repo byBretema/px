@@ -11,12 +11,20 @@ include_guard(DIRECTORY)
 
 
 function(px_setup_export)
-  cmake_parse_arguments(ARG "NO_PACKAGE" "" "PACKAGES" ${ARGN})
+  cmake_parse_arguments(ARG "NO_PACKAGE" "COMPATIBILITY" "PACKAGES" ${ARGN})
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
     px_log_fatal("px_setup_export(): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
   endif()
+  # find_package(<project> <version>): a newer major is another API.
+  if(NOT ARG_COMPATIBILITY)
+    set(ARG_COMPATIBILITY SameMajorVersion)
+  elseif(NOT ARG_COMPATIBILITY MATCHES "^(AnyNewerVersion|SameMajorVersion|SameMinorVersion|ExactVersion)$")
+    px_log_fatal("px_setup_export(COMPATIBILITY): AnyNewerVersion, SameMajorVersion, SameMinorVersion or "
+      "ExactVersion, got '${ARG_COMPATIBILITY}'")
+  endif()
   if(NOT PROJECT_IS_TOP_LEVEL)
+    __px_install_nested_runtime()
     return()
   endif()
   px_log_header("Export")
@@ -192,7 +200,7 @@ function(px_setup_export)
   install(FILES "${config}" DESTINATION "${cmake_dest}")
   if(PROJECT_VERSION)
     write_basic_package_version_file("${config_version}"
-      VERSION ${PROJECT_VERSION} COMPATIBILITY AnyNewerVersion)
+      VERSION ${PROJECT_VERSION} COMPATIBILITY ${ARG_COMPATIBILITY})
     install(FILES "${config_version}" DESTINATION "${cmake_dest}")
   endif()
 
@@ -204,6 +212,44 @@ endfunction()
 #-------------------------------------------------------------------------------
 # Internals
 #-------------------------------------------------------------------------------
+
+# A nested px project: what the parent's installed exes load, its SHARED and
+# MODULE libs (and the SHARED deps they link), with no headers, package or
+# CPack (the parent's). A px parent runs these rules only for the libs its
+# installed targets need (the nested project is its dep); a plain parent's
+# install gets them all.
+function(__px_install_nested_runtime)
+  get_property(targets GLOBAL PROPERTY __px_export_${PROJECT_NAME})
+  __px_drop_no_install(targets ON ${targets})
+  set(runtime "")
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    if(type STREQUAL "MODULE_LIBRARY")
+      __px_install_module(${target})
+    elseif(type STREQUAL "SHARED_LIBRARY")
+      install(TARGETS ${target}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    else()
+      continue()
+    endif()
+    list(APPEND runtime ${target})
+  endforeach()
+  if(NOT runtime)
+    return()
+  endif()
+  __px_install_deps(${PROJECT_NAME}-targets ON code dep_names ${runtime})
+  __px_install_prebuilt(${runtime})
+  set(names "")
+  foreach(target IN LISTS runtime)
+    get_target_property(name ${target} EXPORT_NAME)
+    list(APPEND names ${name})
+  endforeach()
+  list(JOIN names ", " names)
+  px_log_status("Install rules -> ${names} (nested: runtime only, the libs the parent's exes load)")
+endfunction()
+
 
 # CPack (px package) over the install rules; logs the deps they install.
 function(__px_setup_package dep_names)

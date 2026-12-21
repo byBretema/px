@@ -25,7 +25,7 @@ cmake_minimum_required(VERSION 3.28)
 include(cmake/px/px.cmake)
 
 px_pre_project(PX_VERSION x.y)   # the px it was written for
-project(myproj VERSION 1.0.0)
+project(myproj VERSION 0.1.0 DESCRIPTION "")
 px_post_project()
 
 add_subdirectory(projects)
@@ -48,8 +48,10 @@ first of:
    environment variable; a px checkout's goes in your
    [personal presets](configuration.md#personal-presets), which `px` reads
    too);
-2. an installed px, found by `find_package(px <version>)`, `<version>` being
-   `__px_version` in `cmake/px/px.cmake` (the release of its `cmake/px/`);
+2. an installed px of the same minor, found by `find_package(px
+   <version>...<next minor>)`, `<version>` being `__px_version` in
+   `cmake/px/px.cmake` (the release of its `cmake/px/`): a newer minor
+   installed doesn't replace the one the project pins;
 3. `PX_GIT_TAG` (default `v<version>`) of `PX_GIT_REPOSITORY`, fetched once into
    the deps dir as `px-<tag>`. A fetched copy is never updated, so the tag
    must not move. The `px` command, installed from that tag of that repo,
@@ -83,8 +85,8 @@ the tagged px instead of the local one.
 px is versioned (`framework/version.cmake`). From 1.0 on, a request for a
 version accepts any newer one of the same major. In 0.x a minor release may
 break projects, so a px accepts requests for its own minor and the one before
-it (`PX_COMPAT_OLDEST`): px 0.10 loads a project, or a nested px project,
-written for 0.9. While 0.x, its changes apply to that project too.
+it (`PX_COMPAT_OLDEST`): a px of minor N loads a project, or a nested px
+project, written for N-1. While 0.x, its changes apply to that project too.
 
 ## Stability
 

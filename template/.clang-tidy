@@ -27,5 +27,6 @@ Checks: >
   readability-simplify-boolean-expr
 
 # Own code only: deps are system headers (never checked), vendor/ and
-# generated headers stay out.
-HeaderFilterRegex: '.*[/\\](projects|tests)[/\\].*'
+# generated headers stay out: a projects/ or tests/ dir with no dot dir
+# after it, so a checkout under ~/projects/ still leaves out its .build/.
+HeaderFilterRegex: '[/\\](projects|tests)([/\\][^./\\][^/\\]*)+$'

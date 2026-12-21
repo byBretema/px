@@ -1,7 +1,7 @@
 # Loads px, before project(). Owned by px: `px upgrade` replaces cmake/px/.
 # In order:
 #   1. PX_DIR (cache or env): a px checkout's framework/ dir, for px work;
-#   2. an installed px (find_package);
+#   2. an installed px of this minor (find_package);
 #   3. PX_GIT_TAG of PX_GIT_REPOSITORY, fetched once into the deps dir.
 # Nested in another px project, the parent's px is reused (cached px_DIR) and
 # only checked against the version requested here.
@@ -27,7 +27,12 @@ if(PX_DIR)
   find_package(px ${__px_version} REQUIRED CONFIG PATHS "${PX_DIR}" NO_DEFAULT_PATH)
   return()
 endif()
-find_package(px ${__px_version} CONFIG QUIET)
+# Only this minor: PX_GIT_TAG pins it, so CI and every machine run the same
+# px (a newer installed one may change behaviour, in 0.x).
+string(REGEX MATCH "^([0-9]+)\\.([0-9]+)" __px_minor "${__px_version}")
+set(__px_major ${CMAKE_MATCH_1})
+math(EXPR __px_next "${CMAKE_MATCH_2} + 1")
+find_package(px ${__px_version}...<${__px_major}.${__px_next} CONFIG QUIET)
 if(px_FOUND)
   return()
 endif()

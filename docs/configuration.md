@@ -58,7 +58,7 @@ px user ana
 ```
 
 writes `cmake/presets/users/ana.json` (if missing; commit it), with an `ana`
-preset inheriting `debug`, and this machine's `CMakeUserPresets.json`
+preset inheriting `debug` (configure, build and test), and this machine's `CMakeUserPresets.json`
 (ignored by git, CMake reads it next to `CMakePresets.json`) that includes it.
 On another machine, `px user ana` writes only the include. Edit the file as
 any presets file; it includes `../../../CMakePresets.json`, so its presets
@@ -95,8 +95,9 @@ nothing: one per toolchain (a Qt version, a compiler through `"environment":
 Creator's do. A configure entry is enough for `px build --preset <name>`
 and `px test`: without a build or test preset of that name, px uses the
 preset's build dir. Plain `cmake --build --preset` and IDEs that run build
-presets need them added (`"buildPresets": [{ "name": "ana-qt612",
-"configurePreset": "ana-qt612" }]`, the same for `testPresets`).
+presets need them added for each configure preset you add (`"buildPresets":
+[{ "name": "ana-qt612", "configurePreset": "ana-qt612" }]`, the same for
+`testPresets`, inheriting `test-base`), as `px user` does for its first.
 
 ## Sanitizers, hardening and options
 
@@ -131,7 +132,8 @@ detected`), instead of running on with corrupted memory. It costs about
   (x86) or `-mbranch-protection=standard` (AArch64), and `-z relro -z now`
   on ELF, where the toolchain supports them;
 - `_FORTIFY_SOURCE=3` in optimized builds without sanitizers (they check
-  the same calls), not on MinGW;
+  the same calls), `2` where the toolchain can't take 3 without a warning
+  (GCC before 12 with glibc 2.34+), not on MinGW;
 - standard library assertions (`_GLIBCXX_ASSERTIONS`, libc++'s fast
   hardening mode) in Debug: bounds checks on `operator[]`, `front()`, ...
   They also abort on bugs that seemed to work, so they are opt-in for
@@ -159,7 +161,7 @@ Options, settable with `-D` or in a preset:
 
 | Option | Default | |
 |---|---|---|
-| `PX_COMPILER_CACHE` | `auto` | `auto`: sccache when its remote storage is set in the environment (`SCCACHE_BUCKET`, `SCCACHE_GHA_ENABLED`, `SCCACHE_REDIS_ENDPOINT`, ...: CI, a team cache), else the first of ccache, sccache found, else none; `ccache`, `sccache` (not found: configure stops) or `none`. Each keeps its own cache dir and config (`CCACHE_DIR`, `ccache.conf`; `SCCACHE_*`). px sets no path settings, so worktrees and clones miss each other's objects unless you opt in ("Sharing the cache across worktrees", below). A compiler launcher the project, toolchain or environment sets (`CMAKE_<LANG>_COMPILER_LAUNCHER`: distcc) wins. |
+| `PX_COMPILER_CACHE` | `auto` | `auto`: sccache when its remote storage is set in the environment (`SCCACHE_BUCKET`, `SCCACHE_GHA_ENABLED`, `SCCACHE_REDIS_ENDPOINT`, ...: CI, a team cache), else the first of ccache, sccache found, else none; `ccache`, `sccache` (not found: configure stops) or `none`. Each keeps its own cache dir and config (`CCACHE_DIR`, `ccache.conf`; `SCCACHE_*`). px sets no path settings, so worktrees and clones miss each other's objects unless you opt in ("Sharing the cache across worktrees", below). With MSVC or clang-cl, debug info goes in the objects (`/Z7`, unless `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT` is set): `/Zi`'s shared PDB can't be cached. A compiler launcher the project, toolchain or environment sets (`CMAKE_<LANG>_COMPILER_LAUNCHER`: distcc) wins. |
 | `PX_USE_COMPILE_COMMANDS` | `ON` | `compile_commands.json` at the root. |
 | `PX_LINKER` | `auto` | The linker when the project, toolchain or environment sets none (`CMAKE_LINKER_TYPE`, `-fuse-ld=` or `--ld-path=` in the flags, `LDFLAGS`): `auto` takes the first of wild, mold and lld that links here (LTO objects with plain ones too, when the build uses LTO: lld can't link GCC's, wild 0.10 not always), else the compiler's own; `default` is the compiler's own; `wild`, `mold` or `lld` that one, or configure stops. Linux and other ELF platforms only: Windows and macOS keep the toolchain's. |
 | `PX_ENABLE_ASAN`, `PX_ENABLE_UBSAN`, `PX_ENABLE_TSAN`, `PX_ENABLE_MSAN`, `PX_ENABLE_LSAN` | `OFF` | Sanitizers, see above. Libs pass the sanitizer link flag on to whatever links them. |

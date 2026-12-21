@@ -121,6 +121,14 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
     endif()
   endif()
 
+  if(__cache AND MSVC AND NOT DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
+    # /Zi (CMake's default) writes one PDB shared by every compile, which no
+    # cache can store: debug info in each object instead (/Z7), deps too
+    # (those with policy CMP0141, CMake 3.25+). The linker still writes the
+    # exe's PDB.
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
+    string(APPEND __cache_note ", debug info in the objects (/Z7)")
+  endif()
   if(__cache)
     set(__px_cache_launcher "${__cache_found}" ${__cache_args})
     foreach(__lang IN LISTS __cache_langs)

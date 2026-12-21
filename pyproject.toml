@@ -1,5 +1,5 @@
 # px, the command line (cli/px_cli). Here, not in cli/, so the package can
-# ship template/, docs/, framework/ and CHANGELOG.md (px init, px docs,
+# ship template/, docs/, framework/, CHANGELOG.md and README.md (px init, px docs,
 # px upgrade, and px's CMake code for a project's first configure):
 #   uv tool install "git+https://github.com/byBretema/px@v<version>"
 [project]
@@ -25,6 +25,7 @@ packages = ["cli/px_cli"]
 "docs" = "px_cli/docs"
 "framework" = "px_cli/framework"
 "CHANGELOG.md" = "px_cli/CHANGELOG.md"
+"README.md" = "px_cli/README.md"
 
 [tool.hatch.build.targets.sdist]
-only-include = ["cli", "template", "docs", "framework", "CHANGELOG.md"]
+only-include = ["cli", "template", "docs", "framework", "CHANGELOG.md", "README.md"]

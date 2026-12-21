@@ -23,6 +23,11 @@ docs/         the details
 
 Linux is the primary platform (CI: Ubuntu 24.04, GCC and Clang); Windows
 (CI: MSVC and clang-cl, a subset) and macOS (CI: AppleClang) are supported.
+On Windows, run `px` (or `cmake`) from a terminal with Visual Studio's
+compiler environment: the "Developer PowerShell" or "Developer Command
+Prompt" for VS (x64), or any terminal after `vcvarsall.bat x64`. Ninja finds
+`cl` and its headers only there; an IDE (VS, VS Code, CLion, Qt Creator)
+sets it up itself.
 
 ## Install px
 
