@@ -215,7 +215,7 @@ an SDK dir, reach `projects/`), then sets the defaults of your targets. Then:
   change, with the px versions when px changed:
 
   ```
-  px 0.10.0 -> 0.11.0, option defaults changed for this build dir:
+  px <old> -> <new>, option defaults changed for this build dir:
     PX_USE_PCH -> 'ON' (its default changed from 'OFF': followed)
     PX_USE_LTO -> 'OFF' (yours, kept: its default is now 'ON': -D PX_USE_LTO=ON follows it)
   ```
