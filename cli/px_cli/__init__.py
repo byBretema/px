@@ -56,18 +56,6 @@ def banner(title):
     print(f"\n{'- ' * 16}[ {title} ]{' -' * 16}\n", flush=True)
 
 
-def windows_compiler_hint():
-    """Windows without VS's compiler environment: Ninja finds no cl (CMake's
-    own error doesn't say why). A note, not an error: a preset may name a
-    compiler of its own."""
-    if sys.platform != "win32" or os.environ.get("VSCMD_VER") or os.environ.get("CXX"):
-        return
-    if any(shutil.which(c) for c in ("cl", "clang-cl", "clang++", "g++")):
-        return
-    print("px: no C++ compiler on PATH: run px from a Developer PowerShell (or Developer Command Prompt) "
-          "for VS, or after vcvarsall.bat x64", file=sys.stderr)
-
-
 def remove_tree(path):
     """shutil.rmtree, read-only files too (git's objects on Windows)."""
     def writable(func, failed, _exc):
@@ -268,7 +256,6 @@ class Project:
                 and not self.checks() and not self.fresh()):
             return
         seed(self.root, self.loader, self.setting)
-        windows_compiler_hint()
         banner("CONFIG")
         call(["cmake", "-S", self.root, "--preset", self.preset, *self.checks(), *self.fresh()], cwd=self.root)
 

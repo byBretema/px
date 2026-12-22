@@ -39,6 +39,10 @@ macro(px_pre_project)
 
   set(__pre_project_done ON)
 
+  # Before project() finds the compiler.
+  include(${__px_base_dir}/configs/msvc_env.cmake)
+  __px_msvc_env()
+
   # For px (the CLI): preset, build dir, px dir. Before project():
   # PROJECT_IS_TOP_LEVEL isn't set yet.
   if(PX_ACTIVE_PRESET AND CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
@@ -101,6 +105,9 @@ macro(px_post_project)
 
   px_log_status("Compiler for C++ -> ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} (${CMAKE_CXX_COMPILER})")
   px_log_status("Compiler for C   -> ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION} (${CMAKE_C_COMPILER})")
+  if(__px_msvc_env_used)
+    px_log_status("Compiler environment -> vcvarsall ${__px_msvc_env_arch} (${__px_msvc_env_vcvarsall}), baked into the build")
+  endif()
   # Objective-C++/C sources are globbed on Apple only (utils/sources.cmake):
   # their languages, when the project has some. File scope only, so here.
   if(APPLE)
