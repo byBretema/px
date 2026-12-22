@@ -138,6 +138,7 @@ function(__px_msvc_capture)
       OUTPUT_STRIP_TRAILING_WHITESPACE
       ERROR_QUIET)
     string(REGEX REPLACE "[\r\n].*" "" vs "${vs}")
+    file(TO_CMAKE_PATH "${vs}" vs)
   endif()
   set(vcvarsall "${vs}/VC/Auxiliary/Build/vcvarsall.bat")
   if(NOT vs OR NOT EXISTS "${vcvarsall}")
