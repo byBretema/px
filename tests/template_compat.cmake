@@ -21,10 +21,11 @@ set(upstream https://github.com/byBretema/px.git)
 execute_process(COMMAND ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 git ls-remote --tags --refs "${upstream}" "v*"
   OUTPUT_VARIABLE refs COMMAND_ERROR_IS_FATAL ANY)
 string(REGEX MATCHALL "refs/tags/${prefix}[0-9]+\n" tags "${refs}")
+# Not PX_VERSION itself: on its own release tag there'd be nothing to upgrade.
 set(latest "")
 foreach(tag IN LISTS tags)
   string(REGEX REPLACE "refs/tags/v|\n" "" version "${tag}")
-  if(version VERSION_GREATER latest AND version VERSION_LESS_EQUAL PX_VERSION)
+  if(version VERSION_GREATER latest AND version VERSION_LESS PX_VERSION)
     set(latest ${version})
   endif()
 endforeach()
