@@ -104,8 +104,8 @@ same major. What that covers:
 - functions: `px_pre_project`, `px_post_project`, `px_make_exe`,
   `px_make_lib`, `px_make_test`, `px_make_tests`, `px_setup_testing`, `px_setup_export`,
   `px_import_dependency`, `px_find_dependency`, `px_import_prebuilt`, `px_dep_source_dir`,
-  `px_runtime_files`, `px_add_legacy`, with their keywords
-  (`DEPS`, `PRIVATE_DEPS`, `EXCLUDE`, `LTO`, `NO_INSTALL`, `GUI`,
+  `px_runtime_files`, `px_glob`, `px_add_legacy`, with their keywords
+  (`DEPS`, `PRIVATE_DEPS`, `INTERNALS_OF`, `EXCLUDE`, `LTO`, `NO_INSTALL`, `GUI`,
   `LEGACY_INCLUDES`, ...: [Targets](targets.md), [Dependencies](dependencies.md));
 - the logging ones, each taking the text to print, as `message()` does
   (`px_log_status("SDK -> ${sdk_dir}")`): `px_log_status`, `px_log_warning`,
@@ -114,7 +114,7 @@ same major. What that covers:
 - options and variables: the `PX_*` ones in [Configuration](configuration.md),
   plus `PX_CXX_STANDARD`, `PX_EXTRA_WARNINGS`, `PX_GENERATED_DIR` and, in
   `.cmake` patches, `PX_DEP_SOURCE_DIR`;
-- names px generates: `<project>::<name>` libs and exes, exe names, the
+- names px generates: `<project>::<name>` libs and exes, `<project>::tests_common`, exe names, the
   `<project>/<name>/` include prefix, `<PROJECT>_<NAME>_API` and
   `<project>/<name>/export.hpp`, the `coverage` and `verify_headers` targets;
 - files: the project layout above, `cmake/deps.cmake`, `cmake/deps.lock`,

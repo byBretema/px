@@ -44,6 +44,15 @@ CHECKS = {
     "tidy": ("PX_USE_CLANG_TIDY", "clang-tidy while building (.clang-tidy)"),
     "lto": ("PX_USE_LTO", "LTO in release and profile (on by default)"),
     "pch": ("PX_USE_PCH", "precompiled headers of targets with PCH (cold builds: CI)"),
+    "deps_warnings": ("PX_DEPS_WARNINGS", "deps' own compiler warnings and configure messages"),
+}
+
+# --<compiler>: C and C++ compiler. A versioned one (clang-19, g++-14) stands in
+# where the plain name isn't on PATH.
+COMPILERS = {
+    "clang": ("clang-cl", "clang-cl") if sys.platform == "win32" else ("clang", "clang++"),
+    "gcc": ("gcc", "g++"),
+    "msvc": ("cl", "cl"),
 }
 
 
@@ -88,6 +97,25 @@ def pinned(loader):
     """The px release a cmake/px/px.cmake is for."""
     m = re.search(r"\nset\(__px_version (\d+\.\d+\.\d+)\)", loader)
     return m.group(1) if m else None
+
+
+def find_compiler(kind):
+    """(CC, CXX) for --clang, --gcc or --msvc."""
+    cc, cxx = COMPILERS[kind]
+    if kind == "msvc":
+        # Off PATH in a plain terminal: px's CMake code finds VS's (configs/msvc_env.cmake).
+        return (cc, cxx) if sys.platform == "win32" else die("--msvc: Windows only")
+    # macOS's /usr/bin/gcc is Apple's clang.
+    if shutil.which(cc) and shutil.which(cxx) and not (kind == "gcc" and sys.platform == "darwin"):
+        return cc, cxx
+    versions = set()
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        if d and Path(d).is_dir():
+            versions |= {int(m[1]) for f in os.listdir(d) if (m := re.fullmatch(rf"{re.escape(cc)}-(\d+)", f))}
+    for v in sorted(versions, reverse=True):
+        if shutil.which(f"{cxx}-{v}"):
+            return f"{cc}-{v}", f"{cxx}-{v}"
+    die(f"--{kind}: no {cxx} on PATH")
 
 
 def git():
@@ -226,6 +254,44 @@ class Project:
     @property
     def preset(self):
         return getattr(self.args, "preset", None) or self.active[0] or "debug"
+
+    def use_compiler(self, kind):
+        """--clang, --gcc, --msvc: the preset <chosen one>-<compiler>, so a build
+        dir of its own (CMake fixes the compiler at a dir's first configure) that
+        plain cmake and IDEs see too. Written to this machine's
+        CMakeUserPresets.json unless there's one of that name."""
+        out = subprocess.run(["cmake", "--list-presets"], cwd=self.root, capture_output=True, text=True).stdout
+        listed = re.findall(r'^\s+"([^"]+)"', out, re.M)
+        base = self.preset
+        # From one compiler's preset to another's: both on the same base.
+        m = re.fullmatch(rf"(.+)-({'|'.join(COMPILERS)})", base)
+        if m and m[1] in listed:
+            base = m[1]
+        name = f"{base}-{kind}"
+        self.args.preset = name
+        if name in listed:
+            return
+        cc, cxx = find_compiler(kind)
+        stub, data = self.user_presets(f'add a "{name}" preset')
+        data.setdefault("configurePresets", []).append(
+            {"name": name, "inherits": base, "displayName": name, "environment": {"CC": cc, "CXX": cxx}})
+        data.setdefault("buildPresets", []).append({"name": name, "configurePreset": name})
+        data.setdefault("testPresets", []).append({"name": name, "configurePreset": name, "inherits": ["test-base"]})
+        stub.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        print(f"px: preset {name} ({cxx}) added to CMakeUserPresets.json (this machine's, ignored by git)", flush=True)
+
+    def user_presets(self, by_hand):
+        """This machine's CMakeUserPresets.json: its path, and its data to edit."""
+        stub = self.root / "CMakeUserPresets.json"
+        if not stub.is_file():
+            return stub, {"version": 8}
+        try:
+            data = json.loads(stub.read_text(encoding="utf-8"))
+        except ValueError as e:
+            die(f"{stub} isn't JSON ({e}): {by_hand} by hand")
+        if not isinstance(data, dict):
+            die(f"{stub} isn't a presets file: {by_hand} by hand")
+        return stub, data
 
     def checks(self):
         out = []
@@ -530,16 +596,7 @@ def cmd_user(p, args, rest):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(USER_PRESET.format(name=name), encoding="utf-8")
         print(f"px: wrote {rel}: your presets (inherit px's debug, profile, release); commit it")
-    stub = p.root / "CMakeUserPresets.json"
-    if stub.is_file():
-        try:
-            data = json.loads(stub.read_text(encoding="utf-8"))
-        except ValueError as e:
-            die(f"{stub} isn't JSON ({e}): add \"{rel}\" to its include list by hand")
-        if not isinstance(data, dict):
-            die(f"{stub} isn't a presets file: add \"{rel}\" to its include list by hand")
-    else:
-        data = {"version": 8}
+    stub, data = p.user_presets(f'add "{rel}" to its include list')
     include = data.setdefault("include", [])
     if rel in include:
         print("px: CMakeUserPresets.json already includes it")
@@ -919,6 +976,12 @@ def parser():
                        help="profile preset (optimized, with debug info)")
     group.add_argument("--preset", help="any preset (default: the last configured one, else debug)")
 
+    compiler = argparse.ArgumentParser(add_help=False)
+    group = compiler.add_mutually_exclusive_group()
+    for kind, what in (("clang", "Clang (clang-cl on Windows)"), ("gcc", "GCC"), ("msvc", "MSVC")):
+        group.add_argument(f"--{kind}", dest="compiler", action="store_const", const=kind,
+                           help=f"build with {what}: preset <preset>-{kind}, in its own build dir")
+
     checks = argparse.ArgumentParser(add_help=False)
     for name, (_, what) in CHECKS.items():
         checks.add_argument("--" + name.replace("_", "-"), action=argparse.BooleanOptionalAction, help=what)
@@ -927,7 +990,7 @@ def parser():
     checks.add_argument("--fresh", action="store_true", help="reconfigure from scratch")
     checks.add_argument("-j", "--jobs", help="parallel jobs: a count or a percent of the cores (default 80%%, or PX_JOBS)")
 
-    build = argparse.ArgumentParser(add_help=False, parents=[preset, checks])
+    build = argparse.ArgumentParser(add_help=False, parents=[preset, compiler, checks])
     build.add_argument("--clean-first", action="store_true", help="clean the targets before building them")
     build.add_argument("-k", "--keep-going", action="store_true",
                        help="build on after errors, to see them all (Ninja, Makefiles)")
@@ -957,7 +1020,7 @@ def parser():
     kind.add_argument("--test", action="store_true", help="test in tests/test_<name>.cpp (test_ added if missing)")
 
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
-    add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, checks])
+    add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     add("build", cmd_build, "build the given targets, or all: px build [<targets>] [-- <build tool args>]",
         [build]).add_argument("targets", nargs="*")
     add("run", cmd_run, "build and run an executable: px run <name> [-- <args>]", [build]).add_argument("target")
@@ -1045,6 +1108,8 @@ def main():
         # set-remote and user don't depend on the release.
         if args.command not in ("upgrade", "set-remote", "user"):
             p.delegate(sys.argv[1:])
+        if getattr(args, "compiler", None):
+            p.use_compiler(args.compiler)
         args.func(p, args, rest)
     except KeyboardInterrupt:
         sys.exit(130)

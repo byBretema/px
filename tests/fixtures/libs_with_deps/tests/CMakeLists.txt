@@ -1,4 +1,5 @@
 add_subdirectory(test_hardened)
+add_subdirectory(test_internals)
 add_subdirectory(test_leak)
 add_subdirectory(test_libs)
 add_subdirectory(test_patch)

@@ -26,6 +26,7 @@ warning level.
 | `--stl-assertions` | `-D PX_ENABLE_STL_ASSERTIONS=ON` | Standard library bounds checks in every config, not only Debug. |
 | `--no-lto` | `-D PX_USE_LTO=OFF` | LTO is on in release and profile by default; one target: `LTO OFF` on its `px_make_*` (STATIC libs: off unless `LTO ON`). |
 | `--tidy` | `-D PX_USE_CLANG_TIDY=ON` | clang-tidy while building, see [Static analysis](#static-analysis). |
+| `--deps-warnings` | `-D PX_DEPS_WARNINGS=ON` | Deps' own compiler warnings and configure messages, hidden by default (changing it rebuilds them). |
 | `--pch` | `-D PX_USE_PCH=ON` | Precompiled headers of targets with `PCH` ([Targets](targets.md)): for cold builds (CI). |
 
 ```sh
@@ -46,6 +47,33 @@ As with any `-D`, a check stays in the build dir's cache until set again
 (`--fresh` clears them all). The configure log prints the active ones
 (`Sanitizers ->`, `Warnings ->`). In an IDE, set them in its CMake cache
 editor or in your personal presets.
+
+## Choosing the compiler
+
+```sh
+px build --clang             # preset debug-clang, built in .build/debug-clang/
+px test --gcc --release      # release-gcc
+px build --msvc              # Windows
+```
+
+- Without a flag, the last configured preset is used again, with its
+  compiler. A preset that names none (`debug`, `profile`, `release`) gets
+  CMake's choice at its first configure: `CC`/`CXX` from the environment,
+  else the system's default (`cc`/`c++` on Linux, usually GCC; Apple's Clang
+  on macOS; `cl` on Windows). The build dir then keeps it.
+- The flag makes a preset `<preset>-<compiler>` that sets `CC` and `CXX`, in
+  this machine's `CMakeUserPresets.json` (ignored by git), the first time;
+  one of that name you already have is used as it is. Plain
+  `cmake --preset debug-clang` and IDEs see it too. A compiler set by the
+  preset it inherits (`CMAKE_CXX_COMPILER`, a toolchain file) wins.
+- One build dir per compiler, as CMake can't change a build dir's compiler:
+  switching back and forth rebuilds nothing.
+- `px build --gcc` after `--clang` stays on the same build type.
+  `--release`, `--profile` and `--preset debug` alone go back to the presets
+  without a compiler.
+- `--clang` is `clang-cl` on Windows. Where `clang++` or `g++` isn't on
+  `PATH`, the newest versioned one is taken (`clang++-19`, Homebrew's
+  `g++-14`; macOS's own `g++` is Apple's Clang, so it never counts as GCC).
 
 ## Personal presets
 

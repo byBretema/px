@@ -138,7 +138,7 @@ macro(px_post_project)
   if(PX_DEPS_WARNINGS)
     px_log_status("Warnings and messages of deps -> shown (PX_DEPS_WARNINGS)")
   else()
-    px_log_status("Warnings and messages of deps -> hidden, errors shown (-D PX_DEPS_WARNINGS=ON shows them)")
+    px_log_status("Warnings and messages of deps -> hidden, errors shown (px build --deps-warnings, or -D PX_DEPS_WARNINGS=ON, shows them)")
   endif()
   if(__px_multi_config)
     px_log_status("Build type of deps -> each config's")
@@ -162,6 +162,11 @@ macro(px_post_project)
 
   # Generated files in a globbed target dir would be compiled.
   set(CMAKE_DISABLE_SOURCE_CHANGES ON)
+
+  # Made here, so it exists in a project without targets too (the template's CI).
+  if(NOT TARGET verify_headers)
+    add_custom_target(verify_headers)
+  endif()
 
   # Testing on for every dir added from here (projects/, legacy dirs, tests/),
   # not for deps' (added above): their add_test()s stay out of ctest.

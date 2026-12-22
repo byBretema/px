@@ -1,0 +1,1 @@
+px_make_test(itest DEPS ${ITEST_DEPS} INTERNALS_OF ${ITEST_OF} LTO OFF)

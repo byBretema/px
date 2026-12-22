@@ -4,7 +4,7 @@
 #   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY|MODULE [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...]
 #               [LTO ON|OFF] [PCH <headers>] [NO_INSTALL | INSTALL]
 #               [LEGACY_INCLUDES [<subdirs>... | **]] [DUPLICATE_OK])
-#   px_make_test(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
+#   px_make_test(<name> [DEPS ...] [INTERNALS_OF <libs>] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
 #   px_make_tests([DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
 #
 # DEPS: used by public headers (libs) or at all (exes); PRIVATE_DEPS: by lib
@@ -37,9 +37,16 @@
 # directly in the dir is a test of its own, test_<stem> (a stem starting with
 # test_ kept), all linking DEPS. common/ (without a CMakeLists.txt) is shared:
 # its sources compiled once and linked by each, its headers included as
-# "common/<path>". Subdirs with a CMakeLists.txt stay px_make_test dirs.
+# "common/<path>"; <project>::tests_common, for the DEPS of px_make_test
+# dirs. Subdirs with a CMakeLists.txt stay px_make_test dirs.
+# INTERNALS_OF (px_make_test; the project's SHARED libs, not also in DEPS):
+# the lib's object files in the test in place of the lib, so it can call what
+# the lib doesn't export, with one copy of its statics.
 # GUI (exes): no console window on Windows (main() still the entry point), an
-# .app bundle on macOS; nothing on Linux.
+# .app bundle on macOS; nothing on Linux. The bundle's icon is the dir's .icns
+# (several: <name>.icns), its Info.plist the dir's own (CMake's
+# ${MACOSX_BUNDLE_*} filled in) or CMake's, with the project's version; the
+# rest are target properties (MACOSX_BUNDLE_GUI_IDENTIFIER).
 # LEGACY_INCLUDES (libs, for code being migrated; warns): its headers also as
 # "<name>/<path>" and "<path>" (also relative to each listed subdir, or with **
 # to every dir holding a header), still only for targets linking it.
@@ -103,7 +110,24 @@ function(px_make_test name)
   if("NO_INSTALL" IN_LIST ARGN OR "INSTALL" IN_LIST ARGN)
     px_log_fatal("px_make_test(${name}): tests are never installed (no NO_INSTALL or INSTALL)")
   endif()
-  __px_make_target(${name} EXE ${ARGN})
+  cmake_parse_arguments(ARG "" "" "INTERNALS_OF" ${ARGN})
+  # INTERNALS_OF ends at the next keyword, which only __px_make_target knows.
+  set(internals "")
+  while(ARG_INTERNALS_OF)
+    list(GET ARG_INTERNALS_OF 0 lib)
+    if(NOT lib MATCHES "::")
+      break()
+    endif()
+    list(POP_FRONT ARG_INTERNALS_OF)
+    list(APPEND internals ${lib})
+  endwhile()
+  if("INTERNALS_OF" IN_LIST ARGN AND NOT internals)
+    px_log_fatal("px_make_test(${name}): INTERNALS_OF needs libs (${PROJECT_NAME}::<lib>)")
+  endif()
+  __px_make_target(${name} EXE ${ARG_UNPARSED_ARGUMENTS} ${ARG_INTERNALS_OF})
+  foreach(lib IN LISTS internals)
+    __px_link_internals(${name} ${lib})
+  endforeach()
   add_test(NAME ${name} COMMAND ${name})
   set_property(GLOBAL APPEND PROPERTY __px_tests_${PROJECT_NAME} ${name})
   set(PX_TARGET ${name} PARENT_SCOPE)
@@ -164,6 +188,16 @@ function(px_make_tests)
     set(headers "")
   else()
     list(APPEND headers ${common_files})
+    if(common_files)
+      set(common ${PROJECT_NAME}_tests_common)
+      add_library(${common} INTERFACE)
+      __px_link_deps(${common} INTERFACE ${ARG_DEPS})
+    endif()
+  endif()
+  if(common)
+    add_library(${PROJECT_NAME}::tests_common ALIAS ${common})
+    __px_filter_exts(common_headers INCLUDE "${__px_header_exts}" ${common_files})
+    __px_tests_common_headers(${common} ${common_headers})
   endif()
 
   set(names "")
@@ -207,6 +241,66 @@ endmacro()
 #-------------------------------------------------------------------------------
 # Internals
 #-------------------------------------------------------------------------------
+
+# "common/<path>" for targets linking tests_common: stubs, as a lib's, since
+# tests/ on their include path would reach every other test's files.
+function(__px_tests_common_headers target)
+  set(root "${CMAKE_CURRENT_BINARY_DIR}/px_include")
+  set(outputs "")
+  foreach(header IN LISTS ARGN)
+    file(RELATIVE_PATH rel "${CMAKE_CURRENT_SOURCE_DIR}" "${header}")
+    list(APPEND outputs "${root}/${rel}")
+    file(CONFIGURE OUTPUT "${root}/${rel}" CONTENT "#include \"${header}\"\n" @ONLY)
+  endforeach()
+  file(GLOB_RECURSE stale "${root}/*")
+  if(outputs)
+    list(REMOVE_ITEM stale ${outputs})
+  endif()
+  if(stale)
+    file(REMOVE ${stale})
+  endif()
+  target_include_directories(${target} INTERFACE "${root}")
+endfunction()
+
+
+# px_make_test(INTERNALS_OF): the lib's objects, what it links, its headers;
+# its API macro emptied (a DLL's functions would be imported ones).
+function(__px_link_internals test lib)
+  set(call "px_make_test(${test}): INTERNALS_OF ${lib}")
+  set(target "")
+  if(TARGET ${lib})
+    get_target_property(target ${lib} ALIASED_TARGET)
+  endif()
+  if(target)
+    get_target_property(export_header ${target} __px_export_header)
+    get_target_property(type ${target} TYPE)
+  endif()
+  if(NOT target OR NOT export_header)
+    px_log_fatal("${call}: not a compiled lib made by px_make_lib before this call (<project>::<lib>)")
+  endif()
+  if(NOT type STREQUAL "SHARED_LIBRARY")
+    px_log_fatal("${call}: for SHARED libs; a STATIC lib's code is all reachable: list it in DEPS")
+  endif()
+  # The lib as well, by itself or through another: a second copy of its statics.
+  get_target_property(deps ${test} LINK_LIBRARIES)
+  get_target_property(lib_deps ${target} LINK_LIBRARIES)
+  set(roots "")
+  foreach(dep IN LISTS deps lib_deps)
+    if(TARGET "${dep}")
+      list(APPEND roots ${dep})
+    endif()
+  endforeach()
+  __px_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${roots})
+  if(target IN_LIST linked)
+    px_log_fatal("${call}: the test links ${lib} too, itself or through its DEPS: two copies of its statics")
+  endif()
+  target_link_libraries(${test} PRIVATE "$<COMPILE_ONLY:${target}>" "$<TARGET_OBJECTS:${target}>"
+    "$<TARGET_PROPERTY:${target},LINK_LIBRARIES>")
+  string(MAKE_C_IDENTIFIER "${target}" id)
+  string(TOUPPER "${id}" id)
+  target_compile_definitions(${test} PRIVATE ${id}_STATIC_DEFINE)
+endfunction()
+
 
 function(__px_make_target target kind)
   # __SOURCES (px_make_tests): these files, not the dir's tree.
@@ -269,6 +363,11 @@ function(__px_make_target target kind)
       list(APPEND sources ${rc})
     endif()
   endif()
+  # A bundle's icon: macOS only, as .rc files on Windows.
+  set(icons "")
+  if(APPLE AND ARG_GUI)
+    __px_filter_exts(icons INCLUDE icns ${all})
+  endif()
   foreach(glob IN LISTS ARG_EXCLUDE)
     set(pattern "${dir}/${glob}")
     if(IS_DIRECTORY "${pattern}")
@@ -279,6 +378,7 @@ function(__px_make_target target kind)
       px_log_warning("${dir}: EXCLUDE ${glob} matches no file")
       continue()
     endif()
+    list(REMOVE_ITEM icons ${excluded})
     list(REMOVE_ITEM sources ${excluded})
     list(REMOVE_ITEM headers ${excluded})
     list(REMOVE_ITEM modules ${excluded})
@@ -299,6 +399,9 @@ function(__px_make_target target kind)
     if(ARG_GUI)
       # px run finds a bundle's binary: <build>/exe/<name> is its TARGET_FILE.
       set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE ON MACOSX_BUNDLE ON)
+      if(APPLE)
+        __px_bundle_info(${target} "${icons}")
+      endif()
       # The GUI subsystem's default entry calls WinMain.
       if(MSVC)
         target_link_options(${target} PRIVATE /ENTRY:mainCRTStartup)
@@ -329,6 +432,7 @@ function(__px_make_target target kind)
     target_sources(${target} ${module_scope} FILE_SET CXX_MODULES BASE_DIRS "${dir}" FILES ${modules})
     set_property(TARGET ${target} PROPERTY CXX_SCAN_FOR_MODULES ON)
   endif()
+  __px_verify_includes(${target} ${sources} ${headers} ${modules})
   # Every target px made (tests too), for __px_cxx_modules.
   set_property(GLOBAL APPEND PROPERTY __px_made_${PROJECT_NAME} ${target})
   # The dir's one target, for px_runtime_files(GENERATED).
@@ -578,11 +682,30 @@ function(__px_lib_headers target name kind)
   if(checks)
     add_library(${target}_verify_headers OBJECT EXCLUDE_FROM_ALL ${checks})
     target_link_libraries(${target}_verify_headers PRIVATE ${target})
-    if(NOT TARGET verify_headers)
-      add_custom_target(verify_headers)
-    endif()
     add_dependencies(verify_headers ${target}_verify_headers)
   endif()
+endfunction()
+
+
+# verify_headers, for every kind of target: no ../ include out of its dir
+# (utils/check_includes.cmake). Only the globbed files: another target's .cpp
+# added with target_sources isn't its own.
+function(__px_verify_includes target)
+  if(NOT ARGN)
+    return()
+  endif()
+  set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
+  set(list "${CMAKE_CURRENT_BINARY_DIR}/px_verify/${target}.files")
+  set(stamp "${CMAKE_CURRENT_BINARY_DIR}/px_verify/${target}.stamp")
+  list(JOIN ARGN "\n" files)
+  file(CONFIGURE OUTPUT "${list}" CONTENT "${files}\n" @ONLY)
+  set(script "${__px_base_dir}/utils/check_includes.cmake")
+  add_custom_command(OUTPUT "${stamp}"
+    COMMAND ${CMAKE_COMMAND} -D "FILES=${list}" -D "DIR=${dir}" -D "PROJECT=${PROJECT_NAME}"
+      -D "STAMP=${stamp}" -P "${script}"
+    DEPENDS ${ARGN} "${list}" "${script}" COMMENT "Checking the includes of ${target}" VERBATIM)
+  add_custom_target(${target}_verify_includes DEPENDS "${stamp}")
+  add_dependencies(verify_headers ${target}_verify_includes)
 endfunction()
 
 
@@ -631,6 +754,42 @@ function(__px_bundles out)
     endif()
   endforeach()
   set(${out} ${found} PARENT_SCOPE)
+endfunction()
+
+
+# A GUI exe's Info.plist values and icon (its .icns, copied to Resources).
+# A MACOSX_BUNDLE_* variable of the project wins: CMake fills the plist from
+# it where the target property is unset.
+function(__px_bundle_info target icons)
+  set(MACOSX_BUNDLE_BUNDLE_NAME_default ${target})
+  set(MACOSX_BUNDLE_BUNDLE_VERSION_default "${PROJECT_VERSION}")
+  set(MACOSX_BUNDLE_SHORT_VERSION_STRING_default "${PROJECT_VERSION}")
+  foreach(prop MACOSX_BUNDLE_BUNDLE_NAME MACOSX_BUNDLE_BUNDLE_VERSION MACOSX_BUNDLE_SHORT_VERSION_STRING)
+    if(NOT DEFINED ${prop} AND NOT "${${prop}_default}" STREQUAL "")
+      set_target_properties(${target} PROPERTIES ${prop} "${${prop}_default}")
+    endif()
+  endforeach()
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist")
+    set_target_properties(${target} PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist")
+  endif()
+  if(NOT icons)
+    return()
+  endif()
+  set(icon "${icons}")
+  list(LENGTH icons count)
+  if(count GREATER 1)
+    list(FILTER icon INCLUDE REGEX "/${target}\\.icns$")
+    list(LENGTH icon count)
+    if(NOT count EQUAL 1)
+      list(JOIN icons ", " icons)
+      px_log_fatal("${CMAKE_CURRENT_SOURCE_DIR}: several .icns files (${icons}): name the app's ${target}.icns, or EXCLUDE the others")
+    endif()
+  endif()
+  # All of them go in the bundle: the others can be its document types'.
+  target_sources(${target} PRIVATE ${icons})
+  set_source_files_properties(${icons} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  cmake_path(GET icon FILENAME icon)
+  set_target_properties(${target} PROPERTIES MACOSX_BUNDLE_ICON_FILE "${icon}")
 endfunction()
 
 

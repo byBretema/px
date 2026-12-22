@@ -73,8 +73,9 @@ Expect these, each covered below:
   empty for a STATIC one.
 - Tests compiling an exe's `.cpp` files again (`../../projects/app/x.cpp`):
   move the exe's logic into a lib, keep a thin `main.cpp`, and link the lib.
-  Recompiling a SHARED lib's files into a test that also links it gives two
-  copies of its statics.
+  For a SHARED lib's: [Testing unexported code](targets.md#testing-unexported-code).
+- `../` includes of another target's headers (`"../core/types.hpp"`): `px
+  build verify_headers` lists them all, with file and line.
 - Per-OS blocks (`if(WIN32) target_sources(... app.rc)`, `set(os_libs ...)`)
   go: `.rc` files are globbed on Windows, system libs take an OS prefix
   (`windows:winmm`, [Targets](targets.md)).

@@ -80,8 +80,8 @@ px_make_test(test_util DEPS myproj::util)
   directory needs no `myproj/util/` levels, and a target can include only the
   libraries it links. Inside a library, relative includes (`"vec.hpp"`) and
   ones from its own root (`"geo/vec.hpp"`) work too: its directory is on
-  its private include path. `verify_headers` builds each public header on
-  its own.
+  its private include path. The [`verify_headers`](#checking-includes)
+  target checks both.
 - Files px picks up: sources `.cpp .cc .cxx .c`; headers `.hpp .hh .hxx .h`
   and `.inl .ipp .tpp .tcc` (inline and template definitions a header
   includes: forwarded and installed like the others, but `verify_headers`
@@ -154,6 +154,23 @@ px_make_test(test_util DEPS myproj::util)
   (`main()` stays the entry point; stdout goes nowhere), on macOS it is an
   `.app` bundle (`px run` finds its binary, `px install` puts it in
   `bin/`, the project's `MODULE`s inside it); Linux is unaffected.
+- An app's icon, from files in its directory:
+  - Windows: a `.rc` file naming the `.ico` (`1 ICON "app.ico"`), compiled
+    into any exe;
+  - macOS (`GUI`): its `.icns`, copied into the bundle. With several, the
+    app's is `<name>.icns` and the others go along (document types);
+  - Linux: an ELF exe holds no icon. The desktop takes it from a `.desktop`
+    file and an image in `share/icons/`, which px doesn't install: add
+    `install(FILES ...)` rules for them.
+
+  The icon of a running window is the toolkit's (`QGuiApplication::setWindowIcon`).
+- The macOS bundle's `Info.plist` is CMake's, with the exe's name and the
+  project's version. Its other values are target properties
+  (`set_target_properties(${PX_TARGET} PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER
+  com.acme.app)`: set that one, signing needs it). An `Info.plist` in the
+  target's directory replaces it, for keys CMake's lacks
+  (`NSCameraUsageDescription`); `${MACOSX_BUNDLE_ICON_FILE}` and the like
+  are filled in there too.
 - `LTO ON|OFF` (compiled targets): this target's LTO in Release and
   profile. By default exes and SHARED libs have it, STATIC libs don't: an
   LTO archive holds compiler IR and links only with the same compiler.
@@ -191,10 +208,8 @@ px_make_test(test_util DEPS myproj::util)
   don't include it: `PRIVATE_DEPS`). Its dir is a system include, so px's
   warnings skip it. Its headers aren't installed, so an installed lib
   keeps it in `PRIVATE_DEPS` (configure stops otherwise).
-- A test of a SHARED lib's unexported code can compile those `.cpp` files
-  itself (`target_sources(${PX_TARGET} PRIVATE ../../projects/util/x.cpp)`).
-  If it also links the lib, their statics exist twice (a singleton per
-  copy): then export what the test uses instead.
+- A SHARED lib's unexported code is out of a test's reach: see
+  [Testing unexported code](#testing-unexported-code).
 - New directories must be added to `projects/CMakeLists.txt`
   (`add_subdirectory(<name>)`); `px new` does it for
   you.
@@ -208,10 +223,11 @@ px_make_test(test_util DEPS myproj::util)
   ```
 
   `tests/common/` holds what they share: its sources are compiled once and
-  linked by each test, its headers included as `"common/<file>"`. Each test
-  links every lib listed, used or not; a static lib adds only the code a test
-  calls, a SHARED one is loaded at its start. A test needing other deps or
-  its own files gets a directory, `tests/test_<name>/` with `px_make_test`,
+  linked by each test, its headers included as `"common/<file>"`. A test in
+  a directory of its own gets them with `DEPS myproj::tests_common`. Each
+  test links every lib listed, used or not; a static lib adds only the code a
+  test calls, a SHARED one is loaded at its start. A test needing other deps
+  or its own files gets a directory, `tests/test_<name>/` with `px_make_test`,
   listed in `tests/CMakeLists.txt` (`add_subdirectory(test_<name>)`).
   `px new <name> --test` writes a one-file test, `tests/test_<name>.cpp`
   (adding `px_make_tests()` to `tests/CMakeLists.txt` when it's missing).
@@ -237,6 +253,68 @@ What every target gets without asking:
 
 None of this leaks to dependencies (except ccache, the linker, PIC and output dirs)
 or to the consumers of your installed libraries (except the C++ standard).
+
+## Checking includes
+
+```sh
+px build verify_headers
+```
+
+It isn't part of a plain build; the template's CI runs it, and a finding
+fails the job. It fails on:
+
+- a lib's public header that doesn't compile on its own;
+- in libs, exes and tests, a quoted include with a `..` that leaves its
+  target's directory (`"../util/detail.hpp"` in `projects/app/`). It skips
+  `DEPS`: nothing is linked, and moving either directory breaks it. List the
+  lib and write `"myproj/util/detail.hpp"`: every header of a lib is
+  reachable that way. `..` within the target is fine. Tests share files through
+  `tests/common/` (`"common/<file>"`, `DEPS myproj::tests_common`).
+
+## Testing unexported code
+
+A test can't link what a SHARED lib doesn't mark with its API macro. Put
+that code in a STATIC lib of its own, which the SHARED one and the test link:
+
+```cmake
+px_make_lib(util_core STATIC)                                  # projects/util_core/
+px_make_lib(util SHARED PRIVATE_DEPS myproj::util_core)        # projects/util/
+px_make_test(test_util_core DEPS myproj::util_core)            # tests/test_util_core/
+```
+
+A test linking both has two copies of the core's statics: test the core
+through one or the other.
+
+Where the lib can't be split, `INTERNALS_OF` puts all of its code in the
+test, already compiled, in place of the lib:
+
+```cmake
+px_make_test(test_util INTERNALS_OF myproj::util)
+```
+
+The test includes the lib's headers as usual (`"myproj/util/detail.hpp"`),
+calls anything in them, and gets what the lib links. It is for the project's
+SHARED libs, and there is one copy of the lib's statics: configure stops if
+the test's `DEPS` link the lib too, themselves or through another lib.
+
+## Globbing other files
+
+`px_glob(<var> <patterns>... [EXCLUDE <patterns>...] [DIRS])` lists files px
+doesn't pick up itself, for the commands that take them:
+
+```cmake
+px_make_exe(app GUI DEPS Qt6::Quick)
+px_glob(qml *.qml qml/**/*.qml EXCLUDE qml/drafts)
+qt_add_qml_module(${PX_TARGET} URI MyProj.App QML_FILES ${qml})
+```
+
+- Patterns are relative to the current directory, and so are the results.
+  `*` and `?` stay within one directory; `**` spans them (`qml/**/*.qml`:
+  `qml/` and every directory under it).
+- `EXCLUDE` takes the same patterns; a directory leaves out its whole tree.
+- `DIRS` lists directories instead of files.
+- Adding or removing a matching file reconfigures at the next build. A
+  pattern matching nothing is warned.
 
 ## C++20 modules
 
@@ -291,7 +369,8 @@ export MYPROJ_MATHM_API int add(int a, int b);
   lib's is `<project>_<name>`, so its QML plugin target is
   `<project>_<name>plugin` and its type info `<project>_<name>.qmltypes`.
 - px globs C and C++ files only: QML files, resources
-  (`qt_add_resources`) and shaders (`qt6_add_shaders`) stay listed. The
+  (`qt_add_resources`) and shaders (`qt6_add_shaders`) are listed, or
+  globbed with [`px_glob`](#globbing-other-files). The
   target's C++ sources are already in it: `qt_add_qml_module` needs no
   `SOURCES`, and its type registration reads every `QML_ELEMENT` of the
   target.

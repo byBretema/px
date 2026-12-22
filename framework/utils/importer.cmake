@@ -1,10 +1,11 @@
 #-------------------------------------------------------------------------------
-# px_import_dependency(<ns>::<target> <source> TAG <ref> INCLUDE_DIR <dir> [...])
+# px_import_dependency(<ns>::<target> <source> TAG <ref> [INCLUDE_DIR <dir>] [...])
 #
 #   <source>         REPOSITORY <url> | GITHUB <org/repo> | GITLAB <org/repo>
 #                    | BITBUCKET <org/repo>
 #   TAG              tag, branch or commit
-#   INCLUDE_DIR      include dir, relative to the repo root
+#   INCLUDE_DIR      include dir, relative to the repo root; default: the one its
+#                    target declares (needed without a target, or with several)
 #   OPTIONS          KEY=VALUE cache entries for the dep's own CMake
 #   DEFINES          macros for px targets using the dep; the dep's own build
 #                    never sees them (ABI switches go in OPTIONS)
@@ -115,9 +116,6 @@ function(px_import_dependency qualified)
   if("${ARG_TAG}" STREQUAL "")
     list(APPEND missing TAG)
   endif()
-  if("${ARG_INCLUDE_DIR}" STREQUAL "")
-    list(APPEND missing "INCLUDE_DIR (relative to the repo root, . for the root)")
-  endif()
   if(missing)
     list(JOIN missing ", " missing)
     px_log_fatal("px_import_dependency(${qualified}): needs ${missing}")
@@ -202,6 +200,11 @@ function(px_import_dependency qualified)
     string(APPEND status "  (headers only)")
   elseif(NOT real STREQUAL qualified)
     string(APPEND status "  (target ${real})")
+  endif()
+  if("${ARG_INCLUDE_DIR}" STREQUAL "")
+    __px_dep_wrapper(wrapper ${qualified})
+    get_target_property(include_dir ${wrapper} __px_dep_include_dir)
+    string(APPEND status "  (include dir ${include_dir})")
   endif()
   px_log_status("${status}")
   # A copy in each shared lib is fine (stateless): no duplicate warning.
@@ -1015,6 +1018,54 @@ function(__px_guard_cache qualified)
 endfunction()
 
 
+# INCLUDE_DIR left out: the one dir of the dep's checkout its target has in
+# its build interface, or, when it has none, the first target it links that
+# has (glm::glm's glm-header-only). None or several: fatal, asking for it.
+function(__px_dep_include_dir out qualified real src)
+  set(dirs "")
+  if(real)
+    file(REAL_PATH "${src}" root)
+    __px_link_closure(targets INTERFACE_LINK_LIBRARIES INSTALL_INTERFACE ${real})
+    foreach(target IN LISTS targets)
+      get_target_property(value ${target} INTERFACE_INCLUDE_DIRECTORIES)
+      if(NOT value)
+        continue()
+      endif()
+      string(REGEX REPLACE "\\$<INSTALL_INTERFACE:([^<>]|\\$<[^<>]*>)*>" "" value "${value}")
+      string(REGEX REPLACE "\\$<BUILD_INTERFACE:|>" "" value "${value}")
+      foreach(dir IN LISTS value)
+        if(NOT IS_ABSOLUTE "${dir}" OR NOT IS_DIRECTORY "${dir}")
+          continue()
+        endif()
+        file(REAL_PATH "${dir}" dir)
+        cmake_path(IS_PREFIX root "${dir}" NORMALIZE own)
+        if(own)
+          cmake_path(RELATIVE_PATH dir BASE_DIRECTORY "${root}")
+          list(APPEND dirs "${dir}")
+        endif()
+      endforeach()
+      if(dirs)
+        break()
+      endif()
+    endforeach()
+    list(REMOVE_DUPLICATES dirs)
+  endif()
+  list(LENGTH dirs count)
+  if(NOT count EQUAL 1)
+    if(NOT real)
+      set(why "the dep has no target to take it from")
+    elseif(count EQUAL 0)
+      set(why "${real} declares none in the dep's checkout")
+    else()
+      list(JOIN dirs ", " dirs)
+      set(why "${real} has several (${dirs})")
+    endif()
+    px_log_fatal("px_import_dependency(${qualified}): needs INCLUDE_DIR (relative to the repo root, . for the root): ${why}")
+  endif()
+  set(${out} "${dirs}" PARENT_SCOPE)
+endfunction()
+
+
 # Wrapper target (__px_dep_wrapper) for px_make_* DEPS: INCLUDE_DIR include, DEFINES and
 # the dep's own target, if any (`out`: its name, empty for headers only).
 # __px_dep_* properties tell px_setup_export how to install it.
@@ -1028,6 +1079,9 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
 
   __px_dep_target(real ${qualified} ${ns} ${name} ${package} "${src}")
   set(${out} "${real}" PARENT_SCOPE)
+  if("${subdir}" STREQUAL "")
+    __px_dep_include_dir(subdir ${qualified} "${real}" "${src}")
+  endif()
 
   # REAL_PATH: a symlinked include dir (asio) would install as the link.
   file(REAL_PATH "${src}/${subdir}" headers)
@@ -1038,6 +1092,7 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
     EXPORT_NAME ${export_name}
     __px_dep_name ${qualified}
     __px_dep_source "${src}"
+    __px_dep_include_dir "${subdir}"
     __px_dep_headers "${headers}")
   # SYSTEM: FetchContent's SYSTEM doesn't cover a target in our directory.
   target_include_directories(${wrapper} SYSTEM INTERFACE "$<BUILD_INTERFACE:${headers}>")

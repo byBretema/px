@@ -129,6 +129,15 @@ if(uv_exe)
   set_tests_properties(px_cli_user_preset PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
     ENVIRONMENT_MODIFICATION "${px_cli_env}"
     PASS_REGULAR_EXPRESSION "100% tests passed" FAIL_REGULAR_EXPRESSION "No such (build|test) preset")
+  find_program(clangxx_exe clang++)
+  find_program(gxx_exe g++)
+  if(CMAKE_HOST_LINUX AND clangxx_exe AND gxx_exe)
+    add_test(NAME px_cli_compiler_flags COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}" -D "TEMPLATE=${repo}/template"
+      -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/compiler_flags"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/compiler_flags.cmake")
+    set_tests_properties(px_cli_compiler_flags PROPERTIES FIXTURES_REQUIRED px_cli
+      PASS_REGULAR_EXPRESSION "compiler flags: a preset each")
+  endif()
   # px migrate-check: the moved StateData.cpp pairs with its old path, the
   # stale copy and the dropped Gone.cpp are named, generated sources skipped
   # (old_build's too). Of the main.cpp files, Launcher's pairs by its dir; the
@@ -447,6 +456,26 @@ add_test(NAME stray_tests
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/stray_tests" -P "${CMAKE_CURRENT_SOURCE_DIR}/stray_tests.cmake")
 set_tests_properties(stray_tests PROPERTIES PASS_REGULAR_EXPRESSION "add_test\\(\\) under projects/: in ctest")
 
+# verify_headers' ../ include check (utils/check_includes.cmake).
+add_test(NAME includes
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/includes" -P "${CMAKE_CURRENT_SOURCE_DIR}/includes.cmake")
+set_tests_properties(includes PROPERTIES PASS_REGULAR_EXPRESSION "leaving their target: caught")
+
+add_test(NAME glob
+  COMMAND ${CMAKE_COMMAND} -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/glob"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/glob.cmake")
+set_tests_properties(glob PROPERTIES PASS_REGULAR_EXPRESSION "px_glob matched as documented")
+
+# A GUI exe's macOS bundle, configured from Linux: needs Clang, a cross compiler.
+find_program(clangxx_exe clang++)
+if(CMAKE_HOST_LINUX AND clangxx_exe)
+  add_test(NAME bundle
+    COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+      -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/bundle" -P "${CMAKE_CURRENT_SOURCE_DIR}/bundle.cmake")
+  set_tests_properties(bundle PROPERTIES PASS_REGULAR_EXPRESSION "bundle icon and Info.plist in place")
+endif()
+
 # Linker and launcher are px's defaults (configs/linker.cmake, cache.cmake):
 # the project's or environment's win. ELF only (px picks no linker elsewhere).
 if(NOT WIN32 AND NOT APPLE)
@@ -554,7 +583,11 @@ foreach(case_regex
     "export_unknown|'DEPS[ \n]+Qt6'"
     "export_header|export\\.hpp[ \n]+is[ \n]+the[ \n]+name"
     "source_dir_unknown|not[ \n]+imported[ \n]+with[ \n]+px_import_dependency"
-    "import_missing|needs[ \n]+INCLUDE_DIR"
+    "internals_twice|INTERNALS_OF[ \n]+api_misuse::ishared:[ \n]+the[ \n]+test[ \n]+links[ \n]+api_misuse::ishared[ \n]+too"
+    "internals_static|INTERNALS_OF[ \n]+api_misuse::istatic:[ \n]+for[ \n]+SHARED[ \n]+libs"
+    "import_missing|needs[ \n]+TAG"
+    "target_include_dir_none|needs[ \n]+INCLUDE_DIR[ \n]+\\(relative.*the[ \n]+dep[ \n]+has[ \n]+no[ \n]+target"
+    "target_include_dir_several|needs[ \n]+INCLUDE_DIR.*mydep_extra[ \n]+has[ \n]+several[ \n]+\\(a,[ \n]+b\\)"
     "import_genex_option|OPTIONS[ \n]+hold[ \n]+a[ \n]+generator"
     "no_install_needed|api_misuse_tool[ \n]+\\([^)]*no_install_tool/CMakeLists\\.txt:1\\)[ \n]+is[ \n]+NO_INSTALL,[ \n]+but[ \n]+installed"
     "lto_installed|lto_static/CMakeLists\\.txt:1\\):[ \n]+LTO[ \n]+ON[ \n]+in[ \n]+an[ \n]+installed[ \n]+STATIC"

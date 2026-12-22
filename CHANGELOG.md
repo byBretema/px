@@ -6,6 +6,32 @@ for its own minor and, from 0.10, the one before it.
 
 ## Unreleased
 
+Breaking:
+- `verify_headers` also fails on a quoted `../` include that leaves its
+  target's directory, in libs, exes and tests: list the lib in `DEPS` and
+  include `"<project>/<lib>/<path>"` (`docs/targets.md` "Checking includes").
+
+Added:
+- `px_make_test(<name> INTERNALS_OF <project>::<lib>)`: a SHARED lib's
+  unexported code in a test, without compiling or listing its sources again
+  (`docs/targets.md` "Testing unexported code").
+- `<project>::tests_common`: `tests/common/` for the `DEPS` of tests in
+  their own directory, not only `px_make_tests`' ones.
+- The template's CI runs `verify_headers`. Existing projects: copy the
+  `Headers` step from the template's `ci.yml`.
+- `px build --clang`, `--gcc`, `--msvc` (`config`, `run`, `test`, `install`
+  and `package` too): the build with that compiler, in its own build dir,
+  through a `<preset>-<compiler>` preset written to `CMakeUserPresets.json`
+  (`docs/configuration.md` "Choosing the compiler").
+- `px build --deps-warnings`: `PX_DEPS_WARNINGS`, as a flag.
+- `px_glob(<var> <patterns>... [EXCLUDE ...] [DIRS])`: files px doesn't
+  glob itself (QML, shaders), `**` for any depth.
+- `INCLUDE_DIR` of `px_import_dependency` is optional: by default the one
+  include dir the dep's target declares, shown in the configure log.
+- macOS: a `GUI` exe's bundle takes its icon from the `.icns` in the
+  target's directory, its `Info.plist` from there too (else CMake's, now
+  with the project's version).
+
 Fixed:
 - The warning for an import that matches no target of the dep lists its
   `IMPORTED GLOBAL` ones too (function2's, as a subproject), not "none".

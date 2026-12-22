@@ -69,6 +69,12 @@ jobs:
       - name: Test
         run: ctest --preset debug
 
+      # Lib headers that don't compile on their own, ../ includes around DEPS.
+      # Also after a failed test: both are reported in one run.
+      - name: Headers
+        if: ${{ !cancelled() }}
+        run: cmake --build --preset debug --target verify_headers
+
       # The version pinned in .clang-format: others format differently.
       # px's dir: line 3 of .build/active_preset.
       - name: Format

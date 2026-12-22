@@ -4,7 +4,6 @@
 # px_import_dependency(fmt::fmt
 #   GITHUB      fmtlib/fmt
 #   TAG         11.1.4
-#   INCLUDE_DIR include
 #   OPTIONS     FMT_INSTALL=ON FMT_TEST=OFF FMT_DOC=OFF FMT_DEBUG_POSTFIX=
 # )
 #

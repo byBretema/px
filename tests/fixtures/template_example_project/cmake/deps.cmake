@@ -81,12 +81,11 @@ px_import_dependency(argparse::argparse
 )
 
 #-------------------------------------------------------------------------------
-# Maths — GLM
+# Maths — GLM (its include dir: the target glm::glm links has it)
 #-------------------------------------------------------------------------------
 px_import_dependency(glm::glm
   GITHUB      g-truc/glm
   TAG         1.0.1
-  INCLUDE_DIR .
   OPTIONS     GLM_TEST_ENABLE=OFF
               GLM_BUILD_INSTALL=ON
 )

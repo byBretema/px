@@ -6,7 +6,6 @@ Dependencies are git repositories, declared once in `cmake/deps.cmake`:
 px_import_dependency(fmt::fmt
   GITHUB      fmtlib/fmt          # or GITLAB, BITBUCKET, REPOSITORY <url>
   TAG         11.1.4              # tag, branch or commit
-  INCLUDE_DIR include             # include dir, relative to the repo root
   OPTIONS     FMT_TEST=OFF        # the dep's own CMake switches
 )
 ```
@@ -30,6 +29,7 @@ Other keywords:
 
 | Keyword | Use |
 |---|---|
+| `INCLUDE_DIR` | Its include dir, relative to the repo root (`include`, `.`). By default the one its target declares, which the configure log shows (`(include dir include)`). Needed when the dep has no target (no CMake), or its target declares none or several: configure stops and lists them. |
 | `DEFINES` | Preprocessor definitions for targets using the dep (config macros of header-only libs, e.g. `ASIO_STANDALONE`). |
 | `PATCH` | `.patch` files or CMake scripts applied after fetching, in order. See [cmake/patches/README.md](../template/cmake/patches/README.md). |
 | `SUBMODULES` | `OFF`, or the submodule paths to fetch (`SUBMODULES third_party/zlib`). By default every submodule is fetched, recursively, as FetchContent does; see [Submodules](#submodules). |
@@ -60,7 +60,7 @@ How sources are handled:
   `target_include_directories(<target> SYSTEM PRIVATE "${<var>}/code")`.
 - A dep builds without compiler warnings, and its configure prints only its
   errors: they're its own, not yours to fix (`-isystem` hides them only in
-  its headers your code includes). `-D PX_DEPS_WARNINGS=ON` shows both, to
+  its headers your code includes). `px build --deps-warnings` (`-D PX_DEPS_WARNINGS=ON`) shows both, to
   debug a dep or see what it left out (SVT-AV1 without nasm builds without
   its assembly, and says so only there).
 - A dep's CMake can't change your targets: cache entries it sets that would
@@ -92,13 +92,14 @@ cmake_minimum_required(VERSION 3.28)
 project(noise CXX)
 add_library(noise STATIC src/noise.cpp src/noise_avx2.cpp)
 set_source_files_properties(src/noise_avx2.cpp PROPERTIES COMPILE_OPTIONS -mavx2)
+target_include_directories(noise PUBLIC include)
 add_library(noise::noise ALIAS noise)
 ]=])
 # Headers included as "noise/noise.h":
 file(COPY "${PX_DEP_SOURCE_DIR}/src/noise.h" DESTINATION "${PX_DEP_SOURCE_DIR}/include/noise")
 ```
 
-Then `INCLUDE_DIR include` and `PATCH ${CMAKE_CURRENT_LIST_DIR}/patches/noise.cmake`
+Then `PATCH ${CMAKE_CURRENT_LIST_DIR}/patches/noise.cmake`
 on its `px_import_dependency`.
 
 ## Deps build as your project
@@ -275,9 +276,9 @@ shallow (FetchContent's default, minus the history). Those a dep's build
 doesn't need (tests, benchmarks, docs, a big vendored copy) can be skipped:
 
 ```cmake
-px_import_dependency(bar::bar GITHUB org/bar TAG v1 INCLUDE_DIR include
+px_import_dependency(bar::bar GITHUB org/bar TAG v1
   SUBMODULES third_party/zlib third_party/re2)         # only these
-px_import_dependency(foo::foo GITHUB org/foo TAG v2 INCLUDE_DIR include
+px_import_dependency(foo::foo GITHUB org/foo TAG v2
   SUBMODULES OFF)                                      # none
 ```
 

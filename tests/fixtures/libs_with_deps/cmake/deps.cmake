@@ -14,7 +14,6 @@ px_import_dependency(fmt::fmt
 px_import_dependency(utfcpp::utfcpp
   GITHUB      nemtrif/utfcpp
   TAG         v4.0.6
-  INCLUDE_DIR source
   PACKAGE     utf8cpp
   PATCH       ${CMAKE_CURRENT_LIST_DIR}/patches/utfcpp.cmake
               ${CMAKE_CURRENT_LIST_DIR}/patches/utfcpp_cache.cmake
@@ -22,10 +21,10 @@ px_import_dependency(utfcpp::utfcpp
 
 # Install rules off: hdr exposes it, and px installs its headers itself
 # (header-only, links nothing), so generate must not need its export set.
+# No INCLUDE_DIR, as utfcpp: its target's own.
 px_import_dependency(argparse::argparse
   GITHUB      p-ranav/argparse
   TAG         v3.2
-  INCLUDE_DIR include
   PATCH       ${CMAKE_CURRENT_LIST_DIR}/patches/argparse.patch
   OPTIONS     ARGPARSE_INSTALL=OFF
 )
