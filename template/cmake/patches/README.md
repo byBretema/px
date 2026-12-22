@@ -48,6 +48,15 @@ git -C .deps/<fetch_id>-src add -A
 git -C .deps/<fetch_id>-src diff --cached --binary px-base > cmake/patches/<name>.patch
 ```
 
+For a dependency with submodules, stage inside them too and diff the working
+tree (the patch then holds their changes, applied after they're fetched):
+
+```sh
+git -C .deps/<fetch_id>-src add -A
+git -C .deps/<fetch_id>-src submodule foreach --recursive git add -A
+git -C .deps/<fetch_id>-src diff --binary --submodule=diff px-base > cmake/patches/<name>.patch
+```
+
 Point the dependency's `PATCH` at the new file alone (dropping the previous ones) and
 reconfigure. Configure prints these same commands when a re-fetch would
 otherwise discard local edits.

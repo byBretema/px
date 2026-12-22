@@ -434,6 +434,13 @@ set_tests_properties(compat_logged PROPERTIES
   PASS_REGULAR_EXPRESSION "Compat  -> written for px 0\\.2: the CHANGELOG lists what changed since"
   FAIL_REGULAR_EXPRESSION "CMake Error")
 
+# A dep's submodules: all by default (recursive), completed in an older
+# checkout, SUBMODULES <path>/OFF, a PATCH into one, the local-edit recipe.
+add_test(NAME dep_submodules
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_submodules" -P "${CMAKE_CURRENT_SOURCE_DIR}/submodules.cmake")
+set_tests_properties(dep_submodules PROPERTIES PASS_REGULAR_EXPRESSION "submodules: all cases passed")
+
 # add_test() under projects/ reaches ctest; in a px_make_* dir it's warned.
 add_test(NAME stray_tests
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"

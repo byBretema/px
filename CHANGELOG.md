@@ -25,6 +25,11 @@ Breaking:
   are the parent px project's, and a differing default is logged
   (`Options ->`), not fought over every configure with a warning.
 
+- A dep's git submodules are fetched with it, recursively and shallow, as
+  FetchContent does (they weren't: such deps failed in their own CMake).
+  `SUBMODULES OFF` or `SUBMODULES <paths>` skips them or picks some; a
+  checkout from an earlier px gets them on its next configure.
+
 Added:
 - A nested px project installs its runtime (SHARED and MODULE libs, and the
   SHARED deps they link) for the parent's install: no headers or package.
