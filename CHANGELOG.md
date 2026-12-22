@@ -50,6 +50,9 @@ Added:
   shared PDB made every compile uncacheable.
 
 Fixed:
+- clang-cl with ccache under Ninja: a header edit rebuilt nothing after a
+  cache hit (newer CMake's gcc-style depfile, which ccache doesn't replay
+  for clang-cl); px asks for `/showIncludes`, as for cl.
 - Editing a dep's PATCH file or `cmake/deps.lock` reconfigures, so a pull
   that changes them builds the new dep sources.
 - `_FORTIFY_SOURCE=3` only where the toolchain takes it without a warning,
