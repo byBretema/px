@@ -93,7 +93,7 @@ if(uv_exe)
       WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
       ENVIRONMENT_MODIFICATION "${px_cli_env}" FAIL_REGULAR_EXPRESSION "unknown target|No tests were found")
     set_tests_properties(px_cli_test_one_file_name PROPERTIES
-      PASS_REGULAR_EXPRESSION "100% tests passed, 0 tests failed out of 1\n")
+      PASS_REGULAR_EXPRESSION "100% tests passed(, 0 tests failed)? out of 1\n")
   endif()
   # No command: the help (exit 0, outside any project).
   add_test(NAME px_cli_no_command COMMAND ${px_cli})
@@ -980,7 +980,7 @@ if(NOT WIN32)
   add_test(NAME nested_px_tsan_lock_install
     COMMAND ${CMAKE_COMMAND} --install "${nested}/.build/tsan" --prefix "${nested}/.install/tsan")
   set_tests_properties(nested_px_tsan_lock_install PROPERTIES FIXTURES_REQUIRED nested_px_tsan_lock
-    PASS_REGULAR_EXPRESSION "(Installing|Up-to-date): [^\n]*/lib/liblib_shl\\.so\n"
+    PASS_REGULAR_EXPRESSION "(Installing|Up-to-date): [^\n]*/lib/liblib_shl\\${CMAKE_SHARED_LIBRARY_SUFFIX}\n"
     FAIL_REGULAR_EXPRESSION "include/|cmake/lib/|Error")
   add_test(NAME nested_px_tsan_lock_kept COMMAND ${CMAKE_COMMAND} -D MODE=check -D "DIR=${nested}" -P "${CMAKE_CURRENT_SOURCE_DIR}/lock.cmake")
   add_test(NAME nested_px_tsan_lock_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${nested}/.build/tsan" --output-on-failure)
