@@ -10,6 +10,8 @@
 #                    never sees them (ABI switches go in OPTIONS)
 #   PATCH            .patch/.diff files or CMake scripts (PX_DEP_SOURCE_DIR:
 #                    the checkout), applied in order; see cmake/patches/README.md
+#   SUBMODULES       OFF, or the submodule paths to fetch; default: all of them
+#                    (as FetchContent), recursive, shallow
 #   BUILD_TYPE       overrides PX_DEPS_BUILD_TYPE (empty: the project's)
 #   COMPILERS        minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   PACKAGE          find_package name, when it isn't <ns>
@@ -72,7 +74,7 @@ endif()
 function(px_import_dependency qualified)
   cmake_parse_arguments(ARG "INSTALL_HEADERS;DUPLICATE_OK"
     "REPOSITORY;GITHUB;GITLAB;BITBUCKET;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE"
-    "OPTIONS;DEFINES;COMPILERS;PATCH" ${ARGN})
+    "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES" ${ARGN})
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
     px_log_fatal("px_import_dependency(${qualified}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
@@ -130,6 +132,12 @@ function(px_import_dependency qualified)
   endif()
 
   __px_check_compilers("px_import_dependency(${qualified})" ${ARG_COMPILERS})
+  if(DEFINED ARG_SUBMODULES AND "${ARG_SUBMODULES}" STREQUAL "")
+    px_log_fatal("px_import_dependency(${qualified}): SUBMODULES needs OFF or the submodule paths")
+  endif()
+  if("OFF" IN_LIST ARG_SUBMODULES AND NOT ARG_SUBMODULES STREQUAL "OFF")
+    px_log_fatal("px_import_dependency(${qualified}): SUBMODULES takes OFF or paths, not both")
+  endif()
 
   string(REGEX REPLACE "^https?://[^/]+/|\\.git$" "" fetch_id "${url}")
   # Also ':' and '\' (D:/repo, git@host:org/repo): not allowed in Windows names.
@@ -172,7 +180,8 @@ function(px_import_dependency qualified)
   __px_warn_plain_shared("${shared_cached}" "${shared_was}")
   __px_set_options(${ARG_OPTIONS})
 
-  __px_sync_source(status ${qualified} ${ns} "${url}" "${ARG_TAG}" "${ARG_PATCH}" ${fetch_id} "${src}")
+  __px_sync_source(status ${qualified} ${ns} "${url}" "${ARG_TAG}" "${ARG_PATCH}" "${ARG_SUBMODULES}"
+    ${fetch_id} "${src}")
   if(ARG_PATCH)
     string(APPEND status "  (patched)")
   endif()
@@ -697,9 +706,16 @@ endfunction()
 
 
 # Makes `src` hold `url`@`tag` + `patch`, fetching only when its stamp differs.
-function(__px_sync_source out qualified ns url tag patch fetch_id src)
+# `submodules`: empty (all), OFF or paths.
+function(__px_sync_source out qualified ns url tag patch submodules fetch_id src)
   # The URL, not just fetch_id: that drops the host (github vs gitlab org/repo).
   set(stamp "${url}@${tag}")
+  # Only when set: stamps from before SUBMODULES stay valid (the default's
+  # missing submodules are fetched into the checkout below).
+  if(submodules)
+    list(JOIN submodules "," joined)
+    string(APPEND stamp " submodules:${joined}")
+  endif()
   if(patch)
     # An edited patch reconfigures, which re-fetches and applies it.
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patch})
@@ -742,7 +758,17 @@ function(__px_sync_source out qualified ns url tag patch fetch_id src)
   if(old STREQUAL stamp AND commit AND (NOT locked OR commit STREQUAL locked))
     __px_warn_if_dirty("${src}" ${qualified})
     __px_lock_record(${qualified} "${url}@${tag}" ${commit})
-    set(${out} "From cache -> ${qualified}" PARENT_SCOPE)
+    set(status "From cache -> ${qualified}")
+    # A checkout from a px that fetched no submodules gets them now.
+    if(NOT submodules AND EXISTS "${src}/.gitmodules")
+      __px_submodules_missing(missing "${src}")
+      if(missing)
+        __px_fetch_submodules(${qualified} "${url}" "" "${src}" OFF)
+        set(status "Submodules fetched -> ${qualified}")
+      endif()
+    endif()
+    __px_submodules_note(note "${src}")
+    set(${out} "${status}${note}" PARENT_SCOPE)
     return()
   endif()
 
@@ -751,7 +777,8 @@ function(__px_sync_source out qualified ns url tag patch fetch_id src)
     set(ref ${locked})
   endif()
   __px_check_clean("${src}" ${ns})
-  __px_fetch_source(new_commit ${qualified} "${url}" "${ref}" "${tag}" "${patch}" ${fetch_id} "${src}")
+  __px_fetch_source(new_commit ${qualified} "${url}" "${ref}" "${tag}" "${patch}" "${submodules}"
+    ${fetch_id} "${src}")
   file(WRITE "${stamp_file}" "${stamp}\n${new_commit}\n")
   __px_lock_record(${qualified} "${url}@${tag}" ${new_commit})
   if(old STREQUAL stamp AND commit)
@@ -765,7 +792,8 @@ function(__px_sync_source out qualified ns url tag patch fetch_id src)
   if(NOT fetch_url STREQUAL url)
     string(APPEND status "  (mirror: ${fetch_url})")
   endif()
-  set(${out} "${status}" PARENT_SCOPE)
+  __px_submodules_note(note "${src}")
+  set(${out} "${status}${note}" PARENT_SCOPE)
 endfunction()
 
 
@@ -1146,7 +1174,7 @@ endfunction()
 # a half-made `dir`. `git fetch <ref>` takes tags, branches and SHAs alike
 # (`ref`: the TAG, or its deps.lock commit). The upstream commit is tagged
 # px-base, so `git diff px-base` yields a patch.
-function(__px_fetch_source out qualified url ref tag patch fetch_id dir)
+function(__px_fetch_source out qualified url ref tag patch submodules fetch_id dir)
   set(tmp "${dir}.tmp")
   file(REMOVE_RECURSE "${tmp}")
   file(MAKE_DIRECTORY "${tmp}")
@@ -1155,6 +1183,9 @@ function(__px_fetch_source out qualified url ref tag patch fetch_id dir)
   __px_git("${tmp}" remote add origin "${fetch_url}")
   __px_fetch_ref(checkout ${qualified} "${fetch_url}" "${ref}" "${tag}" "${tmp}")
   __px_git("${tmp}" checkout -q ${checkout})
+  if(NOT submodules STREQUAL "OFF")
+    __px_fetch_submodules(${qualified} "${url}" "${submodules}" "${tmp}" ON)
+  endif()
   __px_git("${tmp}" tag px-base)
   execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
     WORKING_DIRECTORY "${tmp}"
@@ -1172,8 +1203,10 @@ function(__px_fetch_source out qualified url ref tag patch fetch_id dir)
     list(APPEND names ${name})
   endforeach()
   if(patch)
-    # Committed, so the patched checkout counts as clean.
+    # Committed, so the patched checkout counts as clean; a patch may edit
+    # submodule files: committed there first (the superproject records it).
     list(JOIN names ", " names)
+    __px_commit_submodules("${tmp}" "${tmp}" "px: ${names}")
     __px_git("${tmp}" add -A)
     __px_git("${tmp}" -c user.name=px -c user.email=px@localhost
       commit -q --allow-empty -m "px: ${names}")
@@ -1202,6 +1235,119 @@ function(__px_mirror_url out url)
       string(SUBSTRING "${url}" ${length} -1 rest)
       set(${out} "${CMAKE_MATCH_2}${rest}" PARENT_SCOPE)
       return()
+    endif()
+  endforeach()
+endfunction()
+
+
+# git submodule update, recursive: shallow, then (a server refusing to send
+# a submodule's commit by SHA) whole. `paths` empty: every submodule. The
+# mirrors apply to submodule URLs too (url.<mirror>.insteadOf); relative ones
+# resolve against the dep's remote, the mirror already. `fresh`: `dir` is the
+# .tmp checkout, deleted on failure; else the cached one, kept.
+function(__px_fetch_submodules qualified url paths dir fresh)
+  if(NOT EXISTS "${dir}/.gitmodules")
+    if(paths)
+      if(fresh)
+        file(REMOVE_RECURSE "${dir}")
+      endif()
+      px_log_fatal("px_import_dependency(${qualified}): SUBMODULES ${paths}, but ${url} has no submodules")
+    endif()
+    return()
+  endif()
+  set(config "")
+  set(mirrors "${PX_DEPS_MIRROR}")
+  if("${mirrors}" STREQUAL "")
+    set(mirrors "$ENV{PX_DEPS_MIRROR}")
+  endif()
+  foreach(pair IN LISTS mirrors)
+    if(pair MATCHES "^([^=]+)=(.+)$")
+      list(APPEND config -c "url.${CMAKE_MATCH_2}.insteadOf=${CMAKE_MATCH_1}")
+    endif()
+  endforeach()
+  set(git ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 "${GIT_EXECUTABLE}" ${config})
+  set(update submodule update --init --recursive --jobs 8)
+  if(paths)
+    list(PREPEND paths --)
+  endif()
+  execute_process(COMMAND ${git} ${update} --depth 1 ${paths}
+    WORKING_DIRECTORY "${dir}"
+    RESULT_VARIABLE rc
+    OUTPUT_QUIET ERROR_QUIET)
+  if(NOT rc EQUAL 0)
+    execute_process(COMMAND ${git} ${update} ${paths}
+      WORKING_DIRECTORY "${dir}"
+      RESULT_VARIABLE rc
+      OUTPUT_QUIET
+      ERROR_VARIABLE err)
+  endif()
+  if(NOT rc EQUAL 0)
+    if(fresh)
+      file(REMOVE_RECURSE "${dir}")
+    endif()
+    string(STRIP "${err}" err)
+    string(REGEX REPLACE "([^\n]+)" "    \\1" err "${err}")
+    px_log_fatal("px_import_dependency(${qualified}): fetching the submodules of ${url} failed "
+      "(SUBMODULES OFF skips them, SUBMODULES <paths> fetches only those)\n  git said:\n${err}")
+  endif()
+endfunction()
+
+
+# Whether a default (all) checkout lacks some submodule: `-` in git's status.
+function(__px_submodules_missing out dir)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" submodule status --recursive
+    WORKING_DIRECTORY "${dir}"
+    OUTPUT_VARIABLE lines
+    ERROR_QUIET)
+  set(${out} OFF PARENT_SCOPE)
+  if(lines MATCHES "(^|\n)-")
+    set(${out} ON PARENT_SCOPE)
+  endif()
+endfunction()
+
+
+# "  (submodules: N)", the checked out ones, nested included; empty for none.
+function(__px_submodules_note out dir)
+  set(${out} "" PARENT_SCOPE)
+  if(NOT EXISTS "${dir}/.gitmodules")
+    return()
+  endif()
+  execute_process(COMMAND "${GIT_EXECUTABLE}" submodule status --recursive
+    WORKING_DIRECTORY "${dir}"
+    OUTPUT_VARIABLE lines
+    ERROR_QUIET)
+  string(REGEX MATCHALL "(^|\n)[ +U]" checked_out "${lines}")
+  list(LENGTH checked_out count)
+  if(count)
+    set(${out} "  (submodules: ${count})" PARENT_SCOPE)
+  else()
+    set(${out} "  (submodules: off)" PARENT_SCOPE)
+  endif()
+endfunction()
+
+
+# Innermost first, so each parent records its submodules' new commits
+# (foreach --recursive runs parents first). Only changed ones get a commit.
+function(__px_commit_submodules root dir message)
+  if(NOT EXISTS "${dir}/.gitmodules")
+    return()
+  endif()
+  execute_process(COMMAND "${GIT_EXECUTABLE}" submodule status
+    WORKING_DIRECTORY "${dir}"
+    OUTPUT_VARIABLE lines
+    ERROR_QUIET)
+  string(REGEX MATCHALL "(^|\n)[ +][0-9a-f]+ [^\n]+" entries "${lines}")
+  foreach(entry IN LISTS entries)
+    # " <sha> <path> (<describe>)": paths with spaces kept.
+    string(REGEX REPLACE "^\n?[ +][0-9a-f]+ (.+) \\([^)]*\\)$" "\\1" path "${entry}")
+    __px_commit_submodules("${root}" "${dir}/${path}" "${message}")
+    __px_git("${root}" -C "${dir}/${path}" add -A)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" diff --cached --quiet
+      WORKING_DIRECTORY "${dir}/${path}"
+      RESULT_VARIABLE changed)
+    if(changed)
+      __px_git("${root}" -C "${dir}/${path}" -c user.name=px -c user.email=px@localhost
+        commit -q -m "${message}")
     endif()
   endforeach()
 endfunction()
@@ -1335,13 +1481,21 @@ function(__px_check_clean dir ns)
     set(base HEAD)
   endif()
   set(patch_file "${PROJECT_SOURCE_DIR}/cmake/patches/${ns}.patch")
+  # Edits in submodules: staged there too, and their diffs inlined (git apply
+  # takes them, the patch then needs the submodules).
+  set(diff "    git -C \"${dir}\" diff --cached --binary ${base} > \"${patch_file}\"\n")
+  if(EXISTS "${dir}/.gitmodules")
+    set(diff
+      "    git -C \"${dir}\" submodule foreach --recursive git add -A\n"
+      "    git -C \"${dir}\" diff --binary --submodule=diff ${base} > \"${patch_file}\"\n")
+  endif()
   # message() prints indented lines verbatim and rewraps the rest.
   string(REGEX REPLACE "([^\n]+)\n" "    \\1\n" changes "${changes}")
   px_log_fatal("px_import_dependency: local changes in ${dir} would be lost by re-fetch.\n"
     "${changes}"
     "  Keep them as a patch (full diff from upstream, includes the current PATCH files):\n"
     "    git -C \"${dir}\" add -A\n"
-    "    git -C \"${dir}\" diff --cached --binary ${base} > \"${patch_file}\"\n"
+    ${diff}
     "  and point this dep's PATCH at it alone in cmake/deps.cmake (it replaces the current ones).\n"
     "  Then (or to discard them) remove the checkout:\n"
     "    cmake -E rm -rf \"${dir}\"")

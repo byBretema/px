@@ -32,6 +32,7 @@ Other keywords:
 |---|---|
 | `DEFINES` | Preprocessor definitions for targets using the dep (config macros of header-only libs, e.g. `ASIO_STANDALONE`). |
 | `PATCH` | `.patch` files or CMake scripts applied after fetching, in order. See [cmake/patches/README.md](../template/cmake/patches/README.md). |
+| `SUBMODULES` | `OFF`, or the submodule paths to fetch (`SUBMODULES third_party/zlib`). By default every submodule is fetched, recursively, as FetchContent does; see [Submodules](#submodules). |
 | `BUILD_TYPE` | Build this dep in another configuration (deps build as your project by default, or as `PX_DEPS_BUILD_TYPE`; see [Deps build as your project](#deps-build-as-your-project)). |
 | `COMPILERS` | Minimum compiler versions, e.g. `GNU=13 Clang=18`; checked before fetching. |
 | `PACKAGE` | The dep's `find_package` name, when it isn't the namespace (utfcpp's is `utf8cpp`). |
@@ -266,6 +267,29 @@ Qt's own DLLs, plugins and QML modules are deployed by Qt's
 `qt_generate_deploy_app_script()` (runs `windeployqt` / `macdeployqt` at
 install). It works alongside `px_runtime_files`: Qt's deploy for Qt,
 `px_runtime_files` for what Qt's deploy doesn't know.
+
+## Submodules
+
+A dep with git submodules gets them all with its fetch, recursively and
+shallow (FetchContent's default, minus the history). Those a dep's build
+doesn't need (tests, benchmarks, docs, a big vendored copy) can be skipped:
+
+```cmake
+px_import_dependency(bar::bar GITHUB org/bar TAG v1 INCLUDE_DIR include
+  SUBMODULES third_party/zlib third_party/re2)         # only these
+px_import_dependency(foo::foo GITHUB org/foo TAG v2 INCLUDE_DIR include
+  SUBMODULES OFF)                                      # none
+```
+
+- The configure log counts them on the dep's line (`(submodules: 3)`,
+  `(submodules: off)`).
+- The dep's commit pins its submodules', so the lock covers them and
+  mirrors apply to their URLs too.
+- A `PATCH` may edit files inside a submodule; local edits there block a
+  re-fetch like any other, and the printed commands save them too.
+- A submodule that vendors a library you also import is a second copy of
+  it in the build: skip that submodule, if the dep's CMake has an option to
+  use an outside copy (set it in `OPTIONS`).
 
 ## Mirrors
 
