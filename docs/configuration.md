@@ -277,6 +277,35 @@ by its server: set it before the server starts. Don't add Clang's
 `-fdiagnostics-absolute-paths` on top: a hit replays the warnings stored with
 the object, naming the worktree that built it.
 
+## Visual Studio's compiler environment
+
+Ninja on Windows needs what VS's `vcvarsall.bat` sets: `cl`, `link`, `rc`
+and `mt` on `PATH`, and `INCLUDE`, `LIB` and `LIBPATH`. A Developer
+PowerShell or Command Prompt has it; any other terminal doesn't. So when
+configure finds none of it (`INCLUDE` unset), and the compiler is `cl` or
+`clang-cl` (`CMAKE_CXX_COMPILER`, `CC`/`CXX`), or none is named and none is
+on `PATH`, px:
+
+- finds the newest VS with C++ tools for the host (x64, arm64 or x86) with
+  vswhere, and runs its `vcvarsall.bat` once for the build dir;
+- gives that environment to the configure (CMake's compiler search and
+  checks);
+- bakes it into the build: `INCLUDE` as system include dirs, `LIB` and
+  `LIBPATH` as `/LIBPATH:` link flags, so `cmake --build` and `px build`
+  work from the same plain terminal, and so does an IDE running Ninja.
+
+The `Toolchain` log says so (`Compiler environment -> vcvarsall x64 (...)`).
+
+- A compiler other than `cl`/`clang-cl` named or first on `PATH` (MinGW's
+  `g++`, `clang++`) is left alone, as are Visual Studio generators (they
+  set this up themselves) and a Developer prompt's environment.
+- `clang-cl` itself must be on `PATH` or named by full path: vcvarsall
+  doesn't add VS's LLVM.
+- After a VS update moves its toolset, configure says so: reconfigure with
+  `--fresh`.
+- Another target architecture: a Developer prompt for it. `-D PX_MSVC_ENV=OFF`
+  turns this off.
+
 ## Formatting
 
 ```sh

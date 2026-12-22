@@ -783,6 +783,11 @@ set_tests_properties(app_prebuilt_run app_prebuilt_gui_run app_prebuilt_install 
 set_tests_properties(app_prebuilt_install PROPERTIES FIXTURES_SETUP app_prebuilt_installed)
 # Windows: the app's app.rc, globbed, gives the exe its version info.
 if(WIN32)
+  # Ninja + cl from a shell without VS's environment (configs/msvc_env.cmake).
+  add_test(NAME msvc_env
+    COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+      -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/msvc_env" -P "${CMAKE_CURRENT_SOURCE_DIR}/msvc_env.cmake")
+  set_tests_properties(msvc_env PROPERTIES PASS_REGULAR_EXPRESSION "built and ran without VS's environment")
   add_test(NAME app_prebuilt_rc COMMAND powershell -NoProfile -Command
     "(Get-Item '${app}/.build/test/bin/app.exe').VersionInfo.FileDescription")
   set_tests_properties(app_prebuilt_rc PROPERTIES FIXTURES_REQUIRED app_prebuilt PASS_REGULAR_EXPRESSION "px fixture app")

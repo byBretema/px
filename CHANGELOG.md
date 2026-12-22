@@ -31,6 +31,10 @@ Breaking:
   checkout from an earlier px gets them on its next configure.
 
 Added:
+- Windows: Ninja with `cl` or `clang-cl` works from any terminal. Without
+  VS's compiler environment, configure takes it from `vcvarsall.bat`
+  (vswhere) and bakes it into the build dir (`docs/configuration.md`
+  "Visual Studio's compiler environment"; `PX_MSVC_ENV=OFF` to opt out).
 - A nested px project installs its runtime (SHARED and MODULE libs, and the
   SHARED deps they link) for the parent's install: no headers or package.
 - `px build <lib>` and `px test <name>` take the names `px list` shows (`util`
