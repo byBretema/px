@@ -279,7 +279,7 @@ add_test(NAME lock_format_newer_refused
   COMMAND ${CMAKE_COMMAND} --fresh -S "${libs}" -B "${libs}/.build/lock_format_newer" ${common}
     -D "PX_DEPS_LOCK=${CMAKE_CURRENT_BINARY_DIR}/lock_format_newer.lock")
 set_tests_properties(lock_format_newer_refused PROPERTIES FIXTURES_REQUIRED prepared
-  PASS_REGULAR_EXPRESSION "'format 2'")
+  PASS_REGULAR_EXPRESSION "'format[ \n]+2'")
 
 # Coverage (PX_ENABLE_COVERAGE) of libs_with_deps' tests, in its copy's
 # .build/coverage, with the compiler's tool (configs/coverage.cmake): only

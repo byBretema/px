@@ -1132,10 +1132,18 @@ endfunction()
 
 
 # The library targets defined in `dir` and its subdirs (no aliases: CMake
-# doesn't list them).
+# doesn't list them). IMPORTED ones too if GLOBAL: function2 is one as a
+# subproject.
 function(__px_dep_libraries out dir)
   set(libs "")
   get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+  get_property(imported DIRECTORY "${dir}" PROPERTY IMPORTED_TARGETS)
+  foreach(target IN LISTS imported)
+    get_target_property(global ${target} IMPORTED_GLOBAL)
+    if(global)
+      list(APPEND targets ${target})
+    endif()
+  endforeach()
   foreach(target IN LISTS targets)
     get_target_property(type ${target} TYPE)
     if(type MATCHES "_LIBRARY$")

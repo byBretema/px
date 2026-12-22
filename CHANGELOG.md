@@ -4,6 +4,12 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## Unreleased
+
+Fixed:
+- The warning for an import that matches no target of the dep lists its
+  `IMPORTED GLOBAL` ones too (function2's, as a subproject), not "none".
+
 ## 0.11.0
 
 Breaking:

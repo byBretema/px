@@ -101,9 +101,9 @@ px_import_dependency(ctre::ctre
 )
 
 #-------------------------------------------------------------------------------
-# Function2 — fu2::function
+# Function2 — function2::function2
 #-------------------------------------------------------------------------------
-px_import_dependency(fu2::function
+px_import_dependency(function2::function2
   GITHUB      Naios/function2
   TAG         4.2.2
   INCLUDE_DIR include
