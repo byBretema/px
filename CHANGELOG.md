@@ -4,9 +4,13 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
-## Unreleased
+## 0.11.0
 
 Breaking:
+- px 0.11 takes projects written for 0.10 or 0.11
+  (`px_pre_project(PX_VERSION ...)`). A 0.9 project keeps fetching its own
+  px (its `PX_GIT_TAG`); to move it to 0.11, `px upgrade` and raise its
+  `PX_VERSION`.
 - px no longer sets ccache's `base_dir` or `-fdebug-prefix-map`: they made
   diagnostics, `__FILE__` and debug info relative to the build dir for
   everyone. Diagnostics and `__FILE__` name absolute paths again, and
@@ -24,9 +28,10 @@ Breaking:
   `px_post_project()`) no longer reach the shared cache: the tree's options
   are the parent px project's, and a differing default is logged
   (`Options ->`), not fought over every configure with a warning.
-
 - A dep's git submodules are fetched with it, recursively and shallow, as
   FetchContent does (they weren't: such deps failed in their own CMake).
+  A dep with large submodules it doesn't build from takes longer to fetch:
+  list the ones it needs.
   `SUBMODULES OFF` or `SUBMODULES <paths>` skips them or picks some; a
   checkout from an earlier px gets them on its next configure.
 
@@ -70,8 +75,7 @@ Fixed:
   source package leaves out `build/` at the root only.
 - `px clean --deps` removes git's read-only files (Windows).
 - `px test -j <n>` reaches ctest; `px run app --foo` says the program's args
-  go after `--`; on Windows without the compiler environment, `px` says to
-  use a Developer PowerShell or Command Prompt.
+  go after `--`.
 - `add_test()` under `projects/` reaches ctest: testing is on from the end of
   `px_post_project()` (top-level project; deps' tests stay out), so a
   `px_add_legacy` dir keeps its tests. In a `px_make_*` dir it is warned:
