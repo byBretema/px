@@ -147,3 +147,21 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
 elseif(__cache_langs)
   px_log_status("Compiler cache -> none (PX_COMPILER_CACHE)")
 endif()
+
+# clang-cl under Ninja: newer CMake asks for a gcc depfile (-clang:-MD
+# -clang:-MF), which ccache doesn't write on a hit, so Ninja forgets the
+# object's headers and later header edits rebuild nothing. /showIncludes
+# (cl's, and clang-cl's before CMake 3.29) comes back with the cached output.
+if(CMAKE_GENERATOR MATCHES "Ninja")
+  foreach(__lang C CXX)
+    set(__launcher "")
+    if(CMAKE_${__lang}_COMPILER_LAUNCHER)
+      list(GET CMAKE_${__lang}_COMPILER_LAUNCHER 0 __launcher)
+    endif()
+    if(__launcher MATCHES "(^|[/\\\\])ccache(\\.exe)?$" AND CMAKE_${__lang}_COMPILER_ID STREQUAL "Clang"
+        AND CMAKE_${__lang}_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+      set(CMAKE_DEPFILE_FLAGS_${__lang} "/showIncludes")
+      set(CMAKE_${__lang}_DEPFILE_FORMAT msvc)
+    endif()
+  endforeach()
+endif()
