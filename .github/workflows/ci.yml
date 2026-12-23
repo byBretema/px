@@ -183,9 +183,6 @@ jobs:
         run: |
           cmake -S tests -B .build/tests -G Ninja
           ctest --test-dir .build/tests -j 4 --output-on-failure
-      - name: Accented path, plain cmake
-        if: always()
-        run: ctest --test-dir .build/tests -R px_cli_accents -V
 
   # A green release tag becomes a GitHub Release: its CHANGELOG section as
   # notes, and install.sh / install.ps1 pinned to the tag, so
