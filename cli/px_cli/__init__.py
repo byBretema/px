@@ -10,6 +10,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import urllib.request
@@ -100,8 +101,12 @@ def utf8_console(build_dir):
     import ctypes
     kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
     before = kernel32.GetConsoleOutputCP()
-    if before not in (0, 65001) and kernel32.SetConsoleOutputCP(65001):
+    if before not in (0, 65001):
+        # First the way back. Ctrl+Break would end px without its exit
+        # handlers: as Ctrl+C. Only a killed px leaves the console in UTF-8.
         atexit.register(kernel32.SetConsoleOutputCP, before)
+        signal.signal(signal.SIGBREAK, signal.default_int_handler)  # type: ignore[attr-defined]
+        kernel32.SetConsoleOutputCP(65001)
 
 
 def compat(version):

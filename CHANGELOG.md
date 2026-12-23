@@ -46,7 +46,7 @@ Fixed:
   default (ccache crashed), `cl` without `/utf-8` (`verify_headers`, plain
   CMake targets) finds libs' headers, `px` finds the build dir and exes, and it
   doesn't rebuild everything each time (`docs/configuration.md` "Accents in
-  paths").
+  paths"). Plain `cmake` with `cl` needs `chcp 65001` for that: configure warns.
 
 ## 0.11.0
 

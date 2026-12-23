@@ -321,7 +321,8 @@ as any other. On Windows:
   Update ccache to have the cache back.
 - With `cl`, Ninja needs the console in UTF-8 to follow headers, else it
   rebuilds everything each time. `px` commands switch it while they run; before
-  a plain `cmake --preset` and `cmake --build`, run `chcp 65001`.
+  a plain `cmake --preset` and `cmake --build`, run `chcp 65001` (configure
+  warns when it's needed).
 
 ## Visual Studio's compiler environment
 
