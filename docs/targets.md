@@ -273,6 +273,10 @@ fails the job. It fails on:
 
 ## Testing unexported code
 
+Test a lib through its public API (`DEPS`) by default: it's what consumers
+use, and such tests survive a refactor. The options below are for code that is
+hard to reach that way.
+
 A test can't link what a SHARED lib doesn't mark with its API macro. Put
 that code in a STATIC lib of its own, which the SHARED one and the test link:
 
@@ -296,6 +300,10 @@ The test includes the lib's headers as usual (`"myproj/util/detail.hpp"`),
 calls anything in them, and gets what the lib links. It is for the project's
 SHARED libs, and there is one copy of the lib's statics: configure stops if
 the test's `DEPS` link the lib too, themselves or through another lib.
+
+Keep it an exception: the test doesn't link the real shared lib, so it passes
+even when a public function lacks its API macro. Keep a separate test with the
+lib in its `DEPS`, and if you need `INTERNALS_OF` often, split the lib.
 
 ## Globbing other files
 
