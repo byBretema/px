@@ -1,10 +1,15 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P bundle.cmake
-# A GUI exe's .app: icon and Info.plist. Configure only, for macOS from Linux
-# (Clang targets it; nothing is compiled), as macOS runners are rare.
+# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> [-D NATIVE=ON] -P bundle.cmake
+# A GUI exe's .app: icon and Info.plist. On macOS (NATIVE) it is built and run too;
+# from Linux only configured (Clang targets macOS; nothing is compiled), as
+# macOS runners are rare.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 set(src "${WORK}/proj")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
+set(toolchain "")
+if(NOT NATIVE)
+  set(toolchain -D "CMAKE_TOOLCHAIN_FILE=${WORK}/macos.cmake")
+endif()
 file(WRITE "${WORK}/macos.cmake" "
 set(CMAKE_SYSTEM_NAME Darwin)
 set(CMAKE_SYSTEM_VERSION 23)
@@ -23,12 +28,12 @@ file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(gui)\n")
 file(WRITE "${src}/projects/gui/CMakeLists.txt" "px_make_exe(gui GUI)
 set_target_properties(\${PX_TARGET} PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER com.acme.gui)\n")
 file(WRITE "${src}/projects/gui/main.cpp" "int main() { return 0; }\n")
-file(WRITE "${src}/projects/gui/gui.icns" "")
+file(WRITE "${src}/projects/gui/gui.icns" "the icon")
 file(WRITE "${src}/projects/gui/docs/document.icns" "")
 set(build "${WORK}/build")
 function(configure ok)
   execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja -D CMAKE_BUILD_TYPE=Debug
-      -D PX_USE_LTO=OFF -D "CMAKE_TOOLCHAIN_FILE=${WORK}/macos.cmake" -D "PX_DIR=${PX_DIR}" -D PX_DEPS_LOCK=
+      -D PX_USE_LTO=OFF ${toolchain} -D "PX_DIR=${PX_DIR}" -D PX_DEPS_LOCK=
     OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   if((ok AND rc) OR (NOT ok AND NOT rc))
     message(FATAL_ERROR "configure returned ${rc}:\n${out}")
@@ -52,15 +57,45 @@ file(READ "${build}/build.ninja" ninja)
 if(NOT ninja MATCHES "Contents/Resources/gui\\.icns" OR NOT ninja MATCHES "Contents/Resources/document\\.icns")
   message(FATAL_ERROR "the .icns files don't reach the bundle's Resources")
 endif()
+if(NATIVE)
+  set(app "${build}/bin/gui.app/Contents")
+  execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND "${app}/MacOS/gui" COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND plutil -lint "${app}/Info.plist" COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND plutil -extract CFBundleIconFile raw "${app}/Info.plist"
+    OUTPUT_VARIABLE icon OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+  file(READ "${app}/Resources/${icon}" text)
+  if(NOT text STREQUAL "the icon" OR NOT EXISTS "${app}/Resources/document.icns")
+    message(FATAL_ERROR "the built bundle's icon (${icon}) isn't gui.icns, or document.icns is missing")
+  endif()
+endif()
 # Several, none named after the exe.
 file(RENAME "${src}/projects/gui/gui.icns" "${src}/projects/gui/logo.icns")
 configure(OFF)
 if(NOT out MATCHES "several[ \n]+\\.icns")
   message(FATAL_ERROR "not the several .icns error:\n${out}")
 endif()
+# Its own choice, by CMake's variable, wins.
+file(WRITE "${src}/projects/gui/CMakeLists.txt" "set(MACOSX_BUNDLE_ICON_FILE logo.icns)\npx_make_exe(gui GUI)\n")
+configure(ON)
+plist_has("<string>logo.icns</string>")
 # One left, and the project's own plist.
 file(WRITE "${src}/projects/gui/CMakeLists.txt" "px_make_exe(gui GUI EXCLUDE docs)\n")
 file(WRITE "${src}/projects/gui/Info.plist" "own \${MACOSX_BUNDLE_ICON_FILE} \${MACOSX_BUNDLE_SHORT_VERSION_STRING}\n")
 configure(ON)
 plist_has("own logo.icns 0.1.0")
+# Nested, the target is myproj_gui: gui.icns is still the app's.
+file(WRITE "${src}/projects/gui/CMakeLists.txt" "px_make_exe(gui GUI)\n")
+file(REMOVE "${src}/projects/gui/Info.plist")
+file(WRITE "${src}/projects/gui/gui.icns" "")
+file(WRITE "${WORK}/parent/CMakeLists.txt"
+  "cmake_minimum_required(VERSION 3.28)\nproject(parent C CXX)\nadd_subdirectory(\"${src}\" child)\n")
+set(src "${WORK}/parent")
+set(build "${WORK}/build_parent")
+configure(ON)
+file(GLOB_RECURSE plist "${build}/*Info.plist")
+file(READ "${plist}" plist)
+if(NOT plist MATCHES "<string>gui\\.icns</string>")
+  message(FATAL_ERROR "nested, not gui.icns:\n${plist}")
+endif()
 message(STATUS "bundle icon and Info.plist in place")

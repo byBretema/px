@@ -35,6 +35,13 @@ Added:
 Fixed:
 - The warning for an import that matches no target of the dep lists its
   `IMPORTED GLOBAL` ones too (function2's, as a subproject), not "none".
+- Deps with NASM sources (SVT-AV1) failed to build with
+  "more than one input file specified": the `-w` that hides deps' warnings
+  reached NASM. It is for C and C++ (and assembly built by the C compiler).
+- `verify_headers` leaves out the libs of px projects fetched as deps.
+- The `LEGACY_INCLUDES` warning says where a header-only lib is declared
+  (was `site-NOTFOUND`).
+- Windows: `clang-cl` chosen from a plain terminal is found in Visual Studio.
 
 ## 0.11.0
 

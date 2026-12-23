@@ -158,7 +158,8 @@ px_make_test(test_util DEPS myproj::util)
   - Windows: a `.rc` file naming the `.ico` (`1 ICON "app.ico"`), compiled
     into any exe;
   - macOS (`GUI`): its `.icns`, copied into the bundle. With several, the
-    app's is `<name>.icns` and the others go along (document types);
+    app's is `<name>.icns` (or the one `MACOSX_BUNDLE_ICON_FILE` names, set
+    before `px_make_exe`) and the others go along (document types);
   - Linux: an ELF exe holds no icon. The desktop takes it from a `.desktop`
     file and an image in `share/icons/`, which px doesn't install: add
     `install(FILES ...)` rules for them.
@@ -224,7 +225,8 @@ px_make_test(test_util DEPS myproj::util)
 
   `tests/common/` holds what they share: its sources are compiled once and
   linked by each test, its headers included as `"common/<file>"`. A test in
-  a directory of its own gets them with `DEPS myproj::tests_common`. Each
+  a directory of its own gets them with `DEPS myproj::tests_common` (the
+  first `px_make_tests`' `common/`, if several directories call it). Each
   test links every lib listed, used or not; a static lib adds only the code a
   test calls, a SHARED one is loaded at its start. A test needing other deps
   or its own files gets a directory, `tests/test_<name>/` with `px_make_test`,
@@ -268,7 +270,8 @@ fails the job. It fails on:
   target's directory (`"../util/detail.hpp"` in `projects/app/`). It skips
   `DEPS`: nothing is linked, and moving either directory breaks it. List the
   lib and write `"myproj/util/detail.hpp"`: every header of a lib is
-  reachable that way. `..` within the target is fine. Tests share files through
+  reachable that way. `..` within the target is fine, and so is a commented out include
+  (one under `#if 0` counts). Tests share files through
   `tests/common/` (`"common/<file>"`, `DEPS myproj::tests_common`).
 
 ## Testing unexported code
@@ -299,7 +302,9 @@ px_make_test(test_util INTERNALS_OF myproj::util)
 The test includes the lib's headers as usual (`"myproj/util/detail.hpp"`),
 calls anything in them, and gets what the lib links. It is for the project's
 SHARED libs, and there is one copy of the lib's statics: configure stops if
-the test's `DEPS` link the lib too, themselves or through another lib.
+the test's `DEPS`, or another lib in `INTERNALS_OF`, link the lib too.
+The lib's private definitions and include dirs reach the test, so its types
+have the same layout there.
 
 Keep it an exception: the test doesn't link the real shared lib, so it passes
 even when a public function lacks its API macro. Keep a separate test with the

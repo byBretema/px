@@ -3,19 +3,34 @@
 # exes and tests, naming file and line; ../ within the target and another
 # target's .cpp in target_sources pass. A test's dir reaches tests/common/
 # (headers only here) through <project>::tests_common. In a project without
-# targets, verify_headers exists.
+# targets, verify_headers exists. Commented out includes and a fetched px
+# project's don't count, and a second dir's px_make_tests has its own common/.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
-set(src "${WORK}/proj")
+set(src "${WORK}/projé")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(util)\nadd_subdirectory(app)\n")
 file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util STATIC)\n")
 file(WRITE "${src}/projects/util/base.hpp" "#pragma once\n")
 file(WRITE "${src}/projects/util/sub/up.hpp" "#pragma once\n#include \"../base.hpp\"\n")
-file(WRITE "${src}/projects/util/util.cpp" "#include \"sub/up.hpp\"\nint util() { return 0; }\n")
+file(WRITE "${src}/projects/util/util.cpp" "#include \"sub/up.hpp\"\n/*\n#include \"../app/main.cpp\"\n*/\nint util() { return 0; }\n")
+# A px project in the deps dir, as an import adds it.
+file(COPY "${TEMPLATE}/" DESTINATION "${src}/.deps/child-src")
+file(READ "${src}/.deps/child-src/CMakeLists.txt" child)
+string(REPLACE "project(myproj" "project(child" child "${child}")
+file(WRITE "${src}/.deps/child-src/CMakeLists.txt" "${child}")
+file(WRITE "${src}/.deps/child-src/projects/CMakeLists.txt" "add_subdirectory(low)\nadd_subdirectory(high)\n")
+file(WRITE "${src}/.deps/child-src/projects/low/CMakeLists.txt" "px_make_lib(low HEADER_ONLY)\n")
+file(WRITE "${src}/.deps/child-src/projects/low/low.hpp" "NotAType not_alone;\n")
+file(WRITE "${src}/.deps/child-src/projects/high/CMakeLists.txt" "px_make_lib(high STATIC)\n")
+file(WRITE "${src}/.deps/child-src/projects/high/high.cpp" "#include \"../low/low.hpp\"\n")
+file(APPEND "${src}/projects/CMakeLists.txt" "add_subdirectory(../.deps/child-src child)\n")
 file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app)\n")
 file(WRITE "${src}/projects/app/main.cpp" "int main() { return 0; }\n")
-file(WRITE "${src}/tests/CMakeLists.txt" "px_make_tests()\nadd_subdirectory(test_dir)\n")
+file(WRITE "${src}/tests/CMakeLists.txt" "px_make_tests()\nadd_subdirectory(test_dir)\nadd_subdirectory(more)\n")
+file(WRITE "${src}/tests/more/CMakeLists.txt" "px_make_tests()\n")
+file(WRITE "${src}/tests/more/two.cpp" "#include \"common/other.hpp\"\nint main() { return 0; }\n")
+file(WRITE "${src}/tests/more/common/other.hpp" "#pragma once\n")
 file(WRITE "${src}/tests/one.cpp" "int main() { return 0; }\n")
 file(WRITE "${src}/tests/common/shared.hpp" "#pragma once\n")
 file(WRITE "${src}/tests/test_dir/CMakeLists.txt"
@@ -28,7 +43,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja
 if(rc)
   message(FATAL_ERROR "configure failed:\n${out}")
 endif()
-execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" --target test_dir test_one
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" --target test_dir test_one test_two
   OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 if(rc)
   message(FATAL_ERROR "tests_common doesn't reach the tests:\n${out}")

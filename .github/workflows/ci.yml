@@ -1,6 +1,6 @@
 name: CI
 
-# Verification CI: runs for code/build changes only. Docs, Claude files and
+# Verification CI (macOS: macos.yml): runs for code/build changes only. Docs, Claude files and
 # repo metadata are ignored.
 on:
   push:
@@ -19,11 +19,6 @@ on:
       - "LICENSE"
       - ".gitignore"
   workflow_dispatch:
-    inputs:
-      macos:
-        description: "Also run macOS (hosted runners are rarely available)"
-        type: boolean
-        default: false
 
 # `just publish_tag` pushes its commit ("v<X.Y.Z>") to main and the tag
 # together: only the tag's run checks it (format, build and windows skip
@@ -86,7 +81,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build ccache mold libcurl4-openssl-dev libssl-dev libclang-rt-18-dev clang-tidy llvm-18
+          sudo apt-get install -y --no-install-recommends ninja-build ccache mold libcurl4-openssl-dev libssl-dev libclang-rt-18-dev clang-tidy llvm-18 nasm
           pipx install gcovr
           # uv: the px CLI's tests.
           pipx install uv
@@ -189,30 +184,10 @@ jobs:
           cmake -S tests -B .build/tests -G Ninja
           ctest --test-dir .build/tests -j 4 --output-on-failure
 
-  # macOS (AppleClang): the whole suite, as on Linux (coverage: llvm-cov
-  # through xcrun). Manual runs that ask for it only (Actions > CI > Run
-  # workflow, "Also run macOS"; gh workflow run CI -f macos=true): hosted
-  # macOS runners are rarely available, and GitHub cancels the waiting job.
-  macos:
-    name: macos
-    if: github.event_name == 'workflow_dispatch' && inputs.macos
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install tools
-        run: brew install ninja uv
-
-      - name: Test
-        run: |
-          cmake -S tests -B .build/tests -G Ninja -D PX_TEST_PRESET=debug \
-            "-DPX_TEST_CHECKS=-DPX_WARNINGS_AS_ERRORS=ON;-DPX_ENABLE_ASAN=ON;-DPX_ENABLE_UBSAN=ON"
-          ctest --test-dir .build/tests -j 4 -E '_format$' --output-on-failure
-
   # A green release tag becomes a GitHub Release: its CHANGELOG section as
   # notes, and install.sh / install.ps1 pinned to the tag, so
   # releases/latest/download/install.* always installs a tested release.
-  # Not gated on macOS, which runs only by hand.
+  # Not gated on macOS (macos.yml).
   release:
     name: release
     if: startsWith(github.ref, 'refs/tags/')

@@ -71,7 +71,8 @@ px build --msvc              # Windows
 - `px build --gcc` after `--clang` stays on the same build type.
   `--release`, `--profile` and `--preset debug` alone go back to the presets
   without a compiler.
-- `--clang` is `clang-cl` on Windows. Where `clang++` or `g++` isn't on
+- `--clang` is `clang-cl` on Windows, Visual Studio's when none is on `PATH`
+  (its "C++ Clang tools" component). Where `clang++` or `g++` isn't on
   `PATH`, the newest versioned one is taken (`clang++-19`, Homebrew's
   `g++-14`; macOS's own `g++` is Apple's Clang, so it never counts as GCC).
 

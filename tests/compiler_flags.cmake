@@ -1,7 +1,8 @@
 # cmake -D PX=<px> -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P compiler_flags.cmake
 # px config --clang / --gcc: a <preset>-<compiler> preset in
 # CMakeUserPresets.json, made once, plain cmake's too; kept by later commands;
-# from one compiler to another on the same base preset. --deps-warnings.
+# from one compiler to another on the same base preset. A preset with a fixed
+# build dir isn't shared, an unknown one writes nothing. --deps-warnings.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 file(COPY "${TEMPLATE}/" DESTINATION "${WORK}")
@@ -28,4 +29,17 @@ if(out MATCHES "px: preset")
   message(FATAL_ERROR "debug-clang written twice:\n${out}")
 endif()
 expect("" "${CMAKE_COMMAND}" --build --preset debug-clang)
+file(READ "${WORK}/CMakeUserPresets.json" before)
+execute_process(COMMAND "${PX}" config --preset relase --clang WORKING_DIRECTORY "${WORK}"
+  OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+file(READ "${WORK}/CMakeUserPresets.json" after)
+if(NOT rc OR NOT out MATCHES "no configure preset 'relase'" OR NOT before STREQUAL after)
+  message(FATAL_ERROR "--preset relase --clang:\n${out}")
+endif()
+string(JSON own SET "${before}" configurePresets 99
+  [[{"name": "own", "inherits": "debug", "binaryDir": "${sourceDir}/.build/fixed"}]])
+file(WRITE "${WORK}/CMakeUserPresets.json" "${own}")
+file(REMOVE "${WORK}/.build/active_preset")
+expect("C\\+\\+ -> GNU" "${CMAKE_COMMAND}" -E env CC=gcc CXX=g++ "${PX}" config --preset own)
+expect("C\\+\\+ -> Clang" "${PX}" config --preset own --clang)
 message(STATUS "compiler flags: a preset each")

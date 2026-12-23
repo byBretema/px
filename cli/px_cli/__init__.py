@@ -110,11 +110,16 @@ def find_compiler(kind):
         return cc, cxx
     versions = set()
     for d in os.environ.get("PATH", "").split(os.pathsep):
-        if d and Path(d).is_dir():
-            versions |= {int(m[1]) for f in os.listdir(d) if (m := re.fullmatch(rf"{re.escape(cc)}-(\d+)", f))}
+        try:
+            files = os.listdir(d) if d else []
+        except OSError:  # missing, or not readable
+            continue
+        versions |= {int(m[1]) for f in files if (m := re.fullmatch(rf"{re.escape(cc)}-(\d+)", f))}
     for v in sorted(versions, reverse=True):
         if shutil.which(f"{cxx}-{v}"):
             return f"{cc}-{v}", f"{cxx}-{v}"
+    if kind == "clang" and sys.platform == "win32":
+        return cc, cxx  # VS's, as for msvc
     die(f"--{kind}: no {cxx} on PATH")
 
 
@@ -260,8 +265,10 @@ class Project:
         dir of its own (CMake fixes the compiler at a dir's first configure) that
         plain cmake and IDEs see too. Written to this machine's
         CMakeUserPresets.json unless there's one of that name."""
-        out = subprocess.run(["cmake", "--list-presets"], cwd=self.root, capture_output=True, text=True).stdout
-        listed = re.findall(r'^\s+"([^"]+)"', out, re.M)
+        run = subprocess.run(["cmake", "--list-presets"], cwd=self.root, capture_output=True, text=True)
+        if run.returncode:
+            die(f"--{kind}: CMake can't read the presets:\n{run.stderr.strip()}")
+        listed = re.findall(r'^\s+"([^"]+)"', run.stdout, re.M)
         base = self.preset
         # From one compiler's preset to another's: both on the same base.
         m = re.fullmatch(rf"(.+)-({'|'.join(COMPILERS)})", base)
@@ -271,10 +278,15 @@ class Project:
         self.args.preset = name
         if name in listed:
             return
+        # Inheriting a missing one would make every preset unreadable.
+        if base not in listed:
+            die(f"--{kind}: no configure preset '{base}' (there are: {', '.join(listed)})")
         cc, cxx = find_compiler(kind)
         stub, data = self.user_presets(f'add a "{name}" preset')
         data.setdefault("configurePresets", []).append(
-            {"name": name, "inherits": base, "displayName": name, "environment": {"CC": cc, "CXX": cxx}})
+            {"name": name, "inherits": base, "displayName": name,
+             # Its own even where the base fixes one, whose cached compiler would win.
+             "binaryDir": "${sourceDir}/.build/${presetName}", "environment": {"CC": cc, "CXX": cxx}})
         data.setdefault("buildPresets", []).append({"name": name, "configurePreset": name})
         data.setdefault("testPresets", []).append({"name": name, "configurePreset": name, "inherits": ["test-base"]})
         stub.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")

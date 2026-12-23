@@ -1,0 +1,41 @@
+name: macOS
+
+# The whole suite with AppleClang, as ci.yml runs it on Linux (coverage:
+# llvm-cov through xcrun). A workflow of its own: hosted macOS runners are
+# often unavailable (GitHub cancels a job still waiting after some 15 min),
+# and neither that nor a failure here may fail CI or hold back a release.
+on:
+  push:
+    branches: [main]
+    # Path filters don't apply to tags.
+    tags: ["v*"]
+    paths-ignore:
+      - "**.md"
+      - ".claude/**"
+      - "LICENSE"
+      - ".gitignore"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macos
+    # Not the main push of a release commit: its tag's run checks it (ci.yml).
+    if: ${{ !(github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'v') && contains(github.event.head_commit.message, '.') && !contains(github.event.head_commit.message, ' ')) }}
+    runs-on: macos-15
+    # Counts from the job's start, not the wait for a runner. It takes about 2.
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tools
+        run: brew install ninja uv
+
+      - name: Test
+        run: |
+          cmake -S tests -B .build/tests -G Ninja -D PX_TEST_PRESET=debug \
+            "-DPX_TEST_CHECKS=-DPX_WARNINGS_AS_ERRORS=ON;-DPX_ENABLE_ASAN=ON;-DPX_ENABLE_UBSAN=ON"
+          ctest --test-dir .build/tests -j 4 -E '_format$' --output-on-failure

@@ -56,4 +56,13 @@ foreach(round first again)
   file(APPEND "${src}/projects/util/util.cpp" "// ${round}\n")
 endforeach()
 run("build (edited)" "${CMAKE_COMMAND}" --build "${build}")
+# clang-cl, off PATH too: VS's own, where that component is installed.
+file(GLOB llvm "$ENV{ProgramFiles}/Microsoft Visual Studio/*/*/VC/Tools/Llvm/x64/bin/clang-cl.exe")
+if(llvm)
+  run("configure (clang-cl)" "${CMAKE_COMMAND}" -S "${src}" -B "${build}-clang" -G Ninja
+    -D "CMAKE_MAKE_PROGRAM=${ninja}" -D CMAKE_BUILD_TYPE=Debug -D CMAKE_C_COMPILER=clang-cl -D CMAKE_CXX_COMPILER=clang-cl
+    -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${WORK}/deps" -D PX_DEPS_LOCK=)
+  run("build (clang-cl)" "${CMAKE_COMMAND}" --build "${build}-clang")
+  run("app (clang-cl)" "${build}-clang/bin/app.exe")
+endif()
 message(STATUS "msvc_env: built and ran without VS's environment")

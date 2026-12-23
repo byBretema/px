@@ -107,11 +107,14 @@ On Windows the driver keeps the libs setups (cl: ASan without UBSan), the
 configure-only `dep_version_conflict` and `px_version_rejected_*`, and adds
 `libs_debug_release_deps`: Debug with Release deps, which must link (one
 CRT). CI runs it with MSVC and clang-cl on pushes to main and tags, not on
-pull requests. On macOS (AppleClang) CI runs the whole suite, as on
-Linux, only when started by hand with "Also run macOS" ticked (Actions > CI >
-Run workflow; `gh workflow run CI --ref <branch> -f macos=true`): hosted macOS
-runners are rarely available. Started by hand without it, CI runs everything
-else (Windows included) on any branch.
+pull requests; started by hand (`gh workflow run CI --ref <branch>`) it runs
+them on any branch.
+
+macOS (AppleClang) runs the whole suite, as on Linux, in a workflow of its own
+(`macos.yml`): on pushes to main and tags, or by hand (`gh workflow run macOS
+--ref <branch>`). Hosted macOS runners are often unavailable, so nothing waits
+for it: a run that fails, times out (5 minutes) or gets no runner leaves CI
+and the release as they are.
 
 From the repo root:
 
@@ -166,6 +169,6 @@ unreachable.
    as `vX.Y.Z`, tags it and pushes the branch and the tag. CI runs once,
    for the tag: the branch push of a `vX.Y.Z` commit skips its jobs.
 3. CI checks that the tag matches `framework/version.cmake`. Once every job
-   passes (macOS doesn't run: start it by hand to check a release there), it
+   passes (macOS isn't waited for: look at its own run), it
    publishes a GitHub Release: the version's CHANGELOG section as
    notes, and `install.sh`, `install.ps1`, pinned to the tag (what the README's one-liners download).

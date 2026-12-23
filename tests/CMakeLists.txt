@@ -467,12 +467,22 @@ add_test(NAME glob
     -P "${CMAKE_CURRENT_SOURCE_DIR}/glob.cmake")
 set_tests_properties(glob PROPERTIES PASS_REGULAR_EXPRESSION "px_glob matched as documented")
 
-# A GUI exe's macOS bundle, configured from Linux: needs Clang, a cross compiler.
+# A dep's NASM sources. x86 ELF objects.
+find_program(nasm_exe nasm)
+if(CMAKE_HOST_LINUX AND nasm_exe AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64")
+  add_test(NAME nasm
+    COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+      -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/nasm" -P "${CMAKE_CURRENT_SOURCE_DIR}/nasm.cmake")
+  set_tests_properties(nasm PROPERTIES PASS_REGULAR_EXPRESSION "nasm: built")
+endif()
+
+# A GUI exe's macOS bundle: built and run on macOS, only configured from Linux
+# (needs Clang, a cross compiler).
 find_program(clangxx_exe clang++)
-if(CMAKE_HOST_LINUX AND clangxx_exe)
+if(APPLE OR (CMAKE_HOST_LINUX AND clangxx_exe))
   add_test(NAME bundle
     COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
-      -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/bundle" -P "${CMAKE_CURRENT_SOURCE_DIR}/bundle.cmake")
+      -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/bundle" -D "NATIVE=${APPLE}" -P "${CMAKE_CURRENT_SOURCE_DIR}/bundle.cmake")
   set_tests_properties(bundle PROPERTIES PASS_REGULAR_EXPRESSION "bundle icon and Info.plist in place")
 endif()
 
@@ -584,10 +594,14 @@ foreach(case_regex
     "export_header|export\\.hpp[ \n]+is[ \n]+the[ \n]+name"
     "source_dir_unknown|not[ \n]+imported[ \n]+with[ \n]+px_import_dependency"
     "internals_twice|INTERNALS_OF[ \n]+api_misuse::ishared:[ \n]+the[ \n]+test[ \n]+links[ \n]+api_misuse::ishared[ \n]+too"
+    "internals_twice_late|INTERNALS_OF[ \n]+api_misuse::ishared:[ \n]+the[ \n]+test[ \n]+links[ \n]+api_misuse::ishared[ \n]+too"
+    "internals_twice_prefixed|INTERNALS_OF[ \n]+api_misuse::ishared:[ \n]+the[ \n]+test[ \n]+links[ \n]+api_misuse::ishared[ \n]+too"
+    "internals_twice_other|INTERNALS_OF[ \n]+api_misuse::ishared:[ \n]+the[ \n]+test[ \n]+links[ \n]+api_misuse::ishared[ \n]+too"
     "internals_static|INTERNALS_OF[ \n]+api_misuse::istatic:[ \n]+for[ \n]+SHARED[ \n]+libs"
     "import_missing|needs[ \n]+TAG"
-    "target_include_dir_none|needs[ \n]+INCLUDE_DIR[ \n]+\\(relative.*the[ \n]+dep[ \n]+has[ \n]+no[ \n]+target"
-    "target_include_dir_several|needs[ \n]+INCLUDE_DIR.*mydep_extra[ \n]+has[ \n]+several[ \n]+\\(a,[ \n]+b\\)"
+    "target_include_dir_none|couldn't[ \n]+infer[ \n]+INCLUDE_DIR,[ \n]+the[ \n]+dep[ \n]+has[ \n]+no[ \n]+target"
+    "target_include_dir_several|couldn't[ \n]+infer[ \n]+INCLUDE_DIR,[ \n]+its[ \n]+target[ \n]+mydep_extra[ \n]+declares[ \n]+several[ \n]+\\(a,[ \n]+b\\)"
+    "target_include_dir_private|couldn't[ \n]+infer[ \n]+INCLUDE_DIR,[ \n]+its[ \n]+target[ \n]+mydep_plain[ \n]+declares[ \n]+no[ \n]+include[ \n]+dir"
     "import_genex_option|OPTIONS[ \n]+hold[ \n]+a[ \n]+generator"
     "no_install_needed|api_misuse_tool[ \n]+\\([^)]*no_install_tool/CMakeLists\\.txt:1\\)[ \n]+is[ \n]+NO_INSTALL,[ \n]+but[ \n]+installed"
     "lto_installed|lto_static/CMakeLists\\.txt:1\\):[ \n]+LTO[ \n]+ON[ \n]+in[ \n]+an[ \n]+installed[ \n]+STATIC"
@@ -604,7 +618,7 @@ foreach(case_regex
     "system_dep|System[ \n]+->[ \n]+sysdep::alpha[ \n]+\\(sysdep[ \n]+1\\.4,.*Already[ \n]+found[ \n]+->[ \n]+sysdep::alpha.*config:[ \n]+find_dependency\\(sysdep[ \n]+1\\.2[ \n]+COMPONENTS[ \n]+alpha[ \n]+beta\\)"
     "reimport|fmt::fmt-header-only\\):[ \n]+its[ \n]+repo[ \n]+is[ \n]+already[ \n]+configured,[ \n]+by[ \n]+the[ \n]+import[ \n]+of[ \n]+fmt::fmt,[ \n]+so[ \n]+this[ \n]+one's[ \n]+OPTIONS[ \n]+FMT_REIMPORT_PROBE=ON,[ \n]+BUILD_TYPE[ \n]+'Debug'[ \n]+\\(it[ \n]+builds[ \n]+as[ \n]+the[ \n]+project's\\)[ \n]+can't[ \n]+apply.*Build[ \n]+files[ \n]+have"
     "target_own|-> mydep::core  \\(target mydep_core\\).*linked: [^\n]*mydep_core>?\n"
-    "target_none|mydep::missing\\):[ \n]+the[ \n]+dep[ \n]+defines[ \n]+none[ \n]+of[ \n]+mydep::missing,[ \n]+missing,[ \n]+mydep_missing,[ \n]+mydep::mydep,[ \n]+mydep,.*Its[ \n]+library[ \n]+targets:[ \n]+mydep_core,[ \n]+mydep_extra\\..*-> mydep::missing  \\(headers only\\)"
+    "target_none|mydep::missing\\):[ \n]+the[ \n]+dep[ \n]+defines[ \n]+none[ \n]+of[ \n]+mydep::missing,[ \n]+missing,[ \n]+mydep_missing,[ \n]+mydep::mydep,[ \n]+mydep,.*Its[ \n]+library[ \n]+targets:[ \n]+mydep_core,[ \n]+mydep_extra,[ \n]+mydep_bundled,[ \n]+mydep_plain\\..*-> mydep::missing  \\(headers only\\).*Configuring[ \n]+done"
     "system_missing|nopkg[ \n]+not[ \n]+found\\.[ \n]+Install[ \n]+it"
     "system_optional|Not[ \n]+found,[ \n]+OPTIONAL[ \n]+->[ \n]+nopkg::x"
     "system_too_old|sysdep[ \n]+2\\.0\\+[ \n]+\\(alpha\\)[ \n]+not[ \n]+found\\.[ \n]+Found[ \n]+only[ \n]+1\\.4"
