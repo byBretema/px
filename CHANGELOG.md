@@ -4,9 +4,13 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
-## Unreleased
+## 0.12.0
 
 Breaking:
+- px 0.12 takes projects written for 0.11 or 0.12
+  (`px_pre_project(PX_VERSION ...)`). A 0.10 project keeps fetching its own
+  px (its `PX_GIT_TAG`); to move it to 0.12, `px upgrade` and raise its
+  `PX_VERSION`.
 - `verify_headers` also fails on a quoted `../` include that leaves its
   target's directory, in libs, exes and tests: list the lib in `DEPS` and
   include `"<project>/<lib>/<path>"` (`docs/targets.md` "Checking includes").
