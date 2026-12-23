@@ -41,4 +41,5 @@ Driver setups (`docs/developing-px.md`) build in the copies' `.build/<setup>/`:
 ## CI
 - `debug` + strict + ASan + UBSan (Ubuntu 24.04, GCC + Clang; Clang also tidy).
 - Windows (cl + clang-cl, not on PRs): the driver's `if(NOT WIN32)` drops Linux-only tests, adds `libs_debug_release_deps` (CRT), `app_prebuilt_rc` (globbed `app.rc` version info), `msvc_env` (`tests/msvc_env.cmake`, also with VS's `clang-cl` off PATH: VS's environment and dirs dropped, `cl` named: px's vcvarsall capture builds a SHARED lib using `<windows.h>` and an exe, runs it, reconfigures, rebuilds an edit).
+- `windows-user.yml` (by hand only): `tests/accented_user.cmake`, an accented `USERPROFILE` with old and new ccache; not in the driver.
 - macOS (AppleClang, `macos.yml`: pushes to main, tags, by hand; 5 min timeout, never blocks CI or a release as hosted runners are often unavailable): the whole suite, as on Linux (no MSan, no LSan report; sanitizers abort after a report there, so expected-report tests set `abort_on_error=0`).

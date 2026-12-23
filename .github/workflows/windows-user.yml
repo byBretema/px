@@ -1,0 +1,32 @@
+name: Windows accented user
+
+# By hand only (`gh workflow run "Windows accented user"`): a user folder with
+# an accent (C:\Users\José), the project outside it. ccache keeps its cache and
+# config there; before 4.11 it crashes on any call, and px must build without
+# it (configs/cache.cmake). Run it when that check or ccache changes.
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: ccache ${{ matrix.ccache }}
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ccache: 4.9.1, works: "OFF" }
+          - { ccache: 4.10.2, works: "OFF" }
+          - { ccache: 4.14.4, works: "ON" }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build under C:\Users\José
+        shell: pwsh
+        run: |
+          $name = "ccache-${{ matrix.ccache }}-windows-x86_64"
+          $dir = Join-Path $env:RUNNER_TEMP "ccache"
+          Invoke-WebRequest "https://github.com/ccache/ccache/releases/download/v${{ matrix.ccache }}/$name.zip" -OutFile "$dir.zip"
+          Expand-Archive "$dir.zip" $dir
+          cmake -D "CCACHE=$dir/$name/ccache.exe" -D WORKS=${{ matrix.works }} -D "WORK=$PWD/.build/accented_user" -P tests/accented_user.cmake
+          if ($LASTEXITCODE) { exit 1 }

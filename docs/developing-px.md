@@ -116,6 +116,10 @@ macOS (AppleClang) runs the whole suite, as on Linux, in a workflow of its own
 for it: a run that fails, times out (5 minutes) or gets no runner leaves CI
 and the release as they are.
 
+`windows-user.yml` runs only by hand (`gh workflow run "Windows accented user"
+--ref <branch>`): a build with a user folder like `C:\Users\José`, with ccache
+releases that crash there and one that doesn't.
+
 From the repo root:
 
 ```sh

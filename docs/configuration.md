@@ -314,6 +314,11 @@ as any other. On Windows:
 - `PX_COMPILER_CACHE=auto` takes no compiler cache, as configure logs: ccache
   can crash on such paths and sccache can miss header edits.
   `-D PX_COMPILER_CACHE=ccache` takes it anyway (4.12 or later).
+- With the accent only in your user folder (`C:\Users\José`, the project in
+  `D:\app`), `auto` still takes ccache if it runs. ccache keeps its cache and
+  config in that folder, and before 4.11 it crashes there on any call: configure
+  tries `ccache --version`, and if that fails logs it and builds without it.
+  Update ccache to have the cache back.
 - With `cl`, Ninja needs the console in UTF-8 to follow headers, else it
   rebuilds everything each time. `px` commands switch it while they run; before
   a plain `cmake --preset` and `cmake --build`, run `chcp 65001`.
