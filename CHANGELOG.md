@@ -43,7 +43,8 @@ Fixed:
   (was `site-NOTFOUND`).
 - Windows: `clang-cl` chosen from a plain terminal is found in Visual Studio.
 - Windows: projects under a path with accents build: no compiler cache there by
-  default (ccache crashed), `px` finds the build dir and exes, and with `cl` it
+  default (ccache crashed), `cl` without `/utf-8` (`verify_headers`, plain
+  CMake targets) finds libs' headers, `px` finds the build dir and exes, and it
   doesn't rebuild everything each time (`docs/configuration.md` "Accents in
   paths").
 

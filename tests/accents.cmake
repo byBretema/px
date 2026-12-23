@@ -38,6 +38,7 @@ if(WIN32)
   run(chcp.com)
   set(after "${out}")
   # What plain cmake does here, for the log.
+  file(APPEND "${src}/projects/app/main.cpp" "// edited\n")
   run("${CMAKE_COMMAND}" --build .build/debug --target app -- -d explain)
   message(STATUS "plain build, code page 850:\n${out}")
   run("${CMAKE_COMMAND}" --build .build/debug --target app -- -d explain)
