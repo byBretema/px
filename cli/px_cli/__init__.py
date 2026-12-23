@@ -3,6 +3,7 @@ with it; the rest drive a project's CMake build. Those only trigger: the logic
 lives in px's CMake code and presets, so plain `cmake --preset` works without it."""
 
 import argparse
+import atexit
 import difflib
 import json
 import math
@@ -83,6 +84,26 @@ def call(cmd, cwd=None):
         sys.exit(rc)
 
 
+def utf8_console(build_dir):
+    """Windows: this console in UTF-8 until px exits. cl prints the headers it
+    read in the console's code page and Ninja takes them as UTF-8: in another
+    one, a header under a non-ASCII path is never found, so every build
+    rebuilds. Not if the build dir was generated in another one with a
+    translated cl: its /showIncludes prefix would no longer match, and header
+    edits would rebuild nothing."""
+    try:
+        (Path(build_dir) / "CMakeFiles/rules.ninja").read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return
+    except OSError:
+        pass
+    import ctypes
+    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    before = kernel32.GetConsoleOutputCP()
+    if before not in (0, 65001) and kernel32.SetConsoleOutputCP(65001):
+        atexit.register(kernel32.SetConsoleOutputCP, before)
+
+
 def compat(version):
     """The part of a version a project needs the same: major, and minor in 0.x."""
     parts = [int(p) for p in re.findall(r"\d+", version)[:2]]
@@ -148,7 +169,7 @@ def checked_out(path, version):
     """A full px checkout of that release (cmake/px/px.cmake fetches the
     repo; a copy `seed` made holds framework/ only)."""
     try:
-        meta = (path / "pyproject.toml").read_text()
+        meta = (path / "pyproject.toml").read_text(encoding="utf-8")
     except OSError:
         return False
     return (path / "cli/px_cli/__init__.py").is_file() and f'\nversion = "{version}"\n' in meta
@@ -188,7 +209,7 @@ class Project:
         if not root:
             die("not in a px project: `px init` creates one")
         self.root = root
-        self.loader = (root / "cmake/px/px.cmake").read_text()
+        self.loader = (root / "cmake/px/px.cmake").read_text(encoding="utf-8")
         self._settings = {}
 
     def setting(self, name):
@@ -252,7 +273,7 @@ class Project:
     def active(self):
         """.build/active_preset: preset, build dir, px dir (written at configure)."""
         try:
-            return (self.root / ".build/active_preset").read_text().splitlines() + ["", "", ""]
+            return (self.root / ".build/active_preset").read_text(encoding="utf-8").splitlines() + ["", "", ""]
         except OSError:
             return ["", "", ""]
 
@@ -395,7 +416,7 @@ class Project:
         listed = Path(self.active[1]) / "px_targets.txt" if self.active[1] else None
         if not listed or not listed.is_file():
             return None
-        return [line.split(maxsplit=3) for line in listed.read_text().splitlines() if line.strip()]
+        return [line.split(maxsplit=3) for line in listed.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     def resolve(self, names):
         """Names as px list shows them, as CMake targets: a lib's (util is
@@ -417,7 +438,7 @@ class Project:
         tests = self.root / "tests"
         names = [d.parent.name for d in tests.glob("*/CMakeLists.txt")]
         cml = tests / "CMakeLists.txt"
-        if cml.is_file() and "px_make_tests(" in cml.read_text(errors="replace"):
+        if cml.is_file() and "px_make_tests(" in cml.read_text(encoding="utf-8", errors="replace"):
             for f in tests.iterdir():
                 if f.suffix in SOURCE_SUFFIXES:
                     names.append(f.stem if f.stem.startswith("test_") else f"test_{f.stem}")
@@ -427,7 +448,7 @@ class Project:
         """Dirs under projects/ whose CMakeLists.txt holds pattern."""
         out = []
         for cml in sorted((self.root / "projects").glob("*/CMakeLists.txt")):
-            if pattern in cml.read_text(errors="replace"):
+            if pattern in cml.read_text(encoding="utf-8", errors="replace"):
                 out.append(cml.parent.name)
         return out
 
@@ -474,7 +495,7 @@ def cmd_run(p, args, rest):
     if not exe_file.is_file():
         die(f"no executable found for target '{args.target}'")
     banner("RUN")
-    rc = subprocess.run([exe_file.read_text().strip(), *rest]).returncode
+    rc = subprocess.run([exe_file.read_text(encoding="utf-8").strip(), *rest]).returncode
     # Killed by a signal (POSIX: -<signal>): the shell's 128 + <signal>.
     sys.exit(128 - rc if rc < 0 else rc)
 
@@ -1122,6 +1143,9 @@ def main():
             p.delegate(sys.argv[1:])
         if getattr(args, "compiler", None):
             p.use_compiler(args.compiler)
+        if sys.platform == "win32" and not (str(p.root) + os.environ.get("PX_DEPS_DIR", "")).isascii():
+            preset, build_dir = p.active[:2]
+            utf8_console(build_dir if build_dir and preset == p.preset else p.root / ".build" / p.preset)
         args.func(p, args, rest)
     except KeyboardInterrupt:
         sys.exit(130)

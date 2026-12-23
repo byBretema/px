@@ -138,6 +138,12 @@ if(uv_exe)
     set_tests_properties(px_cli_compiler_flags PROPERTIES FIXTURES_REQUIRED px_cli
       PASS_REGULAR_EXPRESSION "compiler flags: a preset each")
   endif()
+  # Its console's code page is shared with the other tests' on Windows.
+  add_test(NAME px_cli_accents COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}" -D "TEMPLATE=${repo}/template"
+    -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/accents"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/accents.cmake")
+  set_tests_properties(px_cli_accents PROPERTIES FIXTURES_REQUIRED px_cli RUN_SERIAL "${WIN32}"
+    PASS_REGULAR_EXPRESSION "accents: built once")
   # px migrate-check: the moved StateData.cpp pairs with its old path, the
   # stale copy and the dropped Gone.cpp are named, generated sources skipped
   # (old_build's too). Of the main.cpp files, Launcher's pairs by its dir; the

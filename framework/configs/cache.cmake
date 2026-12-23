@@ -3,7 +3,10 @@
 # set wins, per language (distcc, a wrapper). auto takes sccache when its
 # remote storage is set in the environment (CI, a team cache), else the first
 # of ccache, sccache found, else none; a name asks for that one (not found:
-# configure stops).
+# configure stops). On Windows auto takes none under a path with non-ASCII
+# characters: ccache crashes on them (before 4.12; later ones still do on long
+# commands or with base_dir), sccache can drop them from /showIncludes, and
+# Ninja then misses header edits.
 #
 # Each keeps its own cache dir and config (CCACHE_DIR, ccache.conf; SCCACHE_*).
 # px sets no path settings: sharing objects across worktrees takes relative
@@ -79,8 +82,27 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
     set(__cache_candidates ${__cache_choice})
   endif()
   set(__cache "")
+  set(__cache_none "ccache, sccache: not found")
+  if(CMAKE_HOST_WIN32 AND __cache_choice STREQUAL "auto")
+    foreach(__path "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}" "${PX_DEPS_DIR}")
+      if(__path MATCHES "[^ -~]")
+        set(__cache_candidates "")
+        set(__cache_none "unsafe with the non-ASCII characters of ${__path}: PX_COMPILER_CACHE=ccache or sccache takes it anyway")
+        break()
+      endif()
+    endforeach()
+  endif()
   foreach(__name IN LISTS __cache_candidates)
+    unset(__cache_found)
     find_program(__cache_found ${__name} NO_CACHE)
+    if(__cache_found AND CMAKE_HOST_WIN32 AND __cache_choice STREQUAL "auto")
+      # ccache before 4.11 crashes on any call under a non-ASCII user dir.
+      execute_process(COMMAND "${__cache_found}" --version RESULT_VARIABLE __cache_rc OUTPUT_QUIET ERROR_QUIET)
+      if(NOT __cache_rc EQUAL 0)
+        set(__cache_none "${__cache_found} --version fails: ${__cache_rc}")
+        continue()
+      endif()
+    endif()
     if(__cache_found)
       set(__cache ${__name})
       break()
@@ -142,7 +164,7 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
     list(JOIN __cache_langs ", " __cache_langs)
     px_log_status("Compiler cache -> ${__cache} for ${__cache_langs} (${__cache_found}, cache: ${__cache_dir})${__cache_note}")
   else()
-    px_log_status("Compiler cache -> none (ccache, sccache: not found)")
+    px_log_status("Compiler cache -> none (${__cache_none})")
   endif()
 elseif(__cache_langs)
   px_log_status("Compiler cache -> none (PX_COMPILER_CACHE)")

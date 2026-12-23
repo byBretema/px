@@ -190,7 +190,7 @@ Options, settable with `-D` or in a preset:
 
 | Option | Default | |
 |---|---|---|
-| `PX_COMPILER_CACHE` | `auto` | `auto`: sccache when its remote storage is set in the environment (`SCCACHE_BUCKET`, `SCCACHE_GHA_ENABLED`, `SCCACHE_REDIS_ENDPOINT`, ...: CI, a team cache), else the first of ccache, sccache found, else none; `ccache`, `sccache` (not found: configure stops) or `none`. Each keeps its own cache dir and config (`CCACHE_DIR`, `ccache.conf`; `SCCACHE_*`). px sets no path settings, so worktrees and clones miss each other's objects unless you opt in ("Sharing the cache across worktrees", below). With MSVC or clang-cl, debug info goes in the objects (`/Z7`, unless `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT` is set): `/Zi`'s shared PDB can't be cached. A compiler launcher the project, toolchain or environment sets (`CMAKE_<LANG>_COMPILER_LAUNCHER`: distcc) wins. |
+| `PX_COMPILER_CACHE` | `auto` | `auto`: sccache when its remote storage is set in the environment (`SCCACHE_BUCKET`, `SCCACHE_GHA_ENABLED`, `SCCACHE_REDIS_ENDPOINT`, ...: CI, a team cache), else the first of ccache, sccache found, else none (on Windows, none under a path with accents: "Accents in paths", below); `ccache`, `sccache` (not found: configure stops) or `none`. Each keeps its own cache dir and config (`CCACHE_DIR`, `ccache.conf`; `SCCACHE_*`). px sets no path settings, so worktrees and clones miss each other's objects unless you opt in ("Sharing the cache across worktrees", below). With MSVC or clang-cl, debug info goes in the objects (`/Z7`, unless `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT` is set): `/Zi`'s shared PDB can't be cached. A compiler launcher the project, toolchain or environment sets (`CMAKE_<LANG>_COMPILER_LAUNCHER`: distcc) wins. |
 | `PX_USE_COMPILE_COMMANDS` | `ON` | `compile_commands.json` at the root. |
 | `PX_LINKER` | `auto` | The linker when the project, toolchain or environment sets none (`CMAKE_LINKER_TYPE`, `-fuse-ld=` or `--ld-path=` in the flags, `LDFLAGS`): `auto` takes the first of wild, mold and lld that links here (LTO objects with plain ones too, when the build uses LTO: lld can't link GCC's, wild 0.10 not always), else the compiler's own; `default` is the compiler's own; `wild`, `mold` or `lld` that one, or configure stops. Linux and other ELF platforms only: Windows and macOS keep the toolchain's. |
 | `PX_ENABLE_ASAN`, `PX_ENABLE_UBSAN`, `PX_ENABLE_TSAN`, `PX_ENABLE_MSAN`, `PX_ENABLE_LSAN` | `OFF` | Sanitizers, see above. Libs pass the sanitizer link flag on to whatever links them. |
@@ -305,6 +305,18 @@ sccache, `SCCACHE_BASEDIRS` (every worktree's root, colon-separated) is read
 by its server: set it before the server starts. Don't add Clang's
 `-fdiagnostics-absolute-paths` on top: a hit replays the warnings stored with
 the object, naming the worktree that built it.
+
+## Accents in paths
+
+A project under a path with non-ASCII characters (`C:\Users\José\app`) builds
+as any other. On Windows:
+
+- `PX_COMPILER_CACHE=auto` takes no compiler cache, as configure logs: ccache
+  can crash on such paths and sccache can miss header edits.
+  `-D PX_COMPILER_CACHE=ccache` takes it anyway (4.12 or later).
+- With `cl`, Ninja needs the console in UTF-8 to follow headers, else it
+  rebuilds everything each time. `px` commands switch it while they run; before
+  a plain `cmake --preset` and `cmake --build`, run `chcp 65001`.
 
 ## Visual Studio's compiler environment
 
