@@ -4,6 +4,15 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.12.2
+
+Changed:
+- Docs rewritten: a shorter README that starts with a walkthrough, and every
+  page of `docs/` (`px docs`) reordered from the common case to the rare ones.
+  px itself behaves as in 0.12.1.
+- `px docs` lists only pages for people using px: "Developing px" is now
+  `CONTRIBUTING.md`, in px's repo.
+
 ## 0.12.1
 
 Added:

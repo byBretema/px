@@ -1,6 +1,6 @@
-# Developing px
+# Contributing to px
 
-For people who change px itself. To use px, start with [Project](project.md).
+For people who change px itself. To use px, start with [Project](docs/project.md).
 
 | Directory | |
 |---|---|
@@ -11,7 +11,7 @@ For people who change px itself. To use px, start with [Project](project.md).
 
 ## Set up
 
-You need what px needs ([Requirements](project.md#requirements)), and
+You need what px needs ([Requirements](docs/project.md#requirements)), and
 [uv](https://docs.astral.sh/uv/) and [just](https://just.systems) for the commands below.
 
 Install the `px` command from your checkout. It follows your changes:
@@ -109,10 +109,11 @@ project with Release dependencies.
 | `ci.yml` | The suite on Linux, and the format check | Pull requests, `main`, release tags |
 | `ci.yml` | Windows, with MSVC and clang-cl | `main` and release tags |
 | `macos.yml` | The suite on macOS | `main` and release tags |
+| `release.yml` | `just publish_tag`, then CI on the new tag | By hand |
 | `windows-user.yml` | A Windows user folder with accents | By hand |
 
 - Changes only to `.md` files or `.claude/` don't start CI.
-- To run any of them on a branch: `gh workflow run <file> --ref <branch>`.
+- To run any but `release.yml` on a branch: `gh workflow run <file> --ref <branch>`.
 - macOS doesn't block a release, because its runners are often unavailable. Look at its
   result yourself.
 
@@ -155,6 +156,9 @@ them.
 1. Add the version's section to `CHANGELOG.md`: `## X.Y.Z`.
 2. Run `just publish_tag X.Y.Z`. It commits everything in the working tree as `vX.Y.Z`,
    tags it, and pushes the branch and the tag.
+
+   Without a computer, push the CHANGELOG to `main`, then on GitHub open Actions, Release,
+   Run workflow, and type the version. It runs the same command on `main`.
 3. Wait for CI on the tag. When every job passes, it publishes a GitHub release with the
    CHANGELOG section, `install.sh` and `install.ps1`.
 

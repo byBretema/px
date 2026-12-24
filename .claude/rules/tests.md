@@ -12,7 +12,7 @@ paths:
 - `template_example_project` uses its copy's own `.deps`: one deps dir can't hold the same dep with different patches (sources re-fetch back and forth). Its build also compiles each public header on its own (`verify_headers`).
 
 ## Driver setups
-Driver setups (`docs/developing-px.md`) build in the copies' `.build/<setup>/`:
+Driver setups (`CONTRIBUTING.md`) build in the copies' `.build/<setup>/`:
 - `libs_release_lto_asan` (+ `_verify_headers`: never `hdr/detail/length.inl`, which `consume_*` use installed), `libs_multi_config` (installed into `.install/<setup>/`, `find_package`d by `consume_*` from `fixtures/find_package_consumer`), `libs_msan` (Clang), `libs_coverage` (`PX_ENABLE_COVERAGE` + `coverage` target; only where the compiler's tool is found).
 - `nested_px_tsan_lock` (px parent, TSan, `cmake/deps.lock` pin of `lock_repo/`, `tests/lock.cmake`, `_compile_commands`: child sources in, deps out).
 - `template_example_project` via the template's presets + format check, one-file tests (`tests/format_int.cpp`, `test_format_str.cpp`, `common/`; `_one_file_tests`), `_compile_commands` (root file: no dep sources), with `tidy=true` also `_tidy` (its EXCLUDE_FROM_ALL `tidy_finding` exe must get the template `.clang-tidy`'s finding).
