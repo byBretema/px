@@ -177,7 +177,12 @@ px_make_test(test_util DEPS myproj::util)
   LTO archive holds compiler IR and links only with the same compiler.
   `LTO ON` on a STATIC lib that never leaves the build (`NO_INSTALL`, or a
   project without `px_setup_export`) optimizes its code into each exe; an
-  installed one stops configure. `PX_USE_LTO=OFF` (`px build --no-lto`)
+  installed one stops configure. It pays off for many tiny functions called
+  across files, and slows every link: each exe and test optimizes the lib
+  again. Targets linking it can't be `LTO OFF`: Clang fails their link
+  (with wild, mold or bfd) and GCC gives them LTO anyway, so configure
+  warns; the same for an `LTO OFF` test with `INTERNALS_OF` a lib that has
+  LTO. `PX_USE_LTO=OFF` (`px build --no-lto`)
   turns it off everywhere, `LTO ON` included. px sets LTO on each target
   it makes, so targets made by others (Qt's `BIG_RESOURCES` objects, which
   rcc patches after compiling them) never get it: px sets

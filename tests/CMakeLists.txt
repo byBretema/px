@@ -645,6 +645,17 @@ foreach(case_regex
   set_tests_properties(api_misuse_${case} PROPERTIES PASS_REGULAR_EXPRESSION "${regex}")
 endforeach()
 
+# LTO OFF targets linking LTO objects, warned in Release only (Debug has no
+# LTO): both named with their calls.
+set(lto_mixed_regex "LTO:[ \n]+lto_off[ \n]+\\([^)]*lto_off/CMakeLists\\.txt:1\\)[ \n]+links[ \n]+api_misuse::lto_static[ \n]+/[ \n]+itest[ \n]+\\([^)]*itest/CMakeLists\\.txt:1\\)[ \n]+links[ \n]+api_misuse::ishared\\.")
+foreach(type Release Debug)
+  add_test(NAME api_misuse_lto_mixed_${type}
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B api_misuse_lto_mixed_${type} -G Ninja
+      -D CASE=lto_mixed -D CMAKE_BUILD_TYPE=${type} -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+endforeach()
+set_tests_properties(api_misuse_lto_mixed_Release PROPERTIES PASS_REGULAR_EXPRESSION "${lto_mixed_regex}")
+set_tests_properties(api_misuse_lto_mixed_Debug PROPERTIES FAIL_REGULAR_EXPRESSION "LTO OFF targets")
+
 # The same with a multi-config generator: the step's path is still plain, so
 # configure catches it too.
 add_test(NAME api_misuse_generated_unwritten_multi_config

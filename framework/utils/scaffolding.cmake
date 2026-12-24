@@ -577,6 +577,56 @@ function(__px_set_lto target kind request)
 endfunction()
 
 
+# LTO objects linked by an LTO OFF target (a STATIC lib's, a SHARED one's
+# through INTERNALS_OF): its link has no -flto, so Clang loads no LTO plugin
+# and wild, mold and bfd refuse the bitcode, naming no fix. GCC always loads
+# its plugin: the target gets the LTO it turned off.
+function(__px_check_lto project)
+  if(NOT __px_lto)
+    return()
+  endif()
+  get_property(targets GLOBAL PROPERTY __px_made_${project})
+  set(lines "")
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    get_target_property(lto ${target} INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+    get_target_property(links ${target} LINK_LIBRARIES)
+    if(lto OR NOT links OR NOT type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
+      continue()
+    endif()
+    string(REGEX MATCHALL "\\$<TARGET_OBJECTS:[^>]*>" objects "${links}")
+    list(TRANSFORM objects REPLACE "^.*:([^:>]+)>$" "\\1")
+    set(skip "(INSTALL_INTERFACE|COMPILE_ONLY|TARGET_OBJECTS|TARGET_PROPERTY)")
+    string(REGEX REPLACE "\\$<${skip}:[^>]*>" "" links "${links}")
+    string(REGEX MATCHALL "[A-Za-z0-9_.+-]+(::[A-Za-z0-9_.+-]+)*" links "${links}")
+    __px_link_closure(libs INTERFACE_LINK_LIBRARIES ${skip} ${links})
+    set(found "")
+    foreach(lib IN LISTS libs objects)
+      get_target_property(type ${lib} TYPE)
+      get_target_property(lto ${lib} INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+      if(lto AND (type STREQUAL "STATIC_LIBRARY" OR lib IN_LIST objects))
+        __px_target_label(label ${lib})
+        list(APPEND found ${label})
+      endif()
+    endforeach()
+    if(found)
+      list(REMOVE_DUPLICATES found)
+      list(JOIN found ", " found)
+      get_target_property(site ${target} __px_call_site)
+      list(APPEND lines "${target} (${site}) links ${found}")
+    endif()
+  endforeach()
+  if(NOT lines)
+    return()
+  endif()
+  list(JOIN lines " / " lines)
+  __px_log_warning_once(lto_mixed "LTO OFF targets link libs built with LTO: ${lines}"
+    "LTO OFF targets link libs built with LTO: ${lines}. Clang fails their link with wild, mold or bfd, "
+    "GCC gives them LTO anyway. Use one setting for both: drop LTO OFF there, or set LTO OFF on the lib "
+    "(docs/targets.md).")
+endfunction()
+
+
 # AUTOMOC never runs on an INTERFACE library: a Q_OBJECT class in a
 # header-only lib gets no metaobject (undefined staticMetaObject at link).
 function(__px_check_moc_headers target headers)
@@ -980,6 +1030,7 @@ function(__px_targets_summary project)
   set(__px_deferred ON)
   __px_cxx_modules(${project})
   __px_stray_tests(${project})
+  __px_check_lto(${project})
   __px_write_target_list(${project})
   get_property(targets GLOBAL PROPERTY __px_export_${project})
   set(lines "")
