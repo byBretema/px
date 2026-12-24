@@ -4,7 +4,7 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
-## Unreleased
+## 0.12.1
 
 Added:
 - Configure warns when an `LTO OFF` target links a lib built with LTO (a
