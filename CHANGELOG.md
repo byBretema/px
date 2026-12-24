@@ -11,6 +11,18 @@ Added:
   STATIC one with `LTO ON`, a SHARED one through `INTERNALS_OF`): Clang
   fails its link with wild, mold or bfd, and the error names no fix.
 
+Fixed:
+- A dep's global launchers (`RULE_LAUNCH_COMPILE` and the like: assimp sets
+  ccache there) no longer reach every target: they ran ccache against
+  `PX_COMPILER_CACHE=none`, and twice with `auto`. One that isn't ccache or
+  sccache is undone with a warning.
+- `BUILD_TESTING` is per dep, as `BUILD_SHARED_LIBS`: one dep's
+  `include(CTest)` or `OPTIONS BUILD_TESTING=...` no longer reaches the deps
+  after it. One that relied on an earlier dep's `OFF` needs its own `OPTIONS`.
+- More cache entries of a dep's CMake are undone, with the warning: unity
+  build, linker type and launcher, cppcheck, cpplint, include-what-you-use,
+  AUTOMOC/UIC/RCC, rpath and job pools; and `CACHE INTERNAL` ones.
+
 ## 0.12.0
 
 Breaking:

@@ -1,5 +1,22 @@
-# A dep whose configure warns (api_misuse CASE=dep_messages).
+# A dep whose configure warns, and sets the global launchers as assimp does
+# (api_misuse CASE=dep_messages, dep_launcher), or cache entries (dep_cache).
 cmake_minimum_required(VERSION 3.28)
 project(noisy NONE)
 message(WARNING "px fixture: noisy dep's configure warning")
+if(DEP_LAUNCHER)
+  foreach(rule COMPILE LINK CUSTOM)
+    set_property(GLOBAL PROPERTY RULE_LAUNCH_${rule} "${DEP_LAUNCHER}")
+  endforeach()
+endif()
+if(CASE STREQUAL "dep_cache")
+  foreach(var CMAKE_UNITY_BUILD CMAKE_LINKER_TYPE CMAKE_CXX_CPPCHECK CMAKE_CXX_LINKER_LAUNCHER CMAKE_LINK_WHAT_YOU_USE
+      CMAKE_AUTOMOC CMAKE_INSTALL_RPATH CMAKE_JOB_POOL_LINK)
+    set(${var} leaked CACHE STRING "")
+  endforeach()
+  set(CMAKE_CXX_COMPILER_LAUNCHER leaked CACHE INTERNAL "")
+  if(DEFINED CACHE{BUILD_TESTING})
+    set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+  endif()
+  include(CTest)
+endif()
 add_library(noisy INTERFACE)

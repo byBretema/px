@@ -441,6 +441,36 @@ add_test(NAME dep_messages_hidden
     -D CASE=dep_messages -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
 set_tests_properties(dep_messages_hidden PROPERTIES
   PASS_REGULAR_EXPRESSION "-> noisy::noisy" FAIL_REGULAR_EXPRESSION "CMake Error|noisy dep's configure warning")
+# A dep's global RULE_LAUNCH_* are undone, the project's own one kept: silently
+# for a compiler cache, warned for another launcher.
+set(launchers_kept "COMPILE launcher: ''.*LINK launcher: ''.*CUSTOM launcher: 'own_launcher'")
+foreach(case_launcher "cache|/usr/bin/ccache" "other|distcc")
+  string(REPLACE "|" ";" case_launcher "${case_launcher}")
+  list(GET case_launcher 0 case)
+  list(GET case_launcher 1 launcher)
+  add_test(NAME dep_launcher_${case}
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B dep_launcher_${case} -G Ninja
+      -D CASE=dep_launcher -D DEP_LAUNCHER:STRING=${launcher} -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+endforeach()
+set_tests_properties(dep_launcher_cache PROPERTIES
+  PASS_REGULAR_EXPRESSION "${launchers_kept}" FAIL_REGULAR_EXPRESSION "CMake Error|global[ \n]+launchers")
+set_tests_properties(dep_launcher_other PROPERTIES
+  PASS_REGULAR_EXPRESSION "global[ \n]+launchers.*RULE_LAUNCH_COMPILE[ \n]+'distcc'.*${launchers_kept}"
+  FAIL_REGULAR_EXPRESSION "CMake Error")
+# A dep's cache entries own targets would read are removed, INTERNAL ones too,
+# as is its include(CTest)'s BUILD_TESTING; the project's -D ones are kept.
+add_test(NAME dep_cache_undone
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B dep_cache_undone -G Ninja
+    -D CASE=dep_cache -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(dep_cache_undone PROPERTIES
+  PASS_REGULAR_EXPRESSION "px[ \n]+undid[ \n]+them.*CMAKE_CXX_COMPILER_LAUNCHER.*-> noisy::noisy"
+  FAIL_REGULAR_EXPRESSION "CMake Error|still cached")
+add_test(NAME dep_cache_kept
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B dep_cache_kept -G Ninja
+    -D CASE=dep_cache -D BUILD_TESTING=ON -D CMAKE_JOB_POOL_LINK= -D "PX_DEPS_DIR=${deps_dir}" -D PX_DEPS_LOCK=)
+set_tests_properties(dep_cache_kept PROPERTIES
+  PASS_REGULAR_EXPRESSION "still cached: CMAKE_JOB_POOL_LINK=\n.*still cached: BUILD_TESTING=ON"
+  FAIL_REGULAR_EXPRESSION "CMake Error")
 # Written for an older px (api_misuse declares 0.2 unless -D COMPAT): logged.
 add_test(NAME compat_logged
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B compat_logged -G Ninja

@@ -176,6 +176,12 @@ function(px_import_dependency qualified)
     set(shared_cached ON)
   endif()
   __px_warn_plain_shared("${shared_cached}" "${shared_was}")
+  # BUILD_TESTING too: a dep's include(CTest) turns it ON for every later dep.
+  set(testing_cached OFF)
+  if(DEFINED CACHE{BUILD_TESTING})
+    set(testing_was "$CACHE{BUILD_TESTING}")
+    set(testing_cached ON)
+  endif()
   __px_set_options(${ARG_OPTIONS})
 
   __px_sync_source(status ${qualified} ${ns} "${url}" "${ARG_TAG}" "${ARG_PATCH}" "${ARG_SUBMODULES}"
@@ -192,6 +198,11 @@ function(px_import_dependency qualified)
     set(BUILD_SHARED_LIBS "${shared_was}" CACHE BOOL "Build shared libraries" FORCE)
   else()
     unset(BUILD_SHARED_LIBS CACHE)
+  endif()
+  if(testing_cached)
+    set(BUILD_TESTING "${testing_was}" CACHE BOOL "Build the testing tree." FORCE)
+  else()
+    unset(BUILD_TESTING CACHE)
   endif()
 
   __px_add_dependency(real ${qualified} ${ns} ${name} ${ARG_PACKAGE}
@@ -886,6 +897,9 @@ function(__px_build_dep qualified fetch_id src build_type)
   foreach(var IN LISTS cached)
     set(__px_was_${var} "$CACHE{${var}}")
   endforeach()
+  foreach(rule COMPILE LINK CUSTOM)
+    get_property(__px_launch_${rule} GLOBAL PROPERTY RULE_LAUNCH_${rule})
+  endforeach()
 
   # Its configure says only its errors, unless PX_DEPS_WARNINGS (CMake's own
   # deprecation notes about its CMakeLists.txt aren't message()s: they stay).
@@ -899,6 +913,7 @@ function(__px_build_dep qualified fetch_id src build_type)
   __px_quiet_dep("${${fetch_id}_SOURCE_DIR}")
 
   __px_guard_cache(${qualified})
+  __px_guard_launchers(${qualified})
   set(${fetch_id}_BINARY_DIR "${${fetch_id}_BINARY_DIR}" PARENT_SCOPE)
 endfunction()
 
@@ -965,14 +980,18 @@ endfunction()
 # configures too: libwebm's CACHE FORCE of CMAKE_CXX_FLAGS gave the whole
 # project -std=c++11. Ones it changed (__px_was_<var>, from the caller) are
 # restored, new CMAKE_* ones own targets would read are removed: its own
-# targets then build without them too. Skipped: INTERNAL/STATIC entries
+# targets then build without them too, but for those a target copies when
+# it's made. Skipped: STATIC entries, INTERNAL ones own targets don't read
 # (CMake's and the dep's bookkeeping), and find results (were *-NOTFOUND).
 function(__px_guard_cache qualified)
   set(own_target_vars
-    "CMAKE_(C|CXX)_(STANDARD|STANDARD_REQUIRED|EXTENSIONS|VISIBILITY_PRESET|CLANG_TIDY|COMPILER_LAUNCHER)"
+    "CMAKE_(C|CXX)_(STANDARD|STANDARD_REQUIRED|EXTENSIONS|VISIBILITY_PRESET|CLANG_TIDY|CPPCHECK|CPPLINT|INCLUDE_WHAT_YOU_USE|COMPILER_LAUNCHER|LINKER_LAUNCHER)"
     "CMAKE_VISIBILITY_INLINES_HIDDEN" "CMAKE_[A-Z_]*POSTFIX" "CMAKE_INTERPROCEDURAL_OPTIMIZATION(_[A-Z]+)?"
     "CMAKE_POSITION_INDEPENDENT_CODE" "CMAKE_(RUNTIME|LIBRARY|ARCHIVE)_OUTPUT_DIRECTORY(_[A-Z]+)?"
-    "CMAKE_MSVC_RUNTIME_LIBRARY" "CMAKE_COMPILE_WARNING_AS_ERROR" "CMAKE_CXX_SCAN_FOR_MODULES")
+    "CMAKE_MSVC_RUNTIME_LIBRARY" "CMAKE_COMPILE_WARNING_AS_ERROR" "CMAKE_CXX_SCAN_FOR_MODULES"
+    "CMAKE_UNITY_BUILD(_BATCH_SIZE)?" "CMAKE_LINKER_TYPE" "CMAKE_LINK_WHAT_YOU_USE" "CMAKE_AUTO(MOC|UIC|RCC)"
+    "CMAKE_(INSTALL_RPATH(_USE_LINK_PATH)?|BUILD_RPATH|BUILD_WITH_INSTALL_RPATH|SKIP_(BUILD_|INSTALL_)?RPATH)"
+    "CMAKE_JOB_POOL_(COMPILE|LINK)")
   list(JOIN own_target_vars "|" own_target_vars)
   get_cmake_property(now CACHE_VARIABLES)
   set(touched "")
@@ -989,7 +1008,7 @@ function(__px_guard_cache qualified)
         continue()
       endif()
       get_property(type CACHE ${var} PROPERTY TYPE)
-      if(NOT type MATCHES "^(INTERNAL|STATIC)$")
+      if(NOT type STREQUAL "STATIC" AND (NOT type STREQUAL "INTERNAL" OR var MATCHES "^(${own_target_vars})$"))
         get_property(help CACHE ${var} PROPERTY HELPSTRING)
         if(type STREQUAL "UNINITIALIZED")
           set(type STRING)
@@ -999,7 +1018,7 @@ function(__px_guard_cache qualified)
       endif()
     elseif(var MATCHES "^(${own_target_vars})$")
       get_property(type CACHE ${var} PROPERTY TYPE)
-      if(type MATCHES "^(INTERNAL|STATIC)$")
+      if(type STREQUAL "STATIC")
         continue()
       endif()
       # An empty one (assimp's CMAKE_DEBUG_POSTFIX "") changes no target:
@@ -1013,8 +1032,34 @@ function(__px_guard_cache qualified)
   if(touched)
     list(JOIN touched ", " touched)
     px_log_warning("px_import_dependency(${qualified}): its CMake set cache entries that would reach "
-      "every target, so px undid them (its own targets build without them too): ${touched}. "
+      "every target, so px undid them (its own targets may build without them too): ${touched}. "
       "If it needs them, set them in a PATCH of its own CMakeLists.txt, without CACHE.")
+  endif()
+endfunction()
+
+
+# RULE_LAUNCH_* are global: assimp's ccache there would run for every target,
+# against PX_COMPILER_CACHE=none and on top of px's own launcher. What it
+# changed (__px_launch_<rule>, from the caller) is restored, for its own targets
+# too: CMAKE_<LANG>_COMPILER_LAUNCHER still reaches them. No warning for a
+# compiler cache, which px picks itself.
+function(__px_guard_launchers qualified)
+  set(dropped "")
+  foreach(rule COMPILE LINK CUSTOM)
+    get_property(now GLOBAL PROPERTY RULE_LAUNCH_${rule})
+    if("${now}" STREQUAL "${__px_launch_${rule}}")
+      continue()
+    endif()
+    set_property(GLOBAL PROPERTY RULE_LAUNCH_${rule} "${__px_launch_${rule}}")
+    if(NOT "${now}" MATCHES "^(.*[/\\\\])?s?ccache(\\.exe)?([ ;]|$)")
+      list(APPEND dropped "RULE_LAUNCH_${rule} '${now}'")
+    endif()
+  endforeach()
+  if(dropped)
+    list(JOIN dropped ", " dropped)
+    px_log_warning("px_import_dependency(${qualified}): its CMake set global launchers that would run for "
+      "every target, so px undid them (its own targets build without them too): ${dropped}. "
+      "If you need them, set CMAKE_<LANG>_COMPILER_LAUNCHER for the whole project.")
   endif()
 endfunction()
 

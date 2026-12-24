@@ -65,7 +65,10 @@ How sources are handled:
   its assembly, and says so only there).
 - A dep's CMake can't change your targets: cache entries it sets that would
   reach them (a `CACHE FORCE` of `CMAKE_CXX_FLAGS`, a `CMAKE_CXX_STANDARD`)
-  are undone, and the configure log warns, naming the dep.
+  are undone, and the configure log warns, naming the dep. `BUILD_TESTING`
+  is each dep's own too: set it in the `OPTIONS` of each that needs it.
+  So are global launchers (assimp runs ccache for the whole build), without
+  a warning for ccache and sccache: `PX_COMPILER_CACHE` decides.
 - Shared or static is each dep's own default (`BUILD_SHARED_LIBS`; most
   build static, some declare it `ON`: assimp, SVT-AV1). Say it in its
   `OPTIONS` (`BUILD_SHARED_LIBS=OFF`) when it matters: that dep only, as

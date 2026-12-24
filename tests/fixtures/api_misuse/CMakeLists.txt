@@ -93,9 +93,13 @@ elseif(CASE STREQUAL "shared_plain")
   # A warning: the plain variable reaches every dep.
   set(BUILD_SHARED_LIBS OFF)
   px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 11.1.4 INCLUDE_DIR include OPTIONS FMT_TEST=OFF)
-elseif(CASE STREQUAL "dep_messages")
+elseif(CASE MATCHES "^dep_(messages|launcher|cache)$")
   # A dep whose configure warns (noisy_dep/, a git repo made here): hidden
-  # (dep_messages_hidden).
+  # (dep_messages_hidden). With -D DEP_LAUNCHER it also sets the global
+  # launchers: undone, the project's own kept (dep_launcher_*).
+  if(DEP_LAUNCHER)
+    set_property(GLOBAL PROPERTY RULE_LAUNCH_CUSTOM own_launcher)
+  endif()
   set(repo "${CMAKE_BINARY_DIR}/noisy_dep_repo")
   if(NOT EXISTS "${repo}/.git")
     file(COPY "${CMAKE_CURRENT_LIST_DIR}/noisy_dep/" DESTINATION "${repo}")
@@ -105,6 +109,17 @@ elseif(CASE STREQUAL "dep_messages")
     endforeach()
   endif()
   px_import_dependency(noisy::noisy REPOSITORY "${repo}" TAG v1 INCLUDE_DIR .)
+  # What noisy_dep/ caches with CASE=dep_cache (dep_cache_*).
+  foreach(var CMAKE_UNITY_BUILD CMAKE_LINKER_TYPE CMAKE_CXX_CPPCHECK CMAKE_CXX_LINKER_LAUNCHER CMAKE_LINK_WHAT_YOU_USE
+      CMAKE_AUTOMOC CMAKE_INSTALL_RPATH CMAKE_JOB_POOL_LINK CMAKE_CXX_COMPILER_LAUNCHER BUILD_TESTING)
+    if(DEFINED CACHE{${var}})
+      message(STATUS "still cached: ${var}=$CACHE{${var}}")
+    endif()
+  endforeach()
+  foreach(rule COMPILE LINK CUSTOM)
+    get_property(launcher GLOBAL PROPERTY RULE_LAUNCH_${rule})
+    message(STATUS "${rule} launcher: '${launcher}'")
+  endforeach()
 elseif(CASE MATCHES "^target_")
   # target_dep/ as a git repo made here.
   set(repo "${CMAKE_BINARY_DIR}/target_dep_v2")

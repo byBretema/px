@@ -43,7 +43,7 @@ paths:
 - Mirrors: `PX_DEPS_MIRROR` (else `$PX_DEPS_MIRROR`), `<prefix>=<mirror>` pairs, first match, applied only to the fetch's remote (`__px_mirror_url` in `__px_fetch_source`, noted on the fetch line); id, stamp and lock keep the original URL (`deps_mirror`, `_malformed`).
 - Patches: `cmake/patches/<ns>.patch` (git diff, preferred) or `<ns>.cmake` script (`__px_patch_script`: a function scope of its own; libs_with_deps' utfcpp scripts check it), several in order; see `cmake/patches/README.md`.
 - A repo is configured by its first import (GLOBAL `__px_configured_<id>`, `_options_`, `_build_type_`); a later one (another target, a nested project's) gets that build type, its `OPTIONS` are dropped, and differing `OPTIONS`/explicit `BUILD_TYPE` warn (`__px_check_reimport`, `api_misuse_reimport`).
-- A dep's configure must not change own targets: cache entries are snapshotted around `FetchContent_MakeAvailable` and restored (`__px_guard_cache`).
+- A dep's configure must not change own targets: cache entries are snapshotted around `FetchContent_MakeAvailable` and restored (`__px_guard_cache`: the names in `own_target_vars` also when new or INTERNAL; `BUILD_TESTING` as `BUILD_SHARED_LIBS`, per dep; `dep_cache_*`), the global `RULE_LAUNCH_*` too (`__px_guard_launchers`, warned unless a compiler cache; `dep_launcher_*`).
 - No `CMAKE_DEBUG_POSTFIX`: conflicts with per-dep build types.
 - No `find_package` fallback for fetched deps (dropped: bypasses patches, options, sanitizers; machine-dependent versions).
 
