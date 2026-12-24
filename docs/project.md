@@ -1,21 +1,68 @@
 # Project
 
+How to create a px project, what is in it, and how to keep its px up to date.
+
+## Creating a project
+
+```sh
+px init hello
+cd hello
+px set-remote git@github.com:me/hello.git   # optional: its git origin
+px new hello
+px run hello
+```
+
+`px init hello` creates `hello/` from the template shipped with `px`, so it
+downloads nothing. It also makes it a git repo, unless it is inside one already.
+
+- The directory names the project, with `-` changed to `_`. `--name <name>`
+  picks another name.
+- Without a directory, `px init` uses the current one.
+- If the directory isn't empty, `px init` asks before it goes on. `--force`
+  skips the question. Your own files are kept, and px lists the ones you should
+  merge with the template's by hand. Only `cmake/px/` is replaced.
+
+To start without the `px` command, copy `template/` from the px repo and rename
+`myproj` in its `CMakeLists.txt`.
+
+## Requirements
+
+You need CMake 3.28+, Ninja, git and a C++23 compiler. For an older C++ standard,
+see [`PX_CXX_STANDARD`](configuration.md#customizing).
+
+These are optional, and px uses them when it finds them:
+
+| Tool | Used for |
+|---|---|
+| [uv](https://docs.astral.sh/uv/) | Installing the `px` command. |
+| ccache or sccache | Faster rebuilds. |
+| wild, mold or lld | Faster links on Linux. |
+| clang-format, clang-tidy | [`px format`](configuration.md#formatting), [`px build --tidy`](configuration.md#static-analysis). |
+| A coverage tool | [`px coverage`](configuration.md#coverage). |
+
+Linux is the main platform. px is tested there with GCC and Clang, on Windows
+with MSVC and clang-cl, and on macOS with Apple's Clang.
+
+On Windows, `px` and `cmake` work from any terminal. px finds Visual Studio's
+compiler by itself:
+[Visual Studio's compiler environment](configuration.md#visual-studios-compiler-environment).
+
 ## Layout
 
 ```
-CMakeLists.txt        project name, version, and the px calls (see below)
+CMakeLists.txt        project name, version, and the px calls
 CMakePresets.json     build presets: px's (included), then yours
-cmake/px/             owned by px, replaced by `px upgrade`: px.cmake loads
-                      px (below), presets.json the presets
+cmake/px/             owned by px, replaced by `px upgrade`: don't edit it
 cmake/deps.cmake      the third-party dependencies, one block each
-cmake/deps.lock       the commit each one resolved to (written by configure)
-cmake/patches/        local changes to dependencies
-projects/<name>/      one target per directory: an exe or a lib
-tests/*.cpp           one test per file (tests/common/ shared), or tests/<name>/
-vendor/               third-party code you copy in (<project>::vendor)
-.github/workflows/    CI: GCC and Clang, ASan, UBSan, warnings as errors, format
+cmake/deps.lock       the commit of each dependency (written by configure)
+cmake/patches/        your changes to dependencies
+projects/<name>/      one target per directory: an executable or a library
+tests/*.cpp           one test per file, tests/common/ shared
+tests/test_<name>/    a test with its own files or dependencies
+vendor/               third-party code you copy in
+.github/workflows/    CI with GCC and Clang
 
-.build/  .deps/  .install/  .cache/     generated, git-ignored
+.build/  .deps/  .install/  .cache/     generated, ignored by git
 ```
 
 The root `CMakeLists.txt` is all the top-level CMake a project needs:
@@ -40,108 +87,138 @@ px_setup_export()
 The project name is also the namespace of your libraries (`myproj::util`) and
 the name of the installed package (`find_package(myproj)`).
 
-## Loading px
+## Without the px command
 
-The template loads px through `cmake/px/px.cmake`, before `project()`, from the
-first of:
-1. `PX_DIR`: a px `framework/` dir (cache variable, or the `PX_DIR`
-   environment variable; a px checkout's goes in your
-   [personal presets](configuration.md#personal-presets), which `px` reads
-   too);
-2. an installed px of the same minor, found by `find_package(px
-   <version>...<next minor>)`, `<version>` being `__px_version` in
-   `cmake/px/px.cmake` (the release of its `cmake/px/`): a newer minor
-   installed doesn't replace the one the project pins;
-3. `PX_GIT_TAG` (default `v<version>`) of `PX_GIT_REPOSITORY`, fetched once into
-   the deps dir as `px-<tag>`. A fetched copy is never updated, so the tag
-   must not move. The `px` command, installed from that tag of that repo,
-   ships the same `framework/`: `px init` and the first `px` command that
-   configures copy it there instead, so a project on the installed release
-   fetches nothing, and plain `cmake --preset` finds that copy too (in
-   `PX_DEPS_DIR`, the preset's or the environment's).
+After `px init`, the `px` command only runs CMake. These do the same without it:
+
+```sh
+cmake --preset debug             # px config
+cmake --build --preset debug     # px build
+ctest --preset debug             # px test
+cmake --workflow --preset debug  # all three
+```
+
+## The px command
+
+```sh
+px self update             # update to the latest release
+px self update <version>   # or to a given one
+px docs                    # the topics of these docs, offline
+px docs migrating          # print one
+```
+
+To install it with uv directly:
+
+```sh
+uv tool install "git+https://github.com/byBretema/px@v<version>"
+```
+
+A project written for another px release than the installed one still works: `px`
+runs the matching release. It uses the copy in the project's `.deps/`, or gets it
+with `uvx`. This applies to another major version, or another minor in 0.x.
 
 ## Upgrading px
 
 ```sh
-px self update          # the latest px release (or: px self update 1.4.0)
-px upgrade              # the project to the installed px's release
-px docs migrating       # these docs, of the installed release (px docs: the topics)
+px self update    # the px command
+px upgrade        # the project
 ```
 
-`px upgrade` replaces `cmake/px/` with the installed px's (so the project
-then loads that px) and prints the CHANGELOG sections in between. The old
-`cmake/px/` moves to `cmake/px_<old version>.bak/`, git-ignored, so an edit
-made there despite the rule isn't lost: delete it once nothing is missed. It never
-moves a project back: an older `px` refuses. For another release than the
-installed one: `uvx --from "git+https://github.com/byBretema/px@v<version>" px upgrade`.
-Without `px`: copy that release's `template/cmake/px/` over yours. Your files stay as they
-are; it lists those the release's template has otherwise (`.clang-format`,
-`.clang-tidy`, `.gitignore`, the CI workflow, `CMakePresets.json`), to compare if you like. Once the project builds with
-it, raise `px_pre_project(PX_VERSION x.y)`.
+`px upgrade` moves the project to the release of the installed `px`:
 
-A copy kept inside this repo needs `PX_DIR=<repo>/framework`, or it fetches
-the tagged px instead of the local one.
+1. It replaces `cmake/px/`. The old one goes to `cmake/px_<old version>.bak/`,
+   ignored by git. Delete it when you don't miss anything in it.
+2. It prints the changelog between both versions.
+3. It lists your files that differ from the new template (`.clang-format`,
+   `.clang-tidy`, `.gitignore`, the CI workflow, `CMakePresets.json`). It doesn't
+   change them.
 
-px is versioned (`framework/version.cmake`). From 1.0 on, a request for a
-version accepts any newer one of the same major. In 0.x a minor release may
-break projects, so a px accepts requests for its own minor and the one before
-it (`PX_COMPAT_OLDEST`): a px of minor N loads a project, or a nested px
-project, written for N-1. While 0.x, its changes apply to that project too.
+Once the project builds with the new px, raise `px_pre_project(PX_VERSION x.y)`
+in `CMakeLists.txt`.
+
+`px upgrade` never moves a project back. To upgrade to a release that isn't the
+installed one:
+
+```sh
+uvx --from "git+https://github.com/byBretema/px@v<version>" px upgrade
+```
+
+Without the `px` command, copy that release's `template/cmake/px/` over yours.
+
+## Which px a project loads
+
+`cmake/px/px.cmake` loads px from the first of these:
+
+1. `PX_DIR`, the `framework/` directory of a px checkout. Set it as a cache
+   variable or an environment variable, usually in your
+   [personal presets](configuration.md#personal-presets).
+2. A px installed as a CMake package, if it has the same minor version as
+   `cmake/px/`.
+3. The release `cmake/px/` comes from, fetched once into `.deps/`. A `px` command
+   of that same release copies its own instead, so nothing is downloaded.
+
+`PX_GIT_REPOSITORY` and `PX_GIT_TAG` change what the third one fetches. The tag
+must not move: a fetched copy is never updated.
+
+`px_pre_project(PX_VERSION x.y)` says which px the project was written for. px
+refuses a project that doesn't say it, or one written for a newer px. In 0.x, a
+px takes projects written for its own minor version or the one before it. From
+1.0 on, it takes any older one of the same major.
 
 ## Stability
 
-`px_pre_project(PX_VERSION x.y)` declares the px the project was written
-for: a new project gets its release's. px refuses a project without it, or
-written for a newer px; an older one is logged as `Compat ->`. Each nested
-px project keeps its own. Raise it after adapting the project to a newer px's
-changes (the CHANGELOG lists them). While px is 0.x a minor release may break
-projects outright (CHANGELOG "Breaking"); from 1.0, where a later release
-changes what px does, a project written for an older one keeps the old
-behaviour.
+While px is 0.x, a minor release may break projects. The changelog lists those
+changes under "Breaking", and they apply to every project that loads that px.
 
-From 1.0 on, a release keeps working with the projects of an older one of the
-same major. What that covers:
-- functions: `px_pre_project`, `px_post_project`, `px_make_exe`,
-  `px_make_lib`, `px_make_test`, `px_make_tests`, `px_setup_testing`, `px_setup_export`,
-  `px_import_dependency`, `px_find_dependency`, `px_import_prebuilt`, `px_dep_source_dir`,
-  `px_runtime_files`, `px_glob`, `px_add_legacy`, with their keywords
-  (`DEPS`, `PRIVATE_DEPS`, `INTERNALS_OF`, `EXCLUDE`, `LTO`, `NO_INSTALL`, `GUI`,
-  `LEGACY_INCLUDES`, ...: [Targets](targets.md), [Dependencies](dependencies.md));
-- the logging ones, each taking the text to print, as `message()` does
-  (`px_log_status("SDK -> ${sdk_dir}")`): `px_log_status`, `px_log_warning`,
-  `px_log_error` (configure goes on, generate fails), `px_log_fatal` (stops),
-  `px_log_header` (a `[ section ]` line), `px_log_ln()` (a blank line);
-- options and variables: the `PX_*` ones in [Configuration](configuration.md),
-  plus `PX_CXX_STANDARD`, `PX_EXTRA_WARNINGS`, `PX_GENERATED_DIR` and, in
-  `.cmake` patches, `PX_DEP_SOURCE_DIR`;
-- names px generates: `<project>::<name>` libs and exes, `<project>::tests_common`, exe names, the
-  `<project>/<name>/` include prefix, `<PROJECT>_<NAME>_API` and
-  `<project>/<name>/export.hpp`, the `coverage` and `verify_headers` targets;
-- files: the project layout above, `cmake/deps.cmake`, `cmake/deps.lock`,
-  `cmake/patches/`;
-- `px` commands and their options, the presets `debug`, `profile` and
-  `release`, and the options of `install.sh` / `install.ps1`; any `px` of
-  the major works with any of its projects;
-- how a project's own files reach `cmake/px/`: `include(cmake/px/px.cmake)`,
-  the `CMakePresets.json`'s `include`, and `px upgrade`;
-- an older `cmake/px/` of the same major keeps working with a newer px
-  (installed, or `PX_DIR`), until `px upgrade`.
+From 1.0 on, a release keeps working with projects made for an older one of the
+same major. A release may add functions, keywords, options and commands, but
+doesn't remove, rename or change them. If a later release does change what px
+does, a project written for an older one keeps the old behaviour until you raise
+its `PX_VERSION`.
 
-Within a major, these only grow: a release may add a function, keyword,
-option or command, but never removes or renames one, nor changes what it
-does. What a later major will remove is deprecated first: it keeps working
-through the rest of the major and warns (`message(DEPRECATION)`: an error
-with `-Werror=deprecated`, hidden with `-Wno-deprecated`), naming what
-replaces it.
+What a later major will remove is deprecated first. It keeps working, and warns
+with the name of its replacement. CMake's `-Wno-deprecated` hides these warnings,
+and `-Werror=deprecated` makes them errors.
 
-Anything else is internal and may change in any release: names starting
-with `_` (CMake functions, variables, properties), and the
-files px keeps for itself (`.deps/*.stamp`).
+This covers:
+
+- **Functions and their keywords**: `px_pre_project`, `px_post_project`,
+  `px_make_exe`, `px_make_lib`, `px_make_test`, `px_make_tests`,
+  `px_setup_testing`, `px_setup_export`, `px_import_dependency`,
+  `px_find_dependency`, `px_import_prebuilt`, `px_dep_source_dir`,
+  `px_runtime_files`, `px_glob`, `px_add_legacy` and the
+  [logging functions](#logging-from-your-cmake-files).
+- **Options and variables**: the `PX_*` ones in
+  [Configuration](configuration.md), `PX_CXX_STANDARD`, `PX_EXTRA_WARNINGS`,
+  `PX_GENERATED_DIR`, and `PX_DEP_SOURCE_DIR` in dependency patches.
+- **Generated names**: `<project>::<name>`, `<project>::tests_common`, executable
+  names, the `<project>/<name>/` include prefix, `<PROJECT>_<NAME>_API`,
+  `<project>/<name>/export.hpp`, and the `coverage` and `verify_headers` targets.
+- **Files**: the layout above, and an older `cmake/px/` with a newer px.
+- **Commands**: `px` and its options, the `debug`, `profile` and `release`
+  presets, and the options of `install.sh` and `install.ps1`.
+
+Anything else may change in any release. That includes CMake names starting with
+`_` and the files px keeps for itself in `.deps/`.
+
+## Logging from your CMake files
+
+These print in the style of px's own log. Each takes the text, as `message()`
+does: `px_log_status("SDK -> ${sdk_dir}")`.
+
+| Function | |
+|---|---|
+| `px_log_status` | A line of information. |
+| `px_log_warning` | A warning. |
+| `px_log_error` | An error: configure goes on, but generates nothing. |
+| `px_log_fatal` | An error that stops configure. |
+| `px_log_header` | A `[ section ]` title. |
+| `px_log_ln()` | An empty line. |
 
 ## Cleaning
 
 ```sh
-px clean            # builds, installs, .cache/ (old projects' ccache), compile_commands.json
-px clean --deps     # fetched dependency sources
+px clean            # builds, installs, .cache/ and compile_commands.json
+px clean --deps     # fetched dependencies
 px clean --all      # both
 ```
