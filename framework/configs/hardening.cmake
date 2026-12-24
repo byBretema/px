@@ -14,6 +14,29 @@ if(PX_ENABLE_HARDENING AND NOT MSVC)
   # (-fcf-protection x86 only, -mbranch-protection AArch64 only). -Werror:
   # Clang only warns about one it ignores (AppleClang arm64:
   # -fstack-clash-protection), which CMake's C++ probe takes as supported.
+  # First all of x86's at once, with the two checks below: a pass answers each
+  # (its cache entry), six checks in the time of one. Any warning or error:
+  # each on its own.
+  if(NOT DEFINED __px_link_relro_now AND NOT __px_san_flags AND NOT WIN32)
+    include(CheckCXXSourceCompiles)
+    block()
+      set(CMAKE_REQUIRED_FLAGS "-Werror -fstack-protector-strong -fstack-clash-protection -fcf-protection=full")
+      string(APPEND CMAKE_REQUIRED_FLAGS " -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3")
+      set(CMAKE_REQUIRED_LINK_OPTIONS "LINKER:-z,relro,-z,now")
+      check_cxx_source_compiles("#include <cstdio>\nint main() { std::puts(\"\"); }" __px_hardening_all
+        FAIL_REGEX "[Ww]arning|[Ii]gnor|[Uu]nsupported|[Uu]nknown|[Uu]nrecogni")
+      if(__px_hardening_all)
+        foreach(ok __px_cxx_werror_fstack_protector_strong __px_cxx_werror_fstack_clash_protection
+            __px_cxx_werror_fcf_protection_full __px_link_relro_now __px_fortify_3)
+          set(${ok} 1 CACHE INTERNAL "Test ${ok}")
+        endforeach()
+        # AArch64's: never next to -fcf-protection.
+        set(ok __px_cxx_werror_mbranch_protection_standard)
+        set(${ok} "" CACHE INTERNAL "Test ${ok}")
+      endif()
+      unset(__px_hardening_all CACHE)
+    endblock()
+  endif()
   set(CMAKE_REQUIRED_FLAGS -Werror)
   foreach(__flag -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -mbranch-protection=standard)
     string(MAKE_C_IDENTIFIER "__px_cxx_werror${__flag}" __ok)

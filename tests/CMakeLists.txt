@@ -522,6 +522,11 @@ if(APPLE OR (CMAKE_HOST_LINUX AND clangxx_exe))
   set_tests_properties(bundle PROPERTIES PASS_REGULAR_EXPRESSION "bundle icon and Info.plist in place")
 endif()
 
+add_test(NAME lto_cache
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/lto_cache" -P "${CMAKE_CURRENT_SOURCE_DIR}/lto_cache.cmake")
+set_tests_properties(lto_cache PROPERTIES PASS_REGULAR_EXPRESSION "LTO cache checked|no LTO cache with this compiler")
+
 # Linker and launcher are px's defaults (configs/linker.cmake, cache.cmake):
 # the project's or environment's win. ELF only (px picks no linker elsewhere).
 if(NOT WIN32 AND NOT APPLE)
@@ -550,6 +555,16 @@ if(NOT WIN32 AND NOT APPLE)
     COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
       -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/linker_space" -P "${CMAKE_CURRENT_SOURCE_DIR}/linker_space.cmake")
   set_tests_properties(linker_space PROPERTIES PASS_REGULAR_EXPRESSION "linked under a path with a space")
+  # Checked together first: a compiler refusing one flag loses only that one.
+  add_test(NAME hardening_probe
+    COMMAND ${CMAKE_COMMAND} -D "PROJECT=${fixtures}/api_misuse" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/hardening_probe"
+      -D "CXX=${CMAKE_CXX_COMPILER}" -D "ARGS=${linker_args}" -P "${CMAKE_CURRENT_SOURCE_DIR}/hardening_probe.cmake")
+  set_tests_properties(hardening_probe PROPERTIES PASS_REGULAR_EXPRESSION "hardening checks notice each refused flag")
+  # LTO is probed with the C++ compiler alone only if C's is of the same toolchain.
+  add_test(NAME ipo_other_c_compiler
+    COMMAND ${CMAKE_COMMAND} -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/ipo_other_c_compiler"
+      -D "CXX=${CMAKE_CXX_COMPILER}" -D PX_VERSION=${px_major_minor} -P "${CMAKE_CURRENT_SOURCE_DIR}/ipo_other_c_compiler.cmake")
+  set_tests_properties(ipo_other_c_compiler PROPERTIES PASS_REGULAR_EXPRESSION "IPO/LTO requested but not supported")
   add_test(NAME launcher_user
     COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B launcher_user ${linker_args}
       -D CMAKE_CXX_COMPILER_LAUNCHER=env)

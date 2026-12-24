@@ -185,7 +185,7 @@ endmacro()
 # but not those the project's cmake/deps.cmake set.
 set(__px_state
   __px_multi_config __px_cxx_std __px_header_exts __px_source_exts __px_inline_ext_regex __px_module_exts
-  __px_origin __px_default_rpath __px_lto __px_ccache __px_cache_launcher __px_linker_flag __px_msvc_debug_format
+  __px_origin __px_default_rpath __px_lto __px_thinlto_cache __px_ccache __px_cache_launcher __px_linker_flag __px_msvc_debug_format
   __px_clang_tidy __px_cov_backend __px_cov_compile __px_cov_link __px_cov_tools
   __px_hardening_compile __px_hardening_link __px_stl_assertions __px_san_clang_cl __px_san_flags
   __px_san_link_options __px_san_asan_dll)

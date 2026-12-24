@@ -13,13 +13,10 @@ import shutil
 import signal
 import subprocess
 import sys
-import urllib.request
 from collections import Counter
-from importlib.metadata import distribution
 from pathlib import Path
 from typing import NoReturn
 
-VERSION = distribution("px-cli").version
 UPSTREAM = "https://github.com/byBretema/px.git"
 # template/, docs/, framework/, CHANGELOG.md and README.md, copied into the package when
 # it's built (pyproject.toml); an editable install uses the checkout's.
@@ -29,6 +26,8 @@ TEMPLATE = SHIPPED / "template"
 DOCS = SHIPPED / "docs"
 README = SHIPPED / "README.md"
 FRAMEWORK = SHIPPED / "framework"
+# Not the package metadata's (the same): importlib.metadata is slow to import.
+VERSION = re.search(r"^set\(PX_VERSION (.+)\)", (FRAMEWORK / "version.cmake").read_text(encoding="utf-8"), re.M)[1]
 # Source files px globs (framework/utils/sources.cmake): .mm/.m on macOS only.
 SOURCE_SUFFIXES = (".cpp", ".cc", ".cxx", ".c") + ((".mm", ".m") if sys.platform == "darwin" else ())
 
@@ -155,6 +154,7 @@ def git():
 
 def origin():
     """PEP 610's record of where uv installed px from: a git repo at a tag."""
+    from importlib.metadata import distribution
     try:
         return json.loads(distribution("px-cli").read_text("direct_url.json") or "{}")
     except ValueError:
@@ -968,6 +968,7 @@ def cmd_self_update(args):
     # job passed (its tag comes first); elsewhere, the highest tag.
     github = re.fullmatch(r"https://github\.com/([^/]+)/([^/]+?)(?:\.git)?/?", repo)
     if not tag and github:
+        import urllib.request  # slow to import, and only used here
         url = f"https://github.com/{github[1]}/{github[2]}/releases/latest"
         try:
             # Redirects to .../releases/tag/<tag>, or to .../releases without one.

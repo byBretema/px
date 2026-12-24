@@ -560,6 +560,9 @@ function(__px_set_lto target kind request)
   endif()
   set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF
     INTERPROCEDURAL_OPTIMIZATION_RELEASE ${lto} INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ${lto})
+  if(lto AND NOT kind STREQUAL "STATIC")
+    __px_lto_cache(${target})
+  endif()
   get_property(warned GLOBAL PROPERTY __px_lto_vars_warned)
   if(warned)
     return()
@@ -574,6 +577,39 @@ function(__px_set_lto target kind request)
       return()
     endif()
   endforeach()
+endfunction()
+
+
+# The link keeps the machine code of each part it optimized, and an edit
+# optimizes again only the parts it changed: the output is the same. GCC 15
+# and 16 (lto_cache_check.cmake reads the cache's undocumented files: look at
+# gcc/lto-ltrans-cache.cc and run the lto_cache test before allowing another):
+# parts looked up by content, flags included but not the compiler (hence its
+# version in the path); one dir per target, which must exist, holding about
+# the last link's parts (512: GCC's most per link). Clang: ThinLTO's own
+# cache, pruned after a week.
+function(__px_lto_cache target)
+  set(dir "${CMAKE_BINARY_DIR}/CMakeFiles/px_lto")
+  # GCC writes the path unquoted in a makefile, LINKER: splits it at commas.
+  string(REGEX REPLACE "^[A-Za-z]:/" "/" path "${dir}")
+  if(path MATCHES "[^A-Za-z0-9_./+@-]")
+    return()
+  endif()
+  set(flags "")
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION MATCHES "^1[56]\\." AND NOT WIN32)
+    string(APPEND dir "/${CMAKE_CXX_COMPILER_VERSION}/${target}")
+    file(MAKE_DIRECTORY "${dir}/Release" "${dir}/RelWithDebInfo")
+    set(flags "-flto-incremental=${dir}/$<CONFIG>" "-flto-incremental-cache-size=512")
+    add_custom_command(TARGET ${target} PRE_LINK VERBATIM
+      COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/lto_cache_check.cmake" "${dir}/$<CONFIG>")
+    # Its index: a clean build optimizes all again (a compiler updated in place).
+    set_property(TARGET ${target} APPEND PROPERTY ADDITIONAL_CLEAN_FILES "${dir}/$<CONFIG>/cachedata")
+  elseif(__px_thinlto_cache)
+    set(flags "${__px_thinlto_cache}${dir}")
+  endif()
+  if(flags)
+    target_link_options(${target} PRIVATE "$<$<CONFIG:Release,RelWithDebInfo>:${flags}>")
+  endif()
 endfunction()
 
 

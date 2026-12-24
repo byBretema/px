@@ -187,7 +187,10 @@ px_make_test(test_util DEPS myproj::util)
   it makes, so targets made by others (Qt's `BIG_RESOURCES` objects, which
   rcc patches after compiling them) never get it: px sets
   `CMAKE_INTERPROCEDURAL_OPTIMIZATION` to `OFF` for them and for deps, and
-  configure warns if the project turns it on.
+  configure warns if the project turns it on. A link keeps the code of the
+  parts it optimized in `<build>/CMakeFiles/px_lto` (Clang, clang-cl,
+  AppleClang, GCC 15 and 16; not under a path with spaces), so the next one
+  optimizes only what changed; the binary is the same as without it.
 - `PCH <headers>` (compiled targets): headers precompiled for the target's
   sources, relative to its dir or `<system>` (`PCH pch.hpp <vector>`), never
   reaching its consumers. Only with `PX_USE_PCH` (`px build --pch`), off by

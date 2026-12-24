@@ -115,14 +115,17 @@ function(__px_probe_linker name lto out why)
         "int main(int argc, char** argv) { return (plain(argv[0]) + std::string(argc, 'x')).empty(); }\n")
       file(WRITE "${dir}/lto_plain.cpp" "#include <string>\n"
         "std::string plain(const char* s) { return std::string(s) + \"!\"; }\n")
-      execute_process(COMMAND "${CMAKE_CXX_COMPILER}" ${cxx_flags} -std=c++17 -c lto_plain.cpp -o lto_plain.o
-        WORKING_DIRECTORY "${dir}" RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
-      if(rc EQUAL 0)
+      # A pipeline only to compile both at the same time.
+      execute_process(
+        COMMAND "${CMAKE_CXX_COMPILER}" ${cxx_flags} -std=c++17 -c lto_plain.cpp -o lto_plain.o
+        COMMAND "${CMAKE_CXX_COMPILER}" ${cxx_flags} -std=c++20 -O2 -flto -c lto_main.cpp -o lto_main.o
+        WORKING_DIRECTORY "${dir}" RESULTS_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
+      if(rc STREQUAL "0;0")
         execute_process(COMMAND "${CMAKE_CXX_COMPILER}" ${cxx_flags} -std=c++20 -O2 -flto ${flag}
-            lto_main.cpp lto_plain.o -o probe
+            lto_main.o lto_plain.o -o probe
           WORKING_DIRECTORY "${dir}" RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
       endif()
-      if(NOT rc EQUAL 0)
+      if(NOT rc STREQUAL "0")
         set(reason "can't link ${CMAKE_CXX_COMPILER_ID}'s LTO objects with plain ones")
         continue()
       endif()

@@ -11,6 +11,16 @@ Added:
   STATIC one with `LTO ON`, a SHARED one through `INTERNALS_OF`): Clang
   fails its link with wild, mold or bfd, and the error names no fix.
 
+Changed:
+- LTO links keep the code of the parts they optimized in the build dir
+  (`CMakeFiles/px_lto`), and an edit optimizes only what it changed: the
+  same binaries, sooner. Clang, clang-cl and AppleClang (ThinLTO's cache),
+  GCC 15 and 16 (`-flto-incremental`).
+- Configure is faster where px checks the compiler: hardening flags are tried
+  together first, and LTO with the C compiler only if it isn't the C++ one's
+  toolchain (Release: on every configure).
+- `px` starts sooner, some 20 ms per command.
+
 Fixed:
 - A dep's global launchers (`RULE_LAUNCH_COMPILE` and the like: assimp sets
   ccache there) no longer reach every target: they ran ccache against

@@ -275,6 +275,23 @@ an SDK dir, reach `projects/`), then sets the defaults of your targets. Then:
   (`myproj_util`) and for exes in a nested project, the name otherwise. A
   plain name breaks once the project is a subproject.
 
+## Fewer links while editing
+
+On Linux and macOS, editing a SHARED lib's code links again every exe, test
+and lib that uses it. A CMake variable turns that off, in Debug too; in your
+personal preset:
+
+```json
+{ "name": "ana", "inherits": "debug",
+  "cacheVariables": { "CMAKE_LINK_DEPENDS_NO_SHARED": "ON" } }
+```
+
+px leaves it off, as it can hide mistakes: a function removed from the lib
+while something still uses it fails when that runs, not when it links, and
+files your build makes by running one of its own exes aren't made again when
+only a lib of that exe changed. Keep it off in CI. Windows links a DLL's users
+again only when its import lib changed, with or without it.
+
 ## Sharing the cache across worktrees
 
 A compiler cache keys objects on the compiler's command line, which holds
