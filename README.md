@@ -1,14 +1,14 @@
 # px
 
-px is a CMake framework, a project template and a command line for C++. You
-put code in directories and list what each target uses. px fetches the
-dependencies, sets up warnings, sanitizers and a compiler cache, and writes the
-install rules.
+**Write C++, not CMake boilerplate.** Put code in a directory, say what it uses,
+and build it.
 
-## Requirements
+px is a **CMake framework**, a **project template** and a **command line**. It handles:
 
-- CMake 3.28+, Ninja, git and a C++23 compiler.
-- Linux, Windows or macOS. Linux is the most tested.
+- **Dependencies**: fetched from git, or found on your system.
+- **Checks**: strict warnings, sanitizers, clang-tidy and coverage, each one a flag.
+- **Fast builds**: a compiler cache and a fast linker, if you have them.
+- **Shipping**: install rules and packages, already written.
 
 ## Install
 
@@ -22,41 +22,43 @@ curl -fsSL https://github.com/byBretema/px/releases/latest/download/install.sh |
 irm https://github.com/byBretema/px/releases/latest/download/install.ps1 | iex
 ```
 
-This uses [uv](https://docs.astral.sh/uv/), and installs it if it's missing.
-
 ## Start
 
+**1. Create a project** with an executable, and run it:
+
 ```sh
-px init hello         # a new project, in hello/
-cd hello
-px new hello          # an executable
-px new util --lib     # a shared library
-px new util --test    # a test
-px run hello          # configure, build and run
-px test               # build and run the tests
+px init hello && cd hello
+px new hello
+px run hello
 ```
 
-`px -h` lists the other commands, and `px docs` prints these docs.
-
-## Layout
+**2. Add a library** with `px new utils --lib`. Each target is a directory, and every
+source file in it is compiled:
 
 ```
-cmake/deps.cmake      third-party dependencies
-projects/<name>/      one executable or library per directory
-tests/*.cpp           one test per file
+projects/hello/       your executable
+projects/utils/       your library
+tests/                one test per file
+cmake/deps.cmake      third-party libraries
 ```
 
-Every source file in a target's directory is compiled. Its `CMakeLists.txt`
-says what it is and what it uses:
+**3. Use it.** List it in `projects/hello/CMakeLists.txt`, then
+`#include "hello/utils/utils.hpp"` in your code:
 
 ```cmake
-# projects/util/CMakeLists.txt
-px_make_lib(util SHARED)
-# projects/hello/CMakeLists.txt
-px_make_exe(hello DEPS hello::util)
+px_make_exe(hello DEPS hello::utils)
 ```
 
-`hello` can now `#include "hello/util/util.hpp"`.
+The library's own `CMakeLists.txt` is one line too: `px_make_lib(utils SHARED)`.
+
+**4. Test it.** Create `tests/test_utils.cpp`, and run it with the address sanitizer on:
+
+```sh
+px new utils --test
+px test --asan
+```
+
+From here, `px -h` lists every command and `px docs` prints the docs.
 
 ## Docs
 
@@ -69,3 +71,9 @@ px_make_exe(hello DEPS hello::util)
 - [Migrating](docs/migrating.md): move an existing project to px.
 - [Developing px](docs/developing-px.md): for contributors.
 - [Changelog](CHANGELOG.md)
+
+## Requirements
+
+- CMake 3.28+, Ninja, git and a C++23 compiler.
+- Linux, Windows or macOS. Linux is the most tested.
+- [uv](https://docs.astral.sh/uv/), which the installer adds if it's missing.
