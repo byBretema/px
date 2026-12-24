@@ -1,6 +1,6 @@
-# Developing px
+# Contributing to px
 
-For people who change px itself. To use px, start with [Project](project.md).
+For people who change px itself. To use px, start with [Project](docs/project.md).
 
 | Directory | |
 |---|---|
@@ -11,7 +11,7 @@ For people who change px itself. To use px, start with [Project](project.md).
 
 ## Set up
 
-You need what px needs ([Requirements](project.md#requirements)), and
+You need what px needs ([Requirements](docs/project.md#requirements)), and
 [uv](https://docs.astral.sh/uv/) and [just](https://just.systems) for the commands below.
 
 Install the `px` command from your checkout. It follows your changes:

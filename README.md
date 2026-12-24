@@ -69,7 +69,7 @@ From here, `px -h` lists every command and `px docs` prints the docs.
 - [Install and package](docs/install.md): what gets installed, and how to use it.
 - [Subprojects](docs/subprojects.md): px inside other CMake projects.
 - [Migrating](docs/migrating.md): move an existing project to px.
-- [Developing px](docs/developing-px.md): for contributors.
+- [Contributing](CONTRIBUTING.md): work on px itself.
 - [Changelog](CHANGELOG.md)
 
 ## Requirements
