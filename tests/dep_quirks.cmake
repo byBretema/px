@@ -115,6 +115,8 @@ file(WRITE "${WORK}/nest/projects/inner/inner.hpp" "#pragma once\nint inner();\n
 file(WRITE "${WORK}/nest/projects/inner/inner.cpp" "#include \"inner.hpp\"\nint inner() { return 0; }\n")
 release(nest 1.0)
 file(WRITE "${WORK}/project/cmake/deps.cmake" "px_import_dependency(nest::inner REPOSITORY \"file://${WORK}/nest\" TAG 1.0 INCLUDE_DIR projects)\n")
+file(WRITE "${WORK}/project/projects/util/CMakeLists.txt" "px_make_exe(util DEPS nest::inner)\n")
+file(WRITE "${WORK}/project/projects/util/main.cpp" "int main() { return 0; }\n")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${WORK}/project" -B "${WORK}/nested" -G Ninja -D CMAKE_BUILD_TYPE=Debug
   -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${WORK}/deps" OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 if(rc)
