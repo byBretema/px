@@ -131,6 +131,10 @@ if(uv_exe)
     -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/add"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/add.cmake")
   set_tests_properties(px_cli_add PROPERTIES FIXTURES_REQUIRED px_cli PASS_REGULAR_EXPRESSION "px add, link, unlink, remove: checked")
+  add_test(NAME px_cli_update COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}" -D "PYTHON=${px_python}"
+    -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/update"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/update.cmake")
+  set_tests_properties(px_cli_update PROPERTIES FIXTURES_REQUIRED px_cli PASS_REGULAR_EXPRESSION "px update: checked")
   # Pinned to another minor: that release's px from the project's checkout
   # of it (.deps/px-v<x>), with no uvx (offline); without one, the uvx note.
   add_test(NAME px_cli_delegate_offline COMMAND ${CMAKE_COMMAND} -D "PX_CLI=${px_cli}"

@@ -124,7 +124,8 @@ px self update    # the px command
 px upgrade        # the project
 ```
 
-`px upgrade` moves the project to the release of the installed `px`:
+`px upgrade` moves the project to the release of the installed `px` (for its
+dependencies, see [`px update`](dependencies.md#px-update)):
 
 1. It replaces `cmake/px/`. The old one goes to `cmake/px_<old version>.bak/`,
    ignored by git. Delete it when you don't miss anything in it.

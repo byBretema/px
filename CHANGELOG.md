@@ -4,6 +4,18 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.2
+
+Added:
+- `px update` lists the newer releases of the fetched dependencies and moves
+  the chosen ones, each kept only if the project still configures;
+  `px update fmt`, `px update fmt@11.2.0` without asking
+  (`docs/dependencies.md` "px update"). A branch moves to its last commit.
+
+Fixed:
+- Docs: deleting a line of `cmake/deps.lock` doesn't move a branch whose
+  sources are already in `.deps/`; `px update` does.
+
 ## 0.13.1
 
 Added:
