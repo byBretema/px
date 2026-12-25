@@ -211,6 +211,13 @@ def seed(root, loader, setting=lambda name: os.environ.get(name, "")):
     tmp.rename(dest)
 
 
+def generated(build_dir):
+    """A configure of it got to the end once: a failed first one leaves its
+    cache, but nothing `cmake --build` can run, or re-run CMake from."""
+    return (build_dir / "CMakeCache.txt").is_file() and any(
+        any(build_dir.glob(name)) for name in ("build.ninja", "Makefile", "*.sln", "*.slnx", "*.xcodeproj"))
+
+
 class Project:
     def __init__(self, args):
         self.args = args
@@ -361,7 +368,7 @@ class Project:
         """Only on first use, a preset switch, --fresh or checks unless always:
         otherwise `cmake --build` re-runs CMake by itself when CMake files change."""
         preset, build_dir = self.active[:2]
-        if (not always and self.preset == preset and build_dir and (Path(build_dir) / "CMakeCache.txt").is_file()
+        if (not always and self.preset == preset and build_dir and generated(Path(build_dir))
                 and not self.checks() and not self.fresh()):
             return
         seed(self.root, self.loader, self.setting)
