@@ -15,8 +15,26 @@ Added:
 Changed:
 - The header of `cmake/deps.lock` names `px update`: one line changes at the
   next configure.
+- An `INCLUDE_DIR` the dependency doesn't have stops configure if the library
+  has no CMake target, and warns if it has one.
+- `px link <dep> <target>` without `--private` moves it from `PRIVATE_DEPS`
+  to `DEPS`; it said there was nothing to change.
 
 Fixed:
+- After changing a dependency's version, a build dir kept the old version's
+  option defaults, so it could configure where a clean one failed (fmt 12
+  turned `FMT_INSTALL` off), or the reverse. They are dropped now, except the
+  ones you changed.
+- When an installed library can't be exported because of a dependency without
+  install rules, `px link` and `px update` say how to fix it.
+- `px link` and `px unlink` see dependencies in quotes and files starting with
+  a BOM, and `px unlink` says when a target doesn't use the dependency or a
+  variable holds it.
+- Closing the terminal or killing px during `px add`, `link`, `remove` or
+  `update` puts the files back, as Ctrl+C did.
+- `px link` blamed the edit when the project was already broken. `px add` takes
+  `github.com/org/repo`, names the repo's other libraries, and for a version
+  that isn't there suggests those of the same number.
 - Docs: deleting a line of `cmake/deps.lock` doesn't move a branch whose
   sources are already in `.deps/`; `px update` does.
 

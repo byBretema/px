@@ -51,6 +51,23 @@ function(px expected_rc regex)
   check("px ${ARGN}" ${expected_rc} "${regex}" "${rc}" "${out}")
 endfunction()
 
+# The build dir's cache holds these lines (NOT <name>: no such entry).
+function(expect_cache)
+  file(STRINGS "${src}/.build/debug/CMakeCache.txt" lines)
+  foreach(entry IN LISTS ARGN)
+    if(entry MATCHES "^NOT (.*)")
+      set(found "${lines}")
+      list(FILTER found INCLUDE REGEX "^${CMAKE_MATCH_1}:")
+      if(found)
+        message(FATAL_ERROR "still in the cache: ${found}")
+      endif()
+    elseif(NOT entry IN_LIST lines)
+      list(FILTER lines INCLUDE REGEX "^(MAJOR|BROKEN)")
+      message(FATAL_ERROR "not in the cache: ${entry}, but ${lines}")
+    endif()
+  endforeach()
+endfunction()
+
 function(expect_deps text)
   file(READ "${src}/cmake/deps.cmake" now)
   if(NOT now STREQUAL text)
@@ -61,11 +78,12 @@ endfunction()
 release(safe v1.9.0 "")
 release(safe v1.10.0 "")
 release(safe v2.0.0-rc1 "")
-release(major 1.0 "")
-release(major 2.0 "")
+# An option whose default changes, as fmt 12's FMT_INSTALL, and one kept.
+release(major 1.0 "option(MAJOR_RULES \"\" ON)\noption(MAJOR_MINE \"\" ON)")
+release(major 2.0 "option(MAJOR_RULES \"\" OFF)\noption(MAJOR_MINE \"\" ON)")
 # Its newer release doesn't configure.
-release(broken 1.0 "")
-release(broken 1.1 "message(FATAL_ERROR \"needs a thing\")")
+release(broken 1.0 "option(BROKEN_X \"\" OFF)\nset(BROKEN_OLD 1 CACHE STRING \"\")")
+release(broken 1.1 "option(BROKEN_X \"\" ON)\noption(BROKEN_NEW \"\" ON)\nmessage(FATAL_ERROR \"needs a thing\")")
 release(branch "" "")
 set(url "file://${WORK}")
 if(NOT WORK MATCHES "^/")
@@ -104,6 +122,7 @@ px(1 "no tag or branch '3.0'" update major@3.0)
 # One that fails goes back, its error shown; the others stay. Both imports of
 # a repo move; the rest of the file doesn't.
 px(1 "needs a thing.*broken::broken: 1.0 -> 1.1: doesn't configure .above., left at 1.0 safe::safe, safe::extra_safe: v1.9.0 -> v1.10.0" update broken safe)
+expect_cache(BROKEN_X:BOOL=OFF "NOT BROKEN_NEW")
 string(REPLACE "TAG        v1.9.0  #" "TAG        v1.10.0  #" deps "${deps}")
 string(REPLACE "safe TAG v1.9.0" "safe TAG v1.10.0" deps "${deps}")
 expect_deps("${deps}")
@@ -124,11 +143,17 @@ if(NOT header MATCHES "newer")
   message(FATAL_ERROR "the branch's sources weren't updated: ${header}")
 endif()
 
-# To a version, back too; quotes kept.
+# To a version, back too; quotes kept. The build dir gets the new version's
+# option defaults, as a clean one would, but one the user set.
+expect_cache(MAJOR_RULES:BOOL=ON)
+execute_process(COMMAND ${CMAKE_COMMAND} --preset debug -D MAJOR_MINE=OFF WORKING_DIRECTORY "${src}"
+  OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
 px(0 "major::major: 1.0 -> 2.0" update major)
+expect_cache(MAJOR_RULES:BOOL=OFF MAJOR_MINE:BOOL=OFF)
 string(REPLACE "\"1.0\"" "\"2.0\"" newer "${deps}")
 expect_deps("${newer}")
 px(0 "major::major: 2.0 -> 1.0" update major@1.0)
+expect_cache(MAJOR_RULES:BOOL=ON MAJOR_MINE:BOOL=OFF)
 expect_deps("${deps}")
 
 # The menu: the ones that shouldn't break are marked.

@@ -4,6 +4,7 @@ lives in px's CMake code and presets, so plain `cmake --preset` works without it
 
 import argparse
 import atexit
+import contextlib
 import difflib
 import json
 import math
@@ -720,6 +721,8 @@ def dep_source(spec):
     """px add's <repo>[@<version>]: (keyword, its value, git URL, version or None)."""
     usage = ("px add <org>/<repo>[@<version>] (GitHub; gh: gl: bb: cb: before it for GitHub, GitLab, Bitbucket, "
              f"Codeberg), or a git URL; got '{spec}'")
+    if spec.startswith(tuple(f"{host}/" for host, _ in HOSTS.values())):
+        spec = f"https://{spec}"
     m = re.fullmatch(r"(?:(gh|gl|bb|cb):)?([\w-][\w.-]*(?:/[\w.-]+)+?)/?(?:@(.+))?", spec)
     if m:
         host, keyword = HOSTS[m[1] or "gh"]
@@ -792,7 +795,10 @@ def dep_tag(url, repo, version, mirrors):
     same = [t for v, t in releases if v == asked]
     if same:
         return same[-1]
-    near = difflib.get_close_matches(version, [t for _, t in reversed(releases)] + heads, n=5)
+    # v11: the latest 11.x first.
+    start = tuple(map(int, re.findall(r"\d+", version))) if re.fullmatch(r"v?\d+(\.\d+)*", version) else None
+    near = [t for v, t in reversed(releases) if start and v[:len(start)] == start][:3]
+    near = near or difflib.get_close_matches(version, [t for _, t in reversed(releases)] + heads, n=5)
     die(f"no tag or branch '{version}' in {url}" + (f": did you mean {', '.join(near)}?" if near else
         f" (latest release: {releases[-1][1]})" if releases else "") +
         (" A commit goes in full, 40 digits." if re.fullmatch(r"[0-9a-f]{7,39}", version) else ""))
@@ -846,6 +852,10 @@ def dep_lists(args):
         if into is not None:
             into.append(arg)
     return out
+
+
+def unquoted(arg):
+    return arg[0].strip('"')
 
 
 def drop_arg(text, start, end):
@@ -902,7 +912,13 @@ class Target:
     def linked(self, dep):
         """The keyword dep is listed under, or ""."""
         lists = dep_lists(self.call(read_text(self.file))[0])
-        return next((k for k, args in lists.items() if dep in [a[0] for a in args[1:]]), "")
+        return next((k for k, args in lists.items() if dep in [unquoted(a) for a in args[1:]]), "")
+
+    @property
+    def variable(self):
+        """Its DEPS hold a variable: what's in it, px can't tell."""
+        lists = dep_lists(self.call(read_text(self.file))[0])
+        return any("${" in a[0] for args in lists.values() for a in args)
 
     def keyword(self, private):
         # The others' callers link nothing through them: DEPS only.
@@ -913,7 +929,7 @@ class Target:
         while True:
             args, start, end = self.call(text)
             lists = dep_lists(args)
-            old = next((a for k, values in lists.items() if k != keyword for a in values[1:] if a[0] == dep), None)
+            old = next((a for k, values in lists.items() if k != keyword for a in values[1:] if unquoted(a) == dep), None)
             if not old:
                 break
             values = next(v for v in lists.values() if old in v)
@@ -921,7 +937,7 @@ class Target:
             text = drop_arg(text, *old[1:])
             if len(values) == 2:
                 text = drop_arg(text, *values[0][1:])
-        if not keyword or dep in [a[0] for a in lists.get(keyword, [])]:
+        if not keyword or dep in [unquoted(a) for a in lists.get(keyword, [])]:
             return text
         if keyword in lists:
             return put_arg(text, lists[keyword][-1][2], dep)
@@ -950,12 +966,13 @@ def target_of(command, args):
 
 
 def read_text(file):
-    return file.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    return file.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
 
 
 def write_text(file, text):
-    crlf = b"\r\n" in file.read_bytes()
-    file.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode("utf-8"))
+    was = file.read_bytes()
+    data = (text.replace("\n", "\r\n") if b"\r\n" in was else text).encode("utf-8")
+    file.write_bytes((b"\xef\xbb\xbf" if was.startswith(b"\xef\xbb\xbf") else b"") + data)
 
 
 def link_targets(root):
@@ -1118,9 +1135,41 @@ def configure_error(run):
     return run.stdout[max(run.stdout.find("CMake Error"), 0):].strip()
 
 
-def die_configure(run, what):
-    print(configure_error(run), flush=True)  # before die's, on stderr
+def export_hint(p, run):
+    """What to do about the usual failure of a lib that's installed: a dep
+    whose install rules are off inside another project."""
+    text = " ".join(run.stdout.split())
+    if "not in any export set" not in text:
+        return ""
+    cache = Path(p.active[1] or p.root / ".build" / p.preset) / "CMakeCache.txt"
+    options = re.findall(r"^(\w*INSTALL\w*):BOOL=(?:OFF|FALSE|NO|0)$",
+                         cache.read_text(encoding="utf-8", errors="replace") if cache.is_file() else "", re.M | re.I)
+    options = [o for o in options if not o.startswith(("PX_", "CMAKE_", "INSTALL_"))]
+    return ("\npx: an installed library needs the install rules of what it uses, off in this dependency. Any of:\n"
+            f"  turn them on in cmake/deps.cmake, with its own option: OPTIONS {options[0] if options else '<name>_INSTALL'}=ON\n"
+            "  in a SHARED library, PRIVATE_DEPS: px link <dependency> <library> --private\n"
+            "  in an app that shares no library: px_setup_export(NO_PACKAGE)\n"
+            "(px docs install)")
+
+
+def die_configure(p, run, what):
+    print(configure_error(run) + export_hint(p, run), flush=True)  # before die's, on stderr
     die(what)
+
+
+@contextlib.contextmanager
+def undone_if_killed():
+    """A closed terminal or a kill ends px as Ctrl+C does, through the
+    finally that puts the files back."""
+    def end(number, _frame):
+        sys.exit(128 + number)
+    names = [n for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
+    before = {n: signal.signal(getattr(signal, n), end) for n in names}
+    try:
+        yield
+    finally:
+        for n, handler in before.items():
+            signal.signal(getattr(signal, n), handler)
 
 
 def choose_links(dep, targets, private=False):
@@ -1181,16 +1230,17 @@ def try_edits(p, edits):
     if lock.is_file():  # configure rewrites it
         before[lock] = lock.read_bytes()
     done = False
-    try:
-        for f, text in edits.items():
-            write_text(f, text)
-        run = quiet_configure(p)
-        done = run.returncode == 0
-        return run
-    finally:
-        if not done:
-            for f, was in before.items():
-                f.write_bytes(was)
+    with undone_if_killed():
+        try:
+            for f, text in edits.items():
+                write_text(f, text)
+            run = quiet_configure(p)
+            done = run.returncode == 0
+            return run
+        finally:
+            if not done:
+                for f, was in before.items():
+                    f.write_bytes(was)
 
 
 def apply_edits(p, edits):
@@ -1201,9 +1251,15 @@ def apply_edits(p, edits):
         print("px: nothing to change")
         return False
     seed(p.root, p.loader, p.setting)
+    print("px: checking that the project configures", flush=True)
     run = try_edits(p, edits)
     if run.returncode:
-        die_configure(run, "the project doesn't configure like that (above); its files are as they were")
+        error = configure_error(run) + export_hint(p, run)
+        was = quiet_configure(p)
+        if was.returncode:
+            die_configure(p, was, "the project doesn't configure as it is (above): nothing changed")
+        print(error, flush=True)  # before die's, on stderr
+        die("the project doesn't configure like that (above); its files are as they were")
     return True
 
 
@@ -1321,10 +1377,14 @@ def cmd_link(p, args, rest):
             keyword = t.keyword(args.private) if add else ""
             if t.why:
                 die(f"{t.name}: {t.why}, edit {t.where} by hand: {keyword or 'remove'} {dep}")
-            # Listed already: left where it is, unless --private asks to move it.
-            if add and not args.private:
-                keyword = t.linked(dep) or keyword
+            if not add and not t.linked(dep):
+                if t.variable:
+                    die(f"{t.name}: its DEPS hold a variable, edit {t.where} by hand: remove {dep}")
+                print(f"{t.name} doesn't use {dep}")
+                continue
             changes[t] = keyword
+        if not changes:
+            return
     elif not terminal():
         rows = [row + ("  (uses it)" if t in users else "") for t, row in zip(others, target_rows(others))]
         show_choices(f"{dep} can be used by:", rows, *(u.replace("<dependency>", dep) for u in usage))
@@ -1406,6 +1466,7 @@ def choose_target(found, aliases, repo, asked):
     return found[select(f"{question}. Which one?", found)]
 
 
+@undone_if_killed()
 def cmd_add(p, args, rest):
     keyword, value, url, version = dep_source(args.repo)
     repo = re.split(r"[/:]", value.removesuffix(".git"))[-1]
@@ -1418,7 +1479,7 @@ def cmd_add(p, args, rest):
                   r"(?:\.git)?\"?[\s)]", declared, re.I)
     if m:
         die(f"{value} is already in cmake/deps.cmake: `px update` changes its version; or import another "
-            'of its targets by hand (px docs dependencies, "The name")')
+            'of its targets by hand (px docs dependencies, "Naming a dependency")')
     tag = dep_tag(url, repo, version, p.setting("PX_DEPS_MIRROR"))
     print(f"px: {value} {tag}: fetching and configuring", flush=True)
 
@@ -1442,7 +1503,7 @@ def cmd_add(p, args, rest):
         # of the dep's targets, so a misspelt one would pass.
         run = quiet_configure(p, __PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OUT=probe.as_posix())
         if not probe.is_file():
-            die_configure(run, f"can't configure {value}; if it needs CMake options, declare it by hand with OPTIONS "
+            die_configure(p, run, f"can't configure {value}; if it needs CMake options, declare it by hand with OPTIONS "
                           "(above); cmake/deps.cmake is as it was")
         rows = [line.split(" ", 1) for line in probe.read_text(encoding="utf-8").splitlines()]
         found = [v for k, v in rows if k == "target"]
@@ -1457,7 +1518,7 @@ def cmd_add(p, args, rest):
         run = quiet_configure(p)
         if run.returncode:
             hint = "; INCLUDE_DIR is --include-dir <dir>" if "infer INCLUDE_DIR" in " ".join(run.stdout.split()) else ""
-            die_configure(run, f"can't import {name}{hint} (above); cmake/deps.cmake is as it was")
+            die_configure(p, run, f"can't import {name}{hint} (above); cmake/deps.cmake is as it was")
         done = True
     except EOFError:
         die("no answer; cmake/deps.cmake is as it was")
@@ -1469,6 +1530,9 @@ def cmd_add(p, args, rest):
                     f.unlink(missing_ok=True)
                 elif f.read_bytes() != was:
                     f.write_bytes(was)
+    others = [t for t in found if t != name]
+    if others and not args.target and name.lower().replace("-", "_") == f"{repo}::{repo}".lower().replace("-", "_"):
+        print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
     headers = "" if found else f" (headers only, from {include_dir or 'the repo'})"
     print(f"Added {name} {tag} to cmake/deps.cmake{headers}")
     targets = link_targets(p.root)
@@ -1648,6 +1712,7 @@ def cmd_update(p, args, rest):
 
     # One at a time: one that fails goes back, the others stay.
     seed(p.root, p.loader, p.setting)
+    print("px: fetching, and checking that the project configures", flush=True)
     failed = []
     for dep in chosen:
         what = f"{dep.name}: {dep.tag} -> {dep.new}" if dep.new != dep.tag else f"{dep.name}: {dep.tag} {dep.note}"
@@ -1661,13 +1726,14 @@ def cmd_update(p, args, rest):
         if not run.returncode:
             print(what, flush=True)
             continue
+        error = configure_error(run) + export_hint(p, run)
         if not failed:
             # Not the update's fault if it didn't configure before it either.
             was = quiet_configure(p)
             if was.returncode:
-                die_configure(was, "the project doesn't configure as it is (above): nothing more is updated")
+                die_configure(p, was, "the project doesn't configure as it is (above): nothing more is updated")
         failed.append(dep)
-        print(configure_error(run) + f"\n{what}: doesn't configure (above), left at {dep.tag}", flush=True)
+        print(error + f"\n{what}: doesn't configure (above), left at {dep.tag}", flush=True)
     if len(failed) < len(chosen):
         print("The project configures; `px build` and `px test` tell if the code needs changes")
     if failed:

@@ -164,6 +164,12 @@ px update fmt glm
 | `INSTALL_HEADERS` | px installs its headers, instead of running its install rules. |
 | `DUPLICATE_OK` | No warning if several shared libraries have a copy: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
 
+### When you change the version
+
+px drops the option values the old version left in the build directory, so you get the
+new version's defaults, the same as in a clean build directory. Options you changed
+yourself, with `-D` or in the cache, stay.
+
 ## Naming a dependency
 
 The name you give, `<ns>::<name>`, should match a CMake target of the library. px looks
