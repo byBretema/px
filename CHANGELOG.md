@@ -4,6 +4,44 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.2
+
+Added:
+- `px update` lists the newer releases of the fetched dependencies and moves
+  the chosen ones, each kept only if the project still configures;
+  `px update fmt`, `px update fmt@11.2.0` without asking
+  (`docs/dependencies.md` "px update"). A branch moves to its last commit.
+
+Changed:
+- The header of `cmake/deps.lock` names `px update`: one line changes at the
+  next configure.
+- An `INCLUDE_DIR` the dependency doesn't have stops configure if the library
+  has no CMake target, and warns if it has one.
+- `px link <dep> <target>` without `--private` moves it from `PRIVATE_DEPS`
+  to `DEPS`; it said there was nothing to change.
+
+Fixed:
+- After changing a dependency's version, a build dir kept the old version's
+  option defaults, so it could configure where a clean one failed (fmt 12
+  turned `FMT_INSTALL` off), or the reverse. The same after taking one of its
+  `OPTIONS` away. They are dropped now, except the ones you set. A build dir
+  configured with an earlier px keeps them once more: `px clean` it before
+  changing a version.
+- `px install` failed when a dependency installs a library the project doesn't
+  use (zlib's static one, beside the shared). Such targets are built now.
+- When an installed library can't be exported because of a dependency without
+  install rules, `px link` and `px update` say how to fix it.
+- `px link` and `px unlink` see dependencies in quotes and files starting with
+  a BOM, and `px unlink` says when a target doesn't use the dependency or a
+  variable holds it.
+- Closing the terminal (Linux, macOS) or killing px during `px add`, `link`, `remove` or
+  `update` puts the files back, as Ctrl+C did.
+- `px link` blamed the edit when the project was already broken. `px add` takes
+  `github.com/org/repo`, names the repo's other libraries, and for a version
+  that isn't there suggests those of the same number.
+- Docs: deleting a line of `cmake/deps.lock` doesn't move a branch whose
+  sources are already in `.deps/`; `px update` does.
+
 ## 0.13.1
 
 Added:

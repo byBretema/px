@@ -4,6 +4,7 @@ lives in px's CMake code and presets, so plain `cmake --preset` works without it
 
 import argparse
 import atexit
+import contextlib
 import difflib
 import json
 import math
@@ -720,6 +721,8 @@ def dep_source(spec):
     """px add's <repo>[@<version>]: (keyword, its value, git URL, version or None)."""
     usage = ("px add <org>/<repo>[@<version>] (GitHub; gh: gl: bb: cb: before it for GitHub, GitLab, Bitbucket, "
              f"Codeberg), or a git URL; got '{spec}'")
+    if spec.startswith(tuple(f"{host}/" for host, _ in HOSTS.values())):
+        spec = f"https://{spec}"
     m = re.fullmatch(r"(?:(gh|gl|bb|cb):)?([\w-][\w.-]*(?:/[\w.-]+)+?)/?(?:@(.+))?", spec)
     if m:
         host, keyword = HOSTS[m[1] or "gh"]
@@ -749,25 +752,37 @@ def tag_version(tag, repo):
     return tuple(int(n) for n in re.findall(r"\d+", m[2]))
 
 
-def dep_tag(url, repo, version, mirrors):
-    """The TAG for the version asked for (11.0.2 is v11.0.2 too; a branch or
-    a commit as given), or the latest release."""
+class Unreadable(Exception):
+    """A git repo that can't be listed."""
+
+
+def remote_refs(url, mirrors):
+    """({tag: object}, {branch: commit}) of a git repo. mirrors: PX_DEPS_MIRROR."""
     fetch = url
     for pair in filter(None, mirrors.split(";")):
         prefix, _, mirror = pair.partition("=")
         if url.startswith(prefix):
             fetch = mirror + url[len(prefix):]
             break
-    if version and re.fullmatch(r"[0-9a-f]{40}", version):
-        return version
     # GIT_TERMINAL_PROMPT=0: GitHub asks for a login where there's no such repo.
     run = subprocess.run([git(), "ls-remote", "--tags", "--heads", "--refs", fetch], capture_output=True, text=True,
                          env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
     if run.returncode:
-        die(f"can't read {url} (no such repo, private, or no network):\n{run.stderr.strip()}")
-    refs = [line.split("\t")[1] for line in run.stdout.splitlines() if "\t" in line]
-    tags = [r.removeprefix("refs/tags/") for r in refs if r.startswith("refs/tags/")]
-    heads = [r.removeprefix("refs/heads/") for r in refs if r.startswith("refs/heads/")]
+        raise Unreadable(f"can't read {url} (no such repo, private, or no network):\n{run.stderr.strip()}")
+    refs = [line.split("\t") for line in run.stdout.splitlines() if "\t" in line]
+    return tuple({r.removeprefix(kind): commit for commit, r in refs if r.startswith(kind)}
+                 for kind in ("refs/tags/", "refs/heads/"))
+
+
+def dep_tag(url, repo, version, mirrors):
+    """The TAG for the version asked for (11.0.2 is v11.0.2 too; a branch or
+    a commit as given), or the latest release."""
+    if version and re.fullmatch(r"[0-9a-f]{40}", version):
+        return version
+    try:
+        tags, heads = map(list, remote_refs(url, mirrors))
+    except Unreadable as e:
+        die(str(e))
     releases = sorted((v, t) for t in tags if (v := tag_version(t, repo)))
     if not version:
         if releases:
@@ -780,7 +795,10 @@ def dep_tag(url, repo, version, mirrors):
     same = [t for v, t in releases if v == asked]
     if same:
         return same[-1]
-    near = difflib.get_close_matches(version, [t for _, t in reversed(releases)] + heads, n=5)
+    # v11: the latest 11.x first.
+    start = tuple(map(int, re.findall(r"\d+", version))) if re.fullmatch(r"v?\d+(\.\d+)*", version) else None
+    near = [t for v, t in reversed(releases) if start and v[:len(start)] == start][:3]
+    near = near or difflib.get_close_matches(version, [t for _, t in reversed(releases)] + heads, n=5)
     die(f"no tag or branch '{version}' in {url}" + (f": did you mean {', '.join(near)}?" if near else
         f" (latest release: {releases[-1][1]})" if releases else "") +
         (" A commit goes in full, 40 digits." if re.fullmatch(r"[0-9a-f]{7,39}", version) else ""))
@@ -834,6 +852,10 @@ def dep_lists(args):
         if into is not None:
             into.append(arg)
     return out
+
+
+def unquoted(arg):
+    return arg[0].strip('"')
 
 
 def drop_arg(text, start, end):
@@ -890,7 +912,13 @@ class Target:
     def linked(self, dep):
         """The keyword dep is listed under, or ""."""
         lists = dep_lists(self.call(read_text(self.file))[0])
-        return next((k for k, args in lists.items() if dep in [a[0] for a in args[1:]]), "")
+        return next((k for k, args in lists.items() if dep in [unquoted(a) for a in args[1:]]), "")
+
+    @property
+    def variable(self):
+        """Its DEPS hold a variable: what's in it, px can't tell."""
+        lists = dep_lists(self.call(read_text(self.file))[0])
+        return any("${" in a[0] for args in lists.values() for a in args)
 
     def keyword(self, private):
         # The others' callers link nothing through them: DEPS only.
@@ -901,7 +929,7 @@ class Target:
         while True:
             args, start, end = self.call(text)
             lists = dep_lists(args)
-            old = next((a for k, values in lists.items() if k != keyword for a in values[1:] if a[0] == dep), None)
+            old = next((a for k, values in lists.items() if k != keyword for a in values[1:] if unquoted(a) == dep), None)
             if not old:
                 break
             values = next(v for v in lists.values() if old in v)
@@ -909,7 +937,7 @@ class Target:
             text = drop_arg(text, *old[1:])
             if len(values) == 2:
                 text = drop_arg(text, *values[0][1:])
-        if not keyword or dep in [a[0] for a in lists.get(keyword, [])]:
+        if not keyword or dep in [unquoted(a) for a in lists.get(keyword, [])]:
             return text
         if keyword in lists:
             return put_arg(text, lists[keyword][-1][2], dep)
@@ -938,12 +966,13 @@ def target_of(command, args):
 
 
 def read_text(file):
-    return file.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    return file.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
 
 
 def write_text(file, text):
-    crlf = b"\r\n" in file.read_bytes()
-    file.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode("utf-8"))
+    was = file.read_bytes()
+    data = (text.replace("\n", "\r\n") if b"\r\n" in was else text).encode("utf-8")
+    file.write_bytes((b"\xef\xbb\xbf" if was.startswith(b"\xef\xbb\xbf") else b"") + data)
 
 
 def link_targets(root):
@@ -1101,11 +1130,51 @@ def quiet_configure(p, **env):
                           errors="replace")
 
 
-def die_configure(run, what):
+def configure_error(run):
     """The error, not the configure log before it."""
-    at = run.stdout.find("CMake Error")
-    print(run.stdout[max(at, 0):].strip(), flush=True)  # before die's, on stderr
+    return run.stdout[max(run.stdout.find("CMake Error"), 0):].strip()
+
+
+def export_hint(p, run):
+    """What to do about the usual failure of a lib that's installed: a dep
+    whose install rules are off inside another project."""
+    text = " ".join(run.stdout.split())
+    if "not in any export set" not in text:
+        return ""
+    cache = Path(p.active[1] or p.root / ".build" / p.preset) / "CMakeCache.txt"
+    options = re.findall(r"^(\w*INSTALL\w*):BOOL=(?:OFF|FALSE|NO|0)$",
+                         cache.read_text(encoding="utf-8", errors="replace") if cache.is_file() else "", re.M | re.I)
+    # The one named as the dep: fmt's FMT_INSTALL, zlib's ZLIB_INSTALL.
+    dep = re.search(r'includes target "([^"]*)" which requires target "([^"]*)"', text)
+    dep = "_".join(dep.groups()).lower().replace("-", "_") if dep else ""
+    options = [o for o in options if (key := re.sub(r"_?(ENABLE|INSTALL)_?", "", o).lower()) and key in dep]
+    return ("\npx: an installed library needs the install rules of what it uses, off in this dependency. Any of:\n"
+            f"  turn them on in cmake/deps.cmake, with its own option: OPTIONS {options[0] if options else '<name>_INSTALL'}=ON\n"
+            "  in a SHARED library, PRIVATE_DEPS: px link <dependency> <library> --private\n"
+            "  in an app that shares no library: px_setup_export(NO_PACKAGE)\n"
+            "(px docs install)")
+
+
+def die_configure(p, run, what):
+    print(configure_error(run) + export_hint(p, run), flush=True)  # before die's, on stderr
     die(what)
+
+
+@contextlib.contextmanager
+def undone_if_killed():
+    """A closed terminal or a kill ends px as Ctrl+C does, through the
+    finally that puts the files back."""
+    def end(number, _frame):
+        sys.exit(128 + number)
+    # Not one ignored already: nohup's.
+    names = [n for n in ("SIGTERM", "SIGHUP", "SIGBREAK")
+             if hasattr(signal, n) and signal.getsignal(getattr(signal, n)) != signal.SIG_IGN]
+    before = {n: signal.signal(getattr(signal, n), end) for n in names}
+    try:
+        yield
+    finally:
+        for n, handler in before.items():
+            signal.signal(getattr(signal, n), handler)
 
 
 def choose_links(dep, targets, private=False):
@@ -1158,30 +1227,44 @@ def show_choices(title, rows, *commands):
     sys.exit(1)
 
 
-def apply_edits(p, edits):
-    """Writes {file: text}, and puts the files back if the project no longer
-    configures. False if there was nothing to change."""
+def try_edits(p, edits):
+    """Writes {file: text} and configures: the run. If that fails, the files
+    are put back."""
     before = {f: f.read_bytes() for f in edits}
-    edits = {f: text for f, text in edits.items() if text != read_text(f)}
-    if not edits:
-        print("px: nothing to change")
-        return False
     lock = p.root / "cmake/deps.lock"
     if lock.is_file():  # configure rewrites it
         before[lock] = lock.read_bytes()
     done = False
-    try:
-        for f, text in edits.items():
-            write_text(f, text)
-        seed(p.root, p.loader, p.setting)
-        run = quiet_configure(p)
-        if run.returncode:
-            die_configure(run, "the project doesn't configure like that (above); its files are as they were")
-        done = True
-    finally:
-        if not done:
-            for f, was in before.items():
-                f.write_bytes(was)
+    with undone_if_killed():
+        try:
+            for f, text in edits.items():
+                write_text(f, text)
+            run = quiet_configure(p)
+            done = run.returncode == 0
+            return run
+        finally:
+            if not done:
+                for f, was in before.items():
+                    f.write_bytes(was)
+
+
+def apply_edits(p, edits):
+    """try_edits, ending px if the project no longer configures. False if
+    there was nothing to change."""
+    edits = {f: text for f, text in edits.items() if text != read_text(f)}
+    if not edits:
+        print("px: nothing to change")
+        return False
+    seed(p.root, p.loader, p.setting)
+    print("px: checking that the project configures", flush=True)
+    run = try_edits(p, edits)
+    if run.returncode:
+        error = configure_error(run) + export_hint(p, run)
+        was = quiet_configure(p)
+        if was.returncode:
+            die_configure(p, was, "the project doesn't configure as it is (above): nothing changed")
+        print(error, flush=True)  # before die's, on stderr
+        die("the project doesn't configure like that (above); its files are as they were")
     return True
 
 
@@ -1299,10 +1382,14 @@ def cmd_link(p, args, rest):
             keyword = t.keyword(args.private) if add else ""
             if t.why:
                 die(f"{t.name}: {t.why}, edit {t.where} by hand: {keyword or 'remove'} {dep}")
-            # Listed already: left where it is, unless --private asks to move it.
-            if add and not args.private:
-                keyword = t.linked(dep) or keyword
+            if not add and not t.linked(dep):
+                if t.variable:
+                    die(f"{t.name}: its DEPS hold a variable, edit {t.where} by hand: remove {dep}")
+                print(f"{t.name} doesn't use {dep}")
+                continue
             changes[t] = keyword
+        if not changes:
+            return
     elif not terminal():
         rows = [row + ("  (uses it)" if t in users else "") for t, row in zip(others, target_rows(others))]
         show_choices(f"{dep} can be used by:", rows, *(u.replace("<dependency>", dep) for u in usage))
@@ -1384,6 +1471,7 @@ def choose_target(found, aliases, repo, asked):
     return found[select(f"{question}. Which one?", found)]
 
 
+@undone_if_killed()
 def cmd_add(p, args, rest):
     keyword, value, url, version = dep_source(args.repo)
     repo = re.split(r"[/:]", value.removesuffix(".git"))[-1]
@@ -1395,8 +1483,8 @@ def cmd_add(p, args, rest):
     m = re.search(rf"\b(?:{keyword}\s+\"?{re.escape(value.removesuffix('.git'))}|REPOSITORY\s+\"?{re.escape(url.removesuffix('.git'))})"
                   r"(?:\.git)?\"?[\s)]", declared, re.I)
     if m:
-        die(f"{value} is already in cmake/deps.cmake: change its TAG there for another version, or import another "
-            'of its targets by hand (px docs dependencies, "The name")')
+        die(f"{value} is already in cmake/deps.cmake: `px update` changes its version; or import another "
+            'of its targets by hand (px docs dependencies, "Naming a dependency")')
     tag = dep_tag(url, repo, version, p.setting("PX_DEPS_MIRROR"))
     print(f"px: {value} {tag}: fetching and configuring", flush=True)
 
@@ -1420,7 +1508,7 @@ def cmd_add(p, args, rest):
         # of the dep's targets, so a misspelt one would pass.
         run = quiet_configure(p, __PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OUT=probe.as_posix())
         if not probe.is_file():
-            die_configure(run, f"can't configure {value}; if it needs CMake options, declare it by hand with OPTIONS "
+            die_configure(p, run, f"can't configure {value}; if it needs CMake options, declare it by hand with OPTIONS "
                           "(above); cmake/deps.cmake is as it was")
         rows = [line.split(" ", 1) for line in probe.read_text(encoding="utf-8").splitlines()]
         found = [v for k, v in rows if k == "target"]
@@ -1435,7 +1523,7 @@ def cmd_add(p, args, rest):
         run = quiet_configure(p)
         if run.returncode:
             hint = "; INCLUDE_DIR is --include-dir <dir>" if "infer INCLUDE_DIR" in " ".join(run.stdout.split()) else ""
-            die_configure(run, f"can't import {name}{hint} (above); cmake/deps.cmake is as it was")
+            die_configure(p, run, f"can't import {name}{hint} (above); cmake/deps.cmake is as it was")
         done = True
     except EOFError:
         die("no answer; cmake/deps.cmake is as it was")
@@ -1447,6 +1535,9 @@ def cmd_add(p, args, rest):
                     f.unlink(missing_ok=True)
                 elif f.read_bytes() != was:
                     f.write_bytes(was)
+    others = [t for t in found if t != name]
+    if others and not args.target and name.lower().replace("-", "_") == f"{repo}::{repo}".lower().replace("-", "_"):
+        print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
     headers = "" if found else f" (headers only, from {include_dir or 'the repo'})"
     print(f"Added {name} {tag} to cmake/deps.cmake{headers}")
     targets = link_targets(p.root)
@@ -1455,6 +1546,212 @@ def cmd_add(p, args, rest):
         apply_links(p, name, changes)
     else:
         print(f"To use it: px link {name} <target>, or DEPS {name} in the target's CMakeLists.txt")
+
+
+class Imported:
+    """A git repo cmake/deps.cmake imports: the names imported from it (one per
+    library), its URL and TAG; `why` px can't change that TAG, if so."""
+    def __init__(self, name, url, tag, line):
+        self.names, self.url, self.tag, self.line, self.why = [name], url, tag, line, ""
+        self.new = ""  # the TAG to move to; the same one for a branch with new commits
+        self.commit = ""  # that branch's
+        self.note = ""
+
+    @property
+    def name(self):
+        return ", ".join(self.names)
+
+    @property
+    def repo(self):
+        return re.split(r"[/:]", self.url.removesuffix(".git"))[-1]
+
+
+def import_args(call):
+    """(name, url, TAG's arg) of a px_import_dependency call; TAG's: the
+    token and where it is, or None."""
+    words = [a[0].strip('"') for a in call[1]]
+    after = dict(zip(words, words[1:]))
+    url = after.get("REPOSITORY", "")
+    for host, keyword in HOSTS.values():
+        if keyword in after:
+            url = f"https://{host}/{after[keyword]}.git"
+    at = words.index("TAG") + 1 if "TAG" in words else len(words)
+    return words[0], url, call[1][at] if at < len(words) else None
+
+
+def same_repo(a, b):
+    return a.removesuffix(".git").lower() == b.removesuffix(".git").lower()
+
+
+def imported_deps(text):
+    out = {}
+    for call in cmake_calls(text):
+        if call[0] != "px_import_dependency" or not call[1]:
+            continue
+        name, url, tag = import_args(call)
+        if not url or not tag:
+            continue
+        # The same repo again, for another of its libraries: one checkout.
+        key = url.removesuffix(".git").lower()
+        dep = out.get(key)
+        if dep:
+            dep.names.append(name)
+        else:
+            dep = out[key] = Imported(name, url, tag[0].strip('"'), text.count("\n", 0, call[2]) + 1)
+        if "$" in name + url + tag[0]:
+            dep.why = "its TAG or URL comes from a variable"
+        elif call[4]:
+            dep.why = "it's in an if(), a loop or a function"
+    return list(out.values())
+
+
+def may_break(old, new, repo):
+    """Another major, or minor in 0.x, or unknown."""
+    a, b = tag_version(old, repo), tag_version(new, repo)
+    return not a or not b or a[0] != b[0] or (a[0] == 0 and a[:2] != b[:2])
+
+
+def lock_line(lock, dep):
+    """dep's line in cmake/deps.lock, split (name, URL@TAG, commit), or None."""
+    for words in map(str.split, lock.splitlines()):
+        if len(words) == 3 and words[1].endswith(f"@{dep.tag}") and same_repo(words[1][:-len(dep.tag) - 1], dep.url):
+            return words
+    return None
+
+
+def find_update(dep, refs, lock):
+    """Sets dep.new to the latest release, or to its own branch if that has
+    new commits; else dep.note says why not."""
+    tags, heads = refs
+    if dep.tag in heads and dep.tag not in tags:
+        line = lock_line(lock, dep)
+        if not line:
+            dep.why = f"the commit of its branch, {dep.tag}, isn't in cmake/deps.lock (`px config` writes it)"
+        elif line[2] != heads[dep.tag]:
+            dep.new, dep.commit = dep.tag, heads[dep.tag]
+            dep.note = f"{line[2][:9]} -> {dep.commit[:9]}, may break"
+        return
+    current = tag_version(dep.tag, dep.repo)
+    if re.fullmatch(r"[0-9a-f]{7,40}", dep.tag) and dep.tag not in tags:
+        dep.why = "its TAG is a commit"
+    elif not current:
+        dep.why = f"its TAG, {dep.tag}, isn't a release"
+    else:
+        latest = max(((v, t) for t in tags if (v := tag_version(t, dep.repo))), default=(current, dep.tag))
+        if latest[0] > current:
+            dep.new = latest[1]
+            dep.note = "may break" if may_break(dep.tag, dep.new, dep.repo) else ""
+
+
+def update_rows(deps):
+    old = max(len(d.tag) for d in deps)
+    new = max(len(d.new) for d in deps)
+    width = max(len(d.name) for d in deps)
+    return [f"{d.name:{width}}  {d.tag:{old}} -> {d.new:{new}}  {d.note}".rstrip() for d in deps]
+
+
+def retagged(text, dep):
+    """deps.cmake with dep.new as the TAG of each import of that repo."""
+    calls = [c for c in cmake_calls(text) if c[0] == "px_import_dependency" and c[1] and same_repo(import_args(c)[1], dep.url)]
+    for call in reversed(calls):
+        tag = import_args(call)[2]
+        if tag:
+            word = f'"{dep.new}"' if tag[0].startswith('"') else dep.new
+            text = text[:tag[1]] + word + text[tag[2]:]
+    return text
+
+
+def cmd_update(p, args, rest):
+    file, lock_file = p.root / "cmake/deps.cmake", p.root / "cmake/deps.lock"
+    text = read_text(file) if file.is_file() else ""
+    deps = imported_deps(text)
+    lock = read_text(lock_file) if lock_file.is_file() else ""
+    if not deps:
+        die("no fetched dependency in cmake/deps.cmake: `px add <org>/<repo>` declares one")
+    mirrors = p.setting("PX_DEPS_MIRROR")
+
+    if args.deps:
+        chosen = []
+        for asked in args.deps:
+            asked, _, version = asked.partition("@")
+            fetched = [n for d in deps for n in d.names]
+            for other in map(declares, cmake_calls(text)):
+                if other and other not in fetched and asked.lower() in (other.lower(), other.split("::")[-1].lower()):
+                    die(f"{other} isn't fetched by px (the system's, or prebuilt): update it where it comes from")
+            name = named(asked, fetched, "dependency")
+            dep = next(d for d in deps if name in d.names)
+            if dep.why:
+                die(f"{name}: {dep.why}, change it by hand: cmake/deps.cmake:{dep.line}")
+            if version and version != dep.tag:
+                dep.new = dep_tag(dep.url, dep.repo, version, mirrors)
+                dep.new = "" if dep.new == dep.tag else dep.new
+            else:
+                try:
+                    find_update(dep, remote_refs(dep.url, mirrors), lock)
+                except Unreadable as e:
+                    die(str(e))
+                if dep.why and not version:
+                    die(f"{name}: {dep.why}. Give the version: px update {asked}@<version>")
+            if not dep.new:
+                print(f"{name}: already at {dep.tag}")
+            elif dep not in chosen:
+                chosen.append(dep)
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+
+        def look(dep):
+            try:
+                if not dep.why:
+                    find_update(dep, remote_refs(dep.url, mirrors), lock)
+            except Unreadable as e:
+                dep.why = str(e).splitlines()[0]
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(look, deps))
+        for dep in deps:
+            if dep.why:
+                print(f"px: {dep.name} isn't listed, {dep.why} (cmake/deps.cmake:{dep.line})")
+        newer = [d for d in deps if d.new]
+        current = sum(not d.new and not d.why for d in deps)
+        if current:
+            print(f"px: {current} up to date")
+        if not newer:
+            return
+        if not terminal():
+            show_choices("There are updates:", update_rows(newer), "px update <dependency>[@<version>]...")
+        safe = [i for i, d in enumerate(newer) if not d.note]
+        picked = select("Which ones to update?", update_rows(newer), safe)
+        chosen = [d for i, d in enumerate(newer) if i in picked]
+    if not chosen:
+        return
+
+    # One at a time: one that fails goes back, the others stay.
+    seed(p.root, p.loader, p.setting)
+    print("px: fetching, and checking that the project configures", flush=True)
+    failed = []
+    for dep in chosen:
+        what = f"{dep.name}: {dep.tag} -> {dep.new}" if dep.new != dep.tag else f"{dep.name}: {dep.tag} {dep.note}"
+        edits = {file: retagged(read_text(file), dep)}
+        if dep.commit:
+            # Not just its line dropped: px takes the sources in .deps/ then.
+            text = read_text(lock_file)
+            line = lock_line(text, dep)
+            edits[lock_file] = text.replace(" ".join(line), " ".join([*line[:2], dep.commit]))
+        run = try_edits(p, edits)
+        if not run.returncode:
+            print(what, flush=True)
+            continue
+        error = configure_error(run) + export_hint(p, run)
+        if not failed:
+            # Not the update's fault if it didn't configure before it either.
+            was = quiet_configure(p)
+            if was.returncode:
+                die_configure(p, was, "the project doesn't configure as it is (above): nothing more is updated")
+        failed.append(dep)
+        print(error + f"\n{what}: doesn't configure (above), left at {dep.tag}", flush=True)
+    if len(failed) < len(chosen):
+        print("The project configures; `px build` and `px test` tell if the code needs changes")
+    if failed:
+        sys.exit(1)
 
 
 def build_root(directory, roots):
@@ -1854,6 +2151,10 @@ def parser():
                            help="PRIVATE_DEPS in shared and static libraries: only their .cpp files use it")
     s = add("remove", cmd_remove, "remove a dependency from cmake/deps.cmake and from the targets using it", [preset])
     s.add_argument("dep", nargs="?", metavar="<dependency>", help="fmt or fmt::fmt; asked without it")
+    s = add("update", cmd_update, "raise the versions of the fetched dependencies: px update [<dependency>[@<version>]...] "
+            "(px upgrade: the project's px)", [preset])
+    s.add_argument("deps", nargs="*", metavar="<dependency>[@<version>]",
+                   help="to the latest release, or to that version; asked without any")
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     add("build", cmd_build, "build the given targets, or all: px build [<targets>] [-- <build tool args>]",
@@ -1874,7 +2175,7 @@ def parser():
     add("migrate-check", cmd_migrate_check,
         "compare the sources this build compiles with an old build's compile_commands.json").add_argument(
         "old", help="the old build's compile_commands.json")
-    add("upgrade", cmd_upgrade, "update the project's cmake/px/ to this px's release (newer px: px self update)")
+    add("upgrade", cmd_upgrade, "update the project's cmake/px/ to this px's release (newer px: px self update; dependencies: px update)")
     add("user", cmd_user, "personal presets: cmake/presets/users/<name>.json (committed), "
         "included by this machine's CMakeUserPresets.json").add_argument("name", help="your name, as the file's")
     add("set-remote", cmd_set_remote, "set the project's git remote origin (added, or replaced)").add_argument("url")

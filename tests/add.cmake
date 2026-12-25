@@ -73,6 +73,14 @@ file(WRITE "${WORK}/many/include/many.hpp" "")
 repo(many "tag 1.0")
 file(WRITE "${WORK}/plain/plain.hpp" "")
 repo(plain "branch -M trunk")
+file(WRITE "${WORK}/rules/CMakeLists.txt" "cmake_minimum_required(VERSION 3.28)
+project(rules LANGUAGES CXX)
+option(RULES_INSTALL \"\" OFF)
+add_library(rules STATIC rules.cpp)
+target_include_directories(rules PUBLIC \"\$<BUILD_INTERFACE:\${CMAKE_CURRENT_SOURCE_DIR}>\")
+")
+file(WRITE "${WORK}/rules/rules.cpp" "int rules() { return 0; }\n")
+repo(rules "tag 1.0")
 file(WRITE "${WORK}/broken/CMakeLists.txt" "message(FATAL_ERROR \"needs a thing\")\n")
 repo(broken "tag 1.0")
 
@@ -88,6 +96,7 @@ px(1 "needs a thing.*declare it by hand with OPTIONS" add "${url}/broken")
 px(1 "no release tag in .*branches: trunk" add "${url}/plain")
 px(1 "no tag or branch '1.9.1'.*did you mean v1.9.0" add "${url}/one@1.9.1")
 px(1 "got 'one'" add one)
+px(1 "no INCLUDE_DIR nope in the dep.*as it was" add "${url}/plain@trunk" --include-dir nope)
 expect_untouched("refused adds")
 px(1 "no dependency to link" link)
 # The template's tests are a target already: the second question, left as it is.
@@ -117,8 +126,11 @@ px(1 "no target 'util'" link util util)
 expect_list(projects/app/CMakeLists.txt "px_make_exe(app DEPS one::one myproj::util)\n")
 px(0 "util: PRIVATE_DEPS one::one" link one util --private)
 expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED PRIVATE_DEPS one::one)\n")
+px(0 "util: DEPS one::one" link one util)
+expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED DEPS one::one)\n")
 px(0 "util: one::one removed" unlink one util)
 expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED)\n")
+px(0 "util doesn't use one::one" unlink one util)
 px(0 "tests: DEPS one::one" link one tests)
 px(0 "tests: one::one removed" unlink one tests)
 
@@ -128,6 +140,26 @@ file(APPEND "${src}/cmake/deps.cmake" "px_find_dependency(Nope::nope OPTIONAL)\n
 px(1 "Nope::nope.*as they were" link nope util)
 expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED)\n")
 file(WRITE "${src}/cmake/deps.cmake" "${deps}")
+
+# A dep whose install rules are off: what to do about it.
+file(READ "${src}/cmake/deps.cmake" deps)
+px(0 "Added rules::rules" add "${url}/rules")
+px(1 "OPTIONS RULES_INSTALL=ON.*--private.*NO_PACKAGE.*as they were" link rules util)
+px(0 "util: PRIVATE_DEPS rules::rules" link rules util --private)
+px(0 "Removed rules::rules" remove rules)
+file(WRITE "${src}/cmake/deps.cmake" "${deps}")
+
+# Quotes, a BOM (kept), a variable.
+string(ASCII 239 187 191 bom)
+file(WRITE "${src}/projects/util/CMakeLists.txt" "${bom}px_make_lib(util SHARED DEPS \"one::one\")\n")
+px(0 "nothing to change" link one util)
+px(0 "util: one::one removed" unlink one util)
+file(SIZE "${src}/projects/util/CMakeLists.txt" size)
+if(NOT size EQUAL 28 AND NOT size EQUAL 29) # LF, CRLF
+  message(FATAL_ERROR "projects/util/CMakeLists.txt: the BOM wasn't kept, or more is left (${size} bytes)")
+endif()
+file(WRITE "${src}/projects/util/CMakeLists.txt" "set(mine one::one)\npx_make_lib(util SHARED DEPS \${mine})\n")
+px(1 "util: its DEPS hold a variable, edit projects/util/CMakeLists.txt:2 by hand" unlink one util)
 
 # Laid out in lines, with comments, and what isn't edited.
 set(before "px_make_lib(util SHARED

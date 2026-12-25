@@ -114,6 +114,38 @@ it doesn't ask.
 If something else names it, such as a `target_link_libraries()` of yours, px changes
 nothing and lists those lines. The `#include` lines in your code are yours to remove.
 
+## px update
+
+`px update` looks for newer releases of the dependencies px fetches, and asks which ones to
+move to:
+
+```
+$ px update
+px: 4 up to date
+px: Which ones to update? (Space marks, Enter)
+> [x] glm::glm  1.0.1  -> 1.0.3
+  [ ] fmt::fmt  11.1.4 -> 12.2.1  may break
+```
+
+The marked ones keep their major version (and their minor, in 0.x). With names, it doesn't
+ask:
+
+```sh
+px update fmt           # to the latest release, even if it may break
+px update fmt@11.2.0    # to that version, older ones too
+px update fmt glm
+```
+
+- It changes the `TAG` in `cmake/deps.cmake`, one dependency at a time, and configures. One
+  that fails goes back to its version, and the others stay.
+- It doesn't build. Run `px build` and `px test` afterwards to see if your code needs
+  changes.
+- If `TAG` is a branch, it moves to the branch's last commit in `cmake/deps.lock`.
+- It leaves alone a `TAG` that is a commit, comes from a variable or is inside an `if()`,
+  and says so.
+- Without a terminal, as in CI, `px update` changes nothing: it lists the updates and
+  fails if there are any.
+
 ## Keywords of px_import_dependency
 
 | Keyword | |
@@ -131,6 +163,13 @@ nothing and lists those lines. The `#include` lines in your code are yours to re
 | `PACKAGE` | Its `find_package` name, if it isn't the part before `::`. |
 | `INSTALL_HEADERS` | px installs its headers, instead of running its install rules. |
 | `DUPLICATE_OK` | No warning if several shared libraries have a copy: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
+
+### When you change the version
+
+px drops the option values the old version left in the build directory, so you get the
+new version's defaults, the same as in a clean build directory. It does the same when
+you change `OPTIONS`. Options you set yourself, with `-D`, in a preset or in the cache,
+stay.
 
 ## Naming a dependency
 
@@ -441,7 +480,9 @@ submodule, if the dependency has an option to use an outside copy.
 Configure writes the exact commit of each dependency to `cmake/deps.lock`. Commit this
 file. Everyone then builds the same code, even if a tag moves or `TAG` is a branch.
 
-- **To update a branch or a moved tag**, delete its line and configure.
+- **To update a branch**, use [`px update`](#px-update).
+- **To follow a moved tag**, delete its line and run `px clean --deps`. The next configure
+  fetches it again.
 - **If you change a URL or a `TAG`**, its line is updated for you.
 - **If configure says the lock is stale**, the tag was moved and the server doesn't give
   the old commit any more. Delete the line.

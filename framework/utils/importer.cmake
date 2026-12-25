@@ -35,10 +35,11 @@
 # cmake/deps.lock (PX_DEPS_LOCK, empty: none): the commit each dep's URL@TAG
 # resolved to, written on configure. A dep whose URL@TAG matches its line is
 # fetched at that commit, so a moved tag or branch doesn't change the build.
-# Delete a line to resolve its TAG again.
+# `px update` moves one: a line only dropped keeps sources already in PX_DEPS_DIR.
 #-------------------------------------------------------------------------------
 
 include(FetchContent)
+include("${CMAKE_CURRENT_LIST_DIR}/dep_cache.cmake")
 find_package(Git REQUIRED)
 
 # Sources are shared across build dirs (PX_DEPS_DIR); build trees are not.
@@ -182,6 +183,7 @@ function(px_import_dependency qualified)
     set(testing_was "$CACHE{BUILD_TESTING}")
     set(testing_cached ON)
   endif()
+  get_cmake_property(cache_before CACHE_VARIABLES)
   __px_set_options(${ARG_OPTIONS})
 
   __px_sync_source(status ${qualified} ${ns} "${url}" "${ARG_TAG}" "${ARG_PATCH}" "${ARG_SUBMODULES}"
@@ -189,11 +191,19 @@ function(px_import_dependency qualified)
   if(ARG_PATCH)
     string(APPEND status "  (patched)")
   endif()
+  if(NOT configured)
+    __px_dep_cache_stamp(cache_stamp ${fetch_id} ${ARG_OPTIONS})
+    __px_restore_dep_cache(${fetch_id} ${cache_stamp})
+    set(__px_dep_before_${fetch_id} "${cache_stamp};${cache_before}" CACHE INTERNAL "")
+  endif()
 
   if(ARG_OPTIONS AND NOT EXISTS "${src}/CMakeLists.txt")
     px_log_warning("px_import_dependency(${qualified}): no CMakeLists.txt, OPTIONS are ignored (use DEFINES for macros)")
   endif()
   __px_build_dep(${qualified} ${fetch_id} "${src}" "${build_type}")
+  if(NOT configured)
+    __px_record_dep_cache(${fetch_id} ${cache_stamp} "${cache_before}")
+  endif()
   if(shared_cached)
     set(BUILD_SHARED_LIBS "${shared_was}" CACHE BOOL "Build shared libraries" FORCE)
   else()
@@ -855,7 +865,7 @@ function(__px_write_lock file)
   list(JOIN lines "\n" lines)
   string(CONCAT content
     "# The commit each dep's URL@TAG resolved to, written by px: commit it.\n"
-    "# Delete a line to resolve that TAG again.\n"
+    "# `px update <dependency>` moves one to a newer release, or its branch's last commit.\n"
     "format 1\n"
     "${lines}\n")
   set(old "")
@@ -1143,6 +1153,14 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
   set(${out} "${real}" PARENT_SCOPE)
   if("${subdir}" STREQUAL "")
     __px_dep_include_dir(subdir ${qualified} "${real}" "${src}")
+  elseif(NOT IS_DIRECTORY "${src}/${subdir}")
+    # Its own target may still bring the right dirs.
+    set(why "px_import_dependency(${qualified}): no INCLUDE_DIR ${subdir} in the dep's sources (${src})")
+    if(real)
+      px_log_warning("${why}")
+    else()
+      px_log_fatal("${why}")
+    endif()
   endif()
 
   # REAL_PATH: a symlinked include dir (asio) would install as the link.

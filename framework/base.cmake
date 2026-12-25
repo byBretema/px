@@ -43,6 +43,9 @@ macro(px_pre_project)
   include(${__px_base_dir}/configs/msvc_env.cmake)
   __px_msvc_env()
 
+  include(${__px_base_dir}/utils/dep_cache.cmake)
+  __px_stash_dep_caches()
+
   # For px (the CLI): preset, build dir, px dir. Before project():
   # PROJECT_IS_TOP_LEVEL isn't set yet.
   if(PX_ACTIVE_PRESET AND CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
