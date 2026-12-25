@@ -71,11 +71,12 @@ components, to install or package them apart:
 cmake --install .build/release --component Runtime --prefix <dir>
 ```
 
-One package each, as Linux distributions have (`myproj` and `myproj-dev`), before
+One package each (`myproj-runtime` and `myproj-development`), before
 `px_setup_export()`:
 
 ```cmake
 set(CPACK_GENERATOR DEB)
+set(CPACK_PACKAGE_CONTACT "me@example.com")   # DEB requires it
 set(CPACK_DEB_COMPONENT_INSTALL ON)   # CPACK_RPM_..., CPACK_ARCHIVE_... for others
 ```
 
@@ -102,6 +103,7 @@ A project with only executables gets no package even without `NO_PACKAGE`.
 
 ## Dependencies in the package
 
+- A dependency is installed with its own rules, without its man pages.
 - The package finds the dependencies it bundles before others on the system.
 - If the consumer already loaded another version of a compiled dependency,
   configure stops and names both versions.

@@ -18,7 +18,8 @@
 #   PACKAGE          find_package name, when it isn't <ns>
 #   INSTALL_HEADERS  px installs the INCLUDE_DIR headers instead of the dep's own
 #                    install rules; automatic for header-only targets linking
-#                    nothing
+#                    nothing. With dirs or files in it, only those (Eigen,
+#                    whose INCLUDE_DIR is its whole repo)
 #   DUPLICATE_OK     a copy in each shared lib linking it is fine (no state to
 #                    share): no end-of-configure warning about it
 #
@@ -74,9 +75,13 @@ endif()
 
 
 function(px_import_dependency qualified)
-  cmake_parse_arguments(ARG "INSTALL_HEADERS;DUPLICATE_OK"
+  cmake_parse_arguments(ARG "DUPLICATE_OK"
     "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE"
-    "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES" ${ARGN})
+    "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS" ${ARGN})
+  set(install_headers OFF)
+  if("INSTALL_HEADERS" IN_LIST ARGN)
+    set(install_headers ON)
+  endif()
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
     px_log_fatal("px_import_dependency(${qualified}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
@@ -220,7 +225,7 @@ function(px_import_dependency qualified)
   endif()
 
   __px_add_dependency(real ${qualified} ${ns} ${name} ${ARG_PACKAGE}
-    "${src}" "${${fetch_id}_BINARY_DIR}" "${ARG_INCLUDE_DIR}" "${ARG_DEFINES}" "${build_type}" ${ARG_INSTALL_HEADERS})
+    "${src}" "${${fetch_id}_BINARY_DIR}" "${ARG_INCLUDE_DIR}" "${ARG_DEFINES}" "${build_type}" ${install_headers} ${ARG_INSTALL_HEADERS})
   if(NOT real)
     string(APPEND status "  (headers only)")
   elseif(NOT real STREQUAL qualified)
@@ -681,7 +686,9 @@ function(__px_register_system target)
     endif()
     set(considered "")
     if(${package}_CONSIDERED_VERSIONS)
-      list(JOIN ${package}_CONSIDERED_VERSIONS ", " versions)
+      set(versions ${${package}_CONSIDERED_VERSIONS})
+      list(REMOVE_DUPLICATES versions)
+      list(JOIN versions ", " versions)
       list(JOIN ${package}_CONSIDERED_CONFIGS ", " configs)
       set(considered " Found only ${versions} (${configs}).")
     endif()
@@ -690,12 +697,26 @@ function(__px_register_system target)
       "Conan: their toolchain file (docs/dependencies.md)")
   endif()
 
+  # Its targets are those of the version loaded first; a second find_package only
+  # changes the variables.
+  if(NOT "${${package}_VERSION}" STREQUAL "")
+    get_property(loaded DIRECTORY PROPERTY __px_loaded_${package})
+    if(loaded AND NOT loaded VERSION_EQUAL "${${package}_VERSION}")
+      # Else the next configure finds this one first, and works here only.
+      unset(${package}_DIR CACHE)
+      px_log_fatal("px_find_dependency(${target}): ${request} is ${${package}_VERSION} here, but ${package} ${loaded} "
+        "is loaded by a px_find_dependency before. Give that one the same VERSION")
+    endif()
+    set_property(DIRECTORY PROPERTY __px_loaded_${package} "${${package}_VERSION}")
+  endif()
+
   get_target_property(real ${target} ALIASED_TARGET)
   if(NOT real)
     set(real ${target})
   endif()
   string(REPLACE ";" "," components "${ARG_COMPONENTS}")
   set_property(GLOBAL PROPERTY __px_system_${real} "${package}|${ARG_VERSION}|${components}")
+  set_property(GLOBAL APPEND PROPERTY __px_dep_names ${target})
   set_property(GLOBAL PROPERTY __px_system_${target} "${package}|${ARG_VERSION}|${components}")
   set(found "${package}")
   if(DEFINED ${package}_VERSION AND NOT "${${package}_VERSION}" STREQUAL "")
@@ -970,6 +991,9 @@ function(__px_quiet_dep dir)
       continue()
     endif()
     set_target_properties(${target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    if(type STREQUAL "EXECUTABLE")
+      set_property(GLOBAL APPEND PROPERTY __px_dep_exes ${target})
+    endif()
     # MSVC's STL annotates containers under ASan and the linker refuses to
     # mix annotated objects with plain ones (LNK2038 'annotate_string'):
     # deps build without ASan, so annotated without it (their calls go to
@@ -1057,6 +1081,10 @@ function(__px_guard_cache qualified)
       if(NOT "$CACHE{${var}}" STREQUAL "")
         list(APPEND touched ${var})
       endif()
+      unset(${var} CACHE)
+    elseif(var MATCHES "^CPACK_")
+      # Its package's settings (spdlog's CPACK_GENERATOR), not the project's.
+      # No warning: they change nothing it builds.
       unset(${var} CACHE)
     endif()
   endforeach()
@@ -1174,6 +1202,22 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
 
   # REAL_PATH: a symlinked include dir (asio) would install as the link.
   file(REAL_PATH "${src}/${subdir}" headers)
+  foreach(item IN LISTS ARGN)
+    # Listed, not EXISTS: that takes another case on Windows and macOS.
+    set(there OFF)
+    if(NOT IS_ABSOLUTE "${item}" AND NOT item MATCHES "(^|/)\\.\\.?(/|$)")
+      string(REGEX REPLACE "/+$" "" path "${headers}/${item}")
+      cmake_path(GET path PARENT_PATH parent)
+      cmake_path(GET path FILENAME name)
+      file(GLOB names RELATIVE "${parent}" "${parent}/*")
+      if(name IN_LIST names)
+        set(there ON)
+      endif()
+    endif()
+    if(NOT there)
+      px_log_fatal("px_import_dependency(${qualified}): INSTALL_HEADERS takes dirs or files in its INCLUDE_DIR (${headers}), got '${item}'")
+    endif()
+  endforeach()
   string(REPLACE "__px_" "" export_name ${wrapper})
   add_library(${wrapper} INTERFACE)
   set_target_properties(${wrapper} PROPERTIES
@@ -1182,7 +1226,8 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
     __px_dep_name ${qualified}
     __px_dep_source "${src}"
     __px_dep_include_dir "${subdir}"
-    __px_dep_headers "${headers}")
+    __px_dep_headers "${headers}"
+    __px_dep_headers_only "${ARGN}")
   # SYSTEM: FetchContent's SYSTEM doesn't cover a target in our directory.
   target_include_directories(${wrapper} SYSTEM INTERFACE "$<BUILD_INTERFACE:${headers}>")
   target_compile_definitions(${wrapper} INTERFACE ${defines})
@@ -1224,11 +1269,18 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
   else()
     if(real)
       target_link_libraries(${wrapper} INTERFACE $<BUILD_INTERFACE:${real}>)
+      get_target_property(aliased ${real} ALIASED_TARGET)
+      if(NOT aliased)
+        set(aliased ${real})
+      endif()
+      get_target_property(type ${aliased} TYPE)
+      set_target_properties(${wrapper} PROPERTIES __px_dep_headers_of ${type})
     endif()
     target_include_directories(${wrapper} SYSTEM INTERFACE
       "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
   endif()
 
+  set_property(GLOBAL APPEND PROPERTY __px_dep_names ${qualified})
   if(NOT TARGET ${qualified})
     add_library(${qualified} ALIAS ${wrapper})
   endif()
@@ -1238,6 +1290,9 @@ endfunction()
 # `px add`, before it writes the import: the dep in $ENV{__PX_PROBE_DEP}
 # ("<keyword>;<repo>;<tag>") configured after the project's own, for its targets.
 function(__px_probe_new_dep)
+  if(NOT "$ENV{__PX_PROBE_SYSTEM}" STREQUAL "" AND PROJECT_IS_TOP_LEVEL)
+    __px_probe_system(ON)
+  endif()
   if(NOT "$ENV{__PX_PROBE_DEP}" STREQUAL "" AND PROJECT_IS_TOP_LEVEL)
     set(dep "$ENV{__PX_PROBE_DEP}")
     list(GET dep 0 keyword)
@@ -1253,6 +1308,122 @@ endfunction()
 # those with one first; "alias <ns>::<name>" for its other names; "headers
 # <include dir>" for a dep without CMake. Then configure stops: the import has
 # no name yet.
+# px add --system: what find_package gets for each <package>[::<target>][@<min>],
+# in lines "<key> <value>", then stops. Each in a directory of its own, before
+# deps.cmake: imported targets are per directory, and one another package or
+# component brought would hide what this one needs. Only what isn't found so is
+# looked for again after deps.cmake (last), which may set where to look.
+function(__px_probe_system last)
+  set(specs "$ENV{__PX_PROBE_SYSTEM}")
+  set(dir "${CMAKE_BINARY_DIR}/px_probe")
+  set(index 0)
+  set(lines "")
+  set(missing OFF)
+  foreach(spec IN LISTS specs)
+    math(EXPR index "${index} + 1")
+    get_property(result GLOBAL PROPERTY __px_probe_${index})
+    if(NOT result MATCHES "\nfound ")
+      file(WRITE "${dir}/${index}/CMakeLists.txt" "__px_probe_package(${index} [[${spec}]])\n")
+      add_subdirectory("${dir}/${index}" "${dir}/${index}/build${last}")
+      get_property(result GLOBAL PROPERTY __px_probe_${index})
+    endif()
+    if(NOT result MATCHES "\nfound ")
+      set(missing ON)
+    endif()
+    string(APPEND lines "${result}")
+  endforeach()
+  file(REMOVE_RECURSE "${dir}")
+  if(missing AND NOT last)
+    return()
+  endif()
+  # The names find_package knows here, for a misspelt one.
+  set(dirs "")
+  cmake_path(CONVERT "$ENV{CMAKE_PREFIX_PATH}" TO_CMAKE_PATH_LIST environment)
+  foreach(prefix IN LISTS CMAKE_PREFIX_PATH environment CMAKE_SYSTEM_PREFIX_PATH)
+    list(APPEND dirs "${prefix}/lib*/cmake/*" "${prefix}/lib/*/cmake/*" "${prefix}/share/*" "${prefix}/share/cmake/*")
+  endforeach()
+  list(TRANSFORM dirs APPEND "/*[Cc]onfig.cmake")
+  file(GLOB files ${dirs} "${CMAKE_ROOT}/Modules/Find*.cmake")
+  foreach(dir IN LISTS CMAKE_MODULE_PATH)
+    file(GLOB more "${dir}/Find*.cmake")
+    list(APPEND files ${more})
+  endforeach()
+  foreach(file IN LISTS files)
+    cmake_path(GET file FILENAME name)
+    # <name>-config.cmake is found for any case of its name.
+    set(key known)
+    if(name MATCHES "-config\\.cmake$")
+      set(key any_case)
+    endif()
+    string(REGEX REPLACE "^Find(.+)\\.cmake$" "\\1" name "${name}")
+    string(REGEX REPLACE "(Config|-config)\\.cmake$" "" name "${name}")
+    string(APPEND lines "${key} ${name}\n")
+  endforeach()
+  file(WRITE "$ENV{__PX_PROBE_OUT}" "${lines}")
+  px_log_fatal("px add: packages listed")
+endfunction()
+
+
+# A component is named as its target (Qt6::Widgets), tried when the target
+# isn't there without.
+function(__px_probe_package index spec)
+  string(REGEX MATCH "^([^:@]+)(::([^@]+))?(@(.+))?$" match "${spec}")
+  set(package "${CMAKE_MATCH_1}")
+  set(target "${CMAKE_MATCH_3}")
+  set(min "${CMAKE_MATCH_5}")
+  set(lines "package ${package}\n")
+  set(dir "$CACHE{${package}_DIR}")
+  find_package(${package} ${min} QUIET)
+  set(found "${${package}_FOUND}")
+  set(components "")
+  get_property(targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+  if(target AND NOT "${package}::${target}" IN_LIST targets)
+    find_package(${package} ${min} QUIET COMPONENTS ${target})
+    if(${package}_FOUND AND TARGET ${package}::${target})
+      set(found ON)
+      string(APPEND lines "components ${target}\n")
+    endif()
+  endif()
+  if(found)
+    string(APPEND lines "found ${${package}_VERSION}\n")
+  elseif(${package}_NOT_FOUND_MESSAGE OR (NOT min AND ${package}_CONSIDERED_CONFIGS))
+    list(JOIN ${package}_CONSIDERED_CONFIGS ", " configs)
+    string(REGEX REPLACE "[ \t\r\n]+" " " reason "${${package}_NOT_FOUND_MESSAGE}")
+    string(APPEND lines "refused ${configs}: ${reason}\n")
+  elseif(min)
+    # There, but older than asked for. Find modules name it in several ways.
+    string(TOUPPER "${package}" upper)
+    foreach(var ${package}_CONSIDERED_VERSIONS ${package}_VERSION ${package}_VERSION_STRING ${upper}_VERSION ${upper}_VERSION_STRING)
+      if(${var})
+        set(versions ${${var}})
+        list(REMOVE_DUPLICATES versions)
+        list(JOIN versions ", " versions)
+        string(APPEND lines "other ${versions}\n")
+        break()
+      endif()
+    endforeach()
+  endif()
+  get_property(targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+  if(target AND TARGET ${package}::${target})
+    list(PREPEND targets ${package}::${target})
+    list(REMOVE_DUPLICATES targets)
+  endif()
+  foreach(name IN LISTS targets)
+    get_target_property(type ${name} TYPE)
+    if(NOT type STREQUAL "EXECUTABLE")
+      string(APPEND lines "target ${name}\n")
+    endif()
+  endforeach()
+  # As it was: another version's dir would be used by the lines before, here only.
+  if(dir)
+    set(${package}_DIR "${dir}" CACHE PATH "" FORCE)
+  else()
+    unset(${package}_DIR CACHE)
+  endif()
+  set_property(GLOBAL PROPERTY __px_probe_${index} "${lines}")
+endfunction()
+
+
 function(__px_probe_dep src out)
   if(NOT EXISTS "${src}/CMakeLists.txt")
     set(dir .)
@@ -1270,12 +1441,29 @@ function(__px_probe_dep src out)
   foreach(lib IN LISTS libs)
     list(APPEND names "${project}::${lib}" "${lib}::${lib}")
   endforeach()
+  # Also <namespace>::<target> with the namespaces its files name, for aliases
+  # made in a loop (MbedTLS::${target}).
   file(GLOB_RECURSE files "${src}/CMakeLists.txt" "${src}/*.cmake")
+  set(namespaces "")
   foreach(file IN LISTS files)
-    file(STRINGS "${file}" lines REGEX "::[^ ]+[ \t]+ALIAS")
+    file(STRINGS "${file}" lines REGEX "::[^ ]+[ \t]+ALIAS|NAMESPACE[ \t]")
     foreach(line IN LISTS lines)
       if(line MATCHES "([A-Za-z0-9_.+-]+::[A-Za-z0-9_.+-]+)[ \t]+ALIAS")
         list(APPEND names "${CMAKE_MATCH_1}")
+      elseif(line MATCHES "([A-Za-z0-9_.+-]+)::[^ ]*[ \t]+ALIAS")
+        list(APPEND namespaces "${CMAKE_MATCH_1}")
+      elseif(line MATCHES "NAMESPACE[ \t]+\"?([A-Za-z0-9_.+-]+)::")
+        list(APPEND namespaces "${CMAKE_MATCH_1}")
+      endif()
+    endforeach()
+  endforeach()
+  list(REMOVE_DUPLICATES namespaces)
+  foreach(namespace IN LISTS namespaces)
+    foreach(lib IN LISTS libs)
+      list(APPEND names "${namespace}::${lib}")
+      # absl::strings for absl_strings.
+      if(lib MATCHES "^${namespace}[_-](.+)$")
+        list(APPEND names "${namespace}::${CMAKE_MATCH_1}")
       endif()
     endforeach()
   endforeach()
@@ -1304,6 +1492,8 @@ function(__px_probe_dep src out)
       # The project() it is made in: googletest's repo has gtest and gmock.
       get_target_property(dir ${lib} SOURCE_DIR)
       get_directory_property(own DIRECTORY "${dir}" DEFINITION PROJECT_NAME)
+      # A name px_import_dependency takes: project("Mbed TLS").
+      string(REGEX REPLACE "[^A-Za-z0-9_.+-]" "" own "${own}")
       string(APPEND plain "target ${own}::${lib}\n")
     endif()
   endforeach()

@@ -4,6 +4,43 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.4
+
+Added:
+- `px add --system OpenSSL::SSL` declares an installed CMake package (the
+  system's, vcpkg's, Conan's) in `cmake/deps.cmake`, filling in `PACKAGE` and
+  `COMPONENTS`; several at once, `Qt6::Widgets@6.5` for a minimum version
+  (`docs/dependencies.md` "System packages").
+- `INSTALL_HEADERS` takes dirs or files: only those of a dependency's headers
+  are installed (`INSTALL_HEADERS Eigen unsupported`).
+
+Fixed:
+- Two executables of the same name, in dependencies or in one and the project,
+  stopped the build ("multiple rules generate"): the dependency's builds in its
+  own dir.
+- `px install` failed when a dependency installs files its build generates: they
+  are made first.
+- The man pages of dependencies (curl has 501) aren't installed, nor made for it.
+- A dependency whose package has another name, or that puts its library in two
+  export sets, needs no `PACKAGE` or `OPTIONS` to be installed (libpng).
+- `DEPS ZLIB`, for `ZLIB::ZLIB`, warns at configure and names it; it only failed
+  when linking.
+- The package of a library using a dependency with a version such as
+  `8.11.0-DEV` couldn't be found.
+- A dependency's `CPACK_*` cache settings changed the project's package.
+- `px add` offered names CMake doesn't take when the library's `project()` has
+  spaces, and missed aliases made in a loop.
+
+- Headers a dependency's headers include are installed whatever their extension
+  or dir (Eigen 5's `.inc`).
+- `px install` failed with dependencies that install their libraries from a
+  function of theirs (abseil).
+- `INSTALL_HEADERS` on a compiled library warns: the installed package lacks it.
+- Two `px_find_dependency` of one package that find different versions stop,
+  instead of using the first one's or the second's by turns.
+- After a failed `--fresh`, `px build` works again once the mistake is fixed.
+- `px add` knows `absl::strings`, whose target is `absl_strings`.
+
 ## 0.13.3
 
 Fixed:
