@@ -346,6 +346,14 @@ px add --system Qt6::Widgets@6.5             # 6.5 or newer
 The name is the one of CMake's `find_package`, with its upper and lower case. px looks for
 it with your preset, so it also sees vcpkg's and Conan's. It must be installed already.
 
+A package with components lists only those. To also see what else it defines, such as
+Qt's private libraries, use `--all`. By its name you can add it directly:
+
+```sh
+px add --system Qt6 --all
+px add --system Qt6::GuiPrivate              # in component Gui, which px writes
+```
+
 It writes a line like these, which you can also write by hand:
 
 ```cmake

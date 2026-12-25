@@ -1479,7 +1479,7 @@ def choose_target(found, aliases, repo, asked, how="--target with one of"):
     return found[select(f"{question}. Which one?", found)]
 
 
-def probe_packages(p, specs):
+def probe_packages(p, specs, every):
     """What find_package gets for each spec, in the project's preset
     (importer.cmake, __px_probe_system): [{key: [values]}], and the names of
     the packages it knows."""
@@ -1488,7 +1488,8 @@ def probe_packages(p, specs):
     out.unlink(missing_ok=True)
     seed(p.root, p.loader, p.setting)
     try:
-        run = quiet_configure(p, __PX_PROBE_SYSTEM=";".join(specs), __PX_PROBE_OUT=out.as_posix())
+        run = quiet_configure(p, __PX_PROBE_SYSTEM=";".join(specs), __PX_PROBE_ALL="1" if every else "",
+                              __PX_PROBE_OUT=out.as_posix())
         if not out.is_file():
             die_configure(p, run, "the project doesn't configure as it is (above): nothing changed")
         rows = [line.partition(" ")[::2] for line in out.read_text(encoding="utf-8").splitlines()]
@@ -1514,8 +1515,9 @@ def probe_packages(p, specs):
     return packages, sorted(set(known))
 
 
-def system_block(spec, info, known, asked):
-    """(name, the px_find_dependency call) for a package asked for."""
+def system_block(spec, info, known, asked, every):
+    """(name, its component if named otherwise, the px_find_dependency call)
+    for a package asked for. every: choose among all it defines."""
     package, _, version = spec.partition("@")
     package, _, target = package.partition("::")
     if "found" not in info:
@@ -1548,21 +1550,32 @@ def system_block(spec, info, known, asked):
     # that is a library named as it (Boost::boost).
     if "part" in info and (target or not any(t.lower() == f"{package}::{package}".lower() for t in named_)):
         named_ = info["part"] + [t for t in named_ if target and t not in info["part"]]
-    how = "name one, px add --system <library>"
+    # The rest it defines, and the component each is in: Qt6::GuiPrivate, in Gui.
+    within = dict(line.split(" ") for line in info.get("in", []))
+    rest = [t for t in dict.fromkeys([*within, *(own or targets)]) if "::" in t and t not in named_]
+    how = "name one, px add --system <library>" + (", or see them all with --all" if rest and not every else "")
+    if every:
+        named_, rest = named_ + sorted(rest), []
     if target:
         name = f"{package}::{target}"
         if name not in named_:
-            name = choose_target(named_, [], package, target, how)
+            name = choose_target(named_, rest, package, target, how)
+    elif every and not asked:
+        if not terminal():
+            die(f"{package} defines these: {how}\n" + "\n".join(f"  {t}" for t in named_))
+        name = named_[select(f"All that {package} defines. Which one?", named_)]
     else:
-        name = choose_target(named_, [], package, asked, how)
+        name = choose_target(named_, rest, package, asked, how)
     words = [name]
     if name.split("::")[0] != package:
         words += ["PACKAGE", package]
     if version:
         words += ["VERSION", version]
+    component = ""
     if name not in info.get("plain", []) and name.split("::")[0] == package:
-        words += ["COMPONENTS", name.split("::")[1]]
-    return name, f"px_find_dependency({' '.join(words)})\n"
+        component = name.split("::")[1] if name in info.get("part", []) else within.get(name, name.split("::")[1])
+        words += ["COMPONENTS", component]
+    return name, component, f"px_find_dependency({' '.join(words)})\n"
 
 
 def add_system(p, args):
@@ -1591,19 +1604,20 @@ def add_system(p, args):
     for spec in args.repo:
         new(spec.partition("@")[0])
     print(f"px: looking for {', '.join(args.repo)}", flush=True)
-    packages, known = probe_packages(p, args.repo)
+    packages, known = probe_packages(p, args.repo, args.all)
     added, more = {}, {}
     out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "")
     for spec, info in zip(args.repo, packages):
         package = spec.partition("@")[0]
-        if package in used and "found" in info and not args.target:
+        if package in used and "found" in info and not args.target and not args.all:
             left = [t for t in info.get("part", info.get("target", [])) if t.startswith(f"{package}::") and t.lower() not in declared]
             die(f"{package} is already in cmake/deps.cmake:{used[package]}"
                 + (f"; another of its libraries, by name: {', '.join(left)}" if left else ""))
-        name, block = system_block(spec, info, known, args.target)
+        name, component, block = system_block(spec, info, known, args.target, args.all)
         new(name)
         if name not in added:
-            added[name] = info["found"][0]
+            inside = f", in component {component}" if component not in ("", name.split("::")[1]) else ""
+            added[name] = (info["found"][0], inside)
             out += block
         if "part" in info and "::" not in package and not args.target:
             more[name] = info["part"]
@@ -1628,8 +1642,8 @@ def add_system(p, args):
             die_configure(p, was, "the project doesn't configure as it is (above): nothing changed")
         print(error, flush=True)  # before die's, on stderr
         die(f"can't use {', '.join(names)} (above); cmake/deps.cmake is as it was")
-    for name, version in added.items():
-        version = f" {version}" if version else ""
+    for name, (version, inside) in added.items():
+        version = (f" {version}" if version else "") + inside
         print(f"Added {name} to cmake/deps.cmake (found{version})")
         others = [t for t in more.get(name, []) if t != name]
         if others:
@@ -1656,6 +1670,8 @@ def cmd_add(p, args, rest):
         except EOFError:
             die("no answer; cmake/deps.cmake is as it was")
         return
+    if args.all:
+        die("--all is for --system")
     if len(args.repo) > 1:
         die("px add takes one repository at a time")
     keyword, value, url, version = dep_source(args.repo[0])
@@ -2321,6 +2337,8 @@ def parser():
     s.add_argument("--system", action="store_true",
                    help="installed CMake packages instead (the system's, vcpkg's, Conan's), not fetched: "
                         "OpenSSL::SSL, Qt6::Widgets@6.5 (at least)")
+    s.add_argument("--all", action="store_true",
+                   help="with --system: choose among all the package defines, internal ones too (Qt6::GuiPrivate)")
     s.add_argument("--target", help="which of its libraries (SDL3::SDL3), when it has several")
     s.add_argument("--include-dir", metavar="DIR", help="its include dir in the repo, when px can't tell")
     for name, what in (("link", "choose which targets use a dependency, or a library of the project"),

@@ -11,6 +11,9 @@ Added:
   that project's package is bundled, with the libraries needed
   (`docs/subprojects.md`). CMake stopped, "not in any export set".
 - Importing a px project's library needs no `INCLUDE_DIR`.
+- `px add --system Qt6::GuiPrivate`: a library that is in a component of another
+  name, which px finds and writes. `--all` lists all a package defines, not only
+  its components.
 
 Changed:
 - `px add --system Qt6` lists its components (`Qt6::Widgets`) instead of its
