@@ -151,6 +151,11 @@ them.
    the oldest version a project can declare while px is 0.x.
 3. Remove the `__px_compat_before` checks for versions that are no longer accepted.
 
+## Ideas for later
+
+- A library that is installed and uses one of a nested px project: CMake stops
+  ("not in any export set"), since a nested project has no install rules.
+
 ## Releasing
 
 1. Add the version's section to `CHANGELOG.md`: `## X.Y.Z`.

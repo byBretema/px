@@ -18,8 +18,13 @@ Fixed:
 - Two executables of the same name, in dependencies or in one and the project,
   stopped the build ("multiple rules generate"): the dependency's builds in its
   own dir.
-- `px install` failed when a dependency installs files its build generates (man
-  pages): they are made first.
+- `px install` failed when a dependency installs files its build generates: they
+  are made first.
+- The man pages of dependencies (curl has 501) aren't installed, nor made for it.
+- A dependency whose package has another name, or that puts its library in two
+  export sets, needs no `PACKAGE` or `OPTIONS` to be installed (libpng).
+- `DEPS ZLIB`, for `ZLIB::ZLIB`, warns at configure and names it; it only failed
+  when linking.
 - The package of a library using a dependency with a version such as
   `8.11.0-DEV` couldn't be found.
 - A dependency's `CPACK_*` cache settings changed the project's package.

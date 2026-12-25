@@ -103,6 +103,7 @@ A project with only executables gets no package even without `NO_PACKAGE`.
 
 ## Dependencies in the package
 
+- A dependency is installed with its own rules, without its man pages.
 - The package finds the dependencies it bundles before others on the system.
 - If the consumer already loaded another version of a compiled dependency,
   configure stops and names both versions.
