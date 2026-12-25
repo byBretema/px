@@ -1144,7 +1144,10 @@ def export_hint(p, run):
     cache = Path(p.active[1] or p.root / ".build" / p.preset) / "CMakeCache.txt"
     options = re.findall(r"^(\w*INSTALL\w*):BOOL=(?:OFF|FALSE|NO|0)$",
                          cache.read_text(encoding="utf-8", errors="replace") if cache.is_file() else "", re.M | re.I)
-    options = [o for o in options if not o.startswith(("PX_", "CMAKE_", "INSTALL_"))]
+    # The one named as the dep: fmt's FMT_INSTALL, zlib's ZLIB_INSTALL.
+    dep = re.search(r'includes target "([^"]*)" which requires target "([^"]*)"', text)
+    dep = "_".join(dep.groups()).lower().replace("-", "_") if dep else ""
+    options = [o for o in options if (key := re.sub(r"_?(ENABLE|INSTALL)_?", "", o).lower()) and key in dep]
     return ("\npx: an installed library needs the install rules of what it uses, off in this dependency. Any of:\n"
             f"  turn them on in cmake/deps.cmake, with its own option: OPTIONS {options[0] if options else '<name>_INSTALL'}=ON\n"
             "  in a SHARED library, PRIVATE_DEPS: px link <dependency> <library> --private\n"
@@ -1163,7 +1166,9 @@ def undone_if_killed():
     finally that puts the files back."""
     def end(number, _frame):
         sys.exit(128 + number)
-    names = [n for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
+    # Not one ignored already: nohup's.
+    names = [n for n in ("SIGTERM", "SIGHUP", "SIGBREAK")
+             if hasattr(signal, n) and signal.getsignal(getattr(signal, n)) != signal.SIG_IGN]
     before = {n: signal.signal(getattr(signal, n), end) for n in names}
     try:
         yield
@@ -1574,6 +1579,10 @@ def import_args(call):
     return words[0], url, call[1][at] if at < len(words) else None
 
 
+def same_repo(a, b):
+    return a.removesuffix(".git").lower() == b.removesuffix(".git").lower()
+
+
 def imported_deps(text):
     out = {}
     for call in cmake_calls(text):
@@ -1583,11 +1592,12 @@ def imported_deps(text):
         if not url or not tag:
             continue
         # The same repo again, for another of its libraries: one checkout.
-        dep = out.get(url)
+        key = url.removesuffix(".git").lower()
+        dep = out.get(key)
         if dep:
             dep.names.append(name)
         else:
-            dep = out[url] = Imported(name, url, tag[0].strip('"'), text.count("\n", 0, call[2]) + 1)
+            dep = out[key] = Imported(name, url, tag[0].strip('"'), text.count("\n", 0, call[2]) + 1)
         if "$" in name + url + tag[0]:
             dep.why = "its TAG or URL comes from a variable"
         elif call[4]:
@@ -1603,8 +1613,10 @@ def may_break(old, new, repo):
 
 def lock_line(lock, dep):
     """dep's line in cmake/deps.lock, split (name, URL@TAG, commit), or None."""
-    sources = {f"{base}@{dep.tag}" for base in (dep.url, dep.url.removesuffix(".git"))}
-    return next((words for words in map(str.split, lock.splitlines()) if len(words) == 3 and words[1] in sources), None)
+    for words in map(str.split, lock.splitlines()):
+        if len(words) == 3 and words[1].endswith(f"@{dep.tag}") and same_repo(words[1][:-len(dep.tag) - 1], dep.url):
+            return words
+    return None
 
 
 def find_update(dep, refs, lock):
@@ -1613,7 +1625,9 @@ def find_update(dep, refs, lock):
     tags, heads = refs
     if dep.tag in heads and dep.tag not in tags:
         line = lock_line(lock, dep)
-        if line and line[2] != heads[dep.tag]:
+        if not line:
+            dep.why = f"the commit of its branch, {dep.tag}, isn't in cmake/deps.lock (`px config` writes it)"
+        elif line[2] != heads[dep.tag]:
             dep.new, dep.commit = dep.tag, heads[dep.tag]
             dep.note = f"{line[2][:9]} -> {dep.commit[:9]}, may break"
         return
@@ -1638,7 +1652,7 @@ def update_rows(deps):
 
 def retagged(text, dep):
     """deps.cmake with dep.new as the TAG of each import of that repo."""
-    calls = [c for c in cmake_calls(text) if c[0] == "px_import_dependency" and c[1] and import_args(c)[1] == dep.url]
+    calls = [c for c in cmake_calls(text) if c[0] == "px_import_dependency" and c[1] and same_repo(import_args(c)[1], dep.url)]
     for call in reversed(calls):
         tag = import_args(call)[2]
         if tag:
@@ -1668,7 +1682,7 @@ def cmd_update(p, args, rest):
             dep = next(d for d in deps if name in d.names)
             if dep.why:
                 die(f"{name}: {dep.why}, change it by hand: cmake/deps.cmake:{dep.line}")
-            if version:
+            if version and version != dep.tag:
                 dep.new = dep_tag(dep.url, dep.repo, version, mirrors)
                 dep.new = "" if dep.new == dep.tag else dep.new
             else:
@@ -1676,7 +1690,7 @@ def cmd_update(p, args, rest):
                     find_update(dep, remote_refs(dep.url, mirrors), lock)
                 except Unreadable as e:
                     die(str(e))
-                if dep.why:
+                if dep.why and not version:
                     die(f"{name}: {dep.why}. Give the version: px update {asked}@<version>")
             if not dep.new:
                 print(f"{name}: already at {dep.tag}")

@@ -23,8 +23,10 @@ Changed:
 Fixed:
 - After changing a dependency's version, a build dir kept the old version's
   option defaults, so it could configure where a clean one failed (fmt 12
-  turned `FMT_INSTALL` off), or the reverse. They are dropped now, except the
-  ones you changed.
+  turned `FMT_INSTALL` off), or the reverse. The same after taking one of its
+  `OPTIONS` away. They are dropped now, except the ones you set. A build dir
+  configured with an earlier px keeps them once more: `px clean` it before
+  changing a version.
 - `px install` failed when a dependency installs a library the project doesn't
   use (zlib's static one, beside the shared). Such targets are built now.
 - When an installed library can't be exported because of a dependency without
@@ -32,7 +34,7 @@ Fixed:
 - `px link` and `px unlink` see dependencies in quotes and files starting with
   a BOM, and `px unlink` says when a target doesn't use the dependency or a
   variable holds it.
-- Closing the terminal or killing px during `px add`, `link`, `remove` or
+- Closing the terminal (Linux, macOS) or killing px during `px add`, `link`, `remove` or
   `update` puts the files back, as Ctrl+C did.
 - `px link` blamed the edit when the project was already broken. `px add` takes
   `github.com/org/repo`, names the repo's other libraries, and for a version

@@ -167,8 +167,9 @@ px update fmt glm
 ### When you change the version
 
 px drops the option values the old version left in the build directory, so you get the
-new version's defaults, the same as in a clean build directory. Options you changed
-yourself, with `-D` or in the cache, stay.
+new version's defaults, the same as in a clean build directory. It does the same when
+you change `OPTIONS`. Options you set yourself, with `-D`, in a preset or in the cache,
+stay.
 
 ## Naming a dependency
 

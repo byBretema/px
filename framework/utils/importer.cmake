@@ -39,6 +39,7 @@
 #-------------------------------------------------------------------------------
 
 include(FetchContent)
+include("${CMAKE_CURRENT_LIST_DIR}/dep_cache.cmake")
 find_package(Git REQUIRED)
 
 # Sources are shared across build dirs (PX_DEPS_DIR); build trees are not.
@@ -182,6 +183,7 @@ function(px_import_dependency qualified)
     set(testing_was "$CACHE{BUILD_TESTING}")
     set(testing_cached ON)
   endif()
+  get_cmake_property(cache_before CACHE_VARIABLES)
   __px_set_options(${ARG_OPTIONS})
 
   __px_sync_source(status ${qualified} ${ns} "${url}" "${ARG_TAG}" "${ARG_PATCH}" "${ARG_SUBMODULES}"
@@ -190,13 +192,18 @@ function(px_import_dependency qualified)
     string(APPEND status "  (patched)")
   endif()
   if(NOT configured)
-    __px_forget_dep_cache(${fetch_id} ${ARG_OPTIONS})
+    __px_dep_cache_stamp(cache_stamp ${fetch_id} ${ARG_OPTIONS})
+    __px_restore_dep_cache(${fetch_id} ${cache_stamp})
+    set(__px_dep_before_${fetch_id} "${cache_stamp};${cache_before}" CACHE INTERNAL "")
   endif()
 
   if(ARG_OPTIONS AND NOT EXISTS "${src}/CMakeLists.txt")
     px_log_warning("px_import_dependency(${qualified}): no CMakeLists.txt, OPTIONS are ignored (use DEFINES for macros)")
   endif()
   __px_build_dep(${qualified} ${fetch_id} "${src}" "${build_type}")
+  if(NOT configured)
+    __px_record_dep_cache(${fetch_id} ${cache_stamp} "${cache_before}")
+  endif()
   if(shared_cached)
     set(BUILD_SHARED_LIBS "${shared_was}" CACHE BOOL "Build shared libraries" FORCE)
   else()
@@ -875,93 +882,6 @@ endfunction()
 
 # EXCLUDE_FROM_ALL: deps build only when linked, and their install rules run
 # only when px_setup_export adds them.
-# Which sources the dep's build dir part was configured from: URL@TAG, patches
-# and commit, hashed.
-function(__px_dep_stamp out fetch_id)
-  file(SHA1 "${PX_DEPS_DIR}/${fetch_id}.stamp" hash)
-  set(${out} ${hash} PARENT_SCOPE)
-endfunction()
-
-
-# The cache entries a dep's own configure made (options, finds, checks), as
-# <name>=<hash of its value>. Another version of it must not see them: an
-# option's new default would lose to the cached old one, and this build dir
-# would differ from a clean one (fmt 12 turned FMT_INSTALL off). Not what
-# languages and px itself keep there, nor project()'s STATIC ones.
-function(__px_record_dep_cache fetch_id stamp before)
-  set(made "$CACHE{__px_dep_cache_${fetch_id}}")
-  if(made)
-    list(POP_FRONT made old_stamp)
-    if(NOT old_stamp STREQUAL stamp)
-      set(made "")
-    endif()
-  endif()
-  get_cmake_property(now CACHE_VARIABLES)
-  list(REMOVE_ITEM now ${before})
-  __px_filter_dep_cache(now)
-  foreach(var IN LISTS now)
-    string(SHA1 hash "$CACHE{${var}}")
-    list(APPEND made "${var}=${hash}")
-  endforeach()
-  set(__px_dep_cache_${fetch_id} "${stamp};${made}" CACHE INTERNAL "")
-  unset(__px_dep_before_${fetch_id} CACHE)
-endfunction()
-
-
-function(__px_filter_dep_cache list)
-  set(kept "")
-  foreach(var IN LISTS ${list})
-    get_property(type CACHE "${var}" PROPERTY TYPE)
-    if(NOT var MATCHES "^(CMAKE_|PX_|__px_|FETCHCONTENT_)" AND NOT type STREQUAL "STATIC")
-      list(APPEND kept "${var}")
-    endif()
-  endforeach()
-  set(${list} "${kept}" PARENT_SCOPE)
-endfunction()
-
-
-# Drops those entries when the dep's sources changed since, but one changed
-# meanwhile (ccmake, -D) and its OPTIONS (ARGN), set just before. After a
-# failed configure of other sources, all it had added.
-function(__px_forget_dep_cache fetch_id)
-  __px_dep_stamp(stamp ${fetch_id})
-  set(options "")
-  foreach(option IN LISTS ARGN)
-    string(REGEX REPLACE "=.*" "" option "${option}")
-    list(APPEND options "${option}")
-  endforeach()
-  set(made "$CACHE{__px_dep_cache_${fetch_id}}")
-  if(made)
-    list(POP_FRONT made old_stamp)
-    if(NOT old_stamp STREQUAL stamp)
-      foreach(entry IN LISTS made)
-        string(REGEX MATCH "^(.*)=(.*)$" entry "${entry}")
-        set(var "${CMAKE_MATCH_1}")
-        set(was "${CMAKE_MATCH_2}")
-        string(SHA1 hash "$CACHE{${var}}")
-        if(hash STREQUAL was AND NOT var IN_LIST options)
-          unset(${var} CACHE)
-        endif()
-      endforeach()
-      unset(__px_dep_cache_${fetch_id} CACHE)
-    endif()
-  endif()
-  set(before "$CACHE{__px_dep_before_${fetch_id}}")
-  if(before)
-    list(POP_FRONT before old_stamp)
-    if(NOT old_stamp STREQUAL stamp)
-      get_cmake_property(now CACHE_VARIABLES)
-      list(REMOVE_ITEM now ${before} ${options})
-      __px_filter_dep_cache(now)
-      foreach(var IN LISTS now)
-        unset(${var} CACHE)
-      endforeach()
-    endif()
-    unset(__px_dep_before_${fetch_id} CACHE)
-  endif()
-endfunction()
-
-
 function(__px_build_dep qualified fetch_id src build_type)
   string(TOUPPER "${fetch_id}" upper_id)
   set(FETCHCONTENT_SOURCE_DIR_${upper_id} "${src}")
@@ -1010,16 +930,12 @@ function(__px_build_dep qualified fetch_id src build_type)
   else()
     __px_log_level_to(ERROR)
   endif()
-  # Kept in the cache if its configure fails, for the next one.
-  __px_dep_stamp(stamp ${fetch_id})
-  set(__px_dep_before_${fetch_id} "${stamp};${cached}" CACHE INTERNAL "")
   FetchContent_MakeAvailable(${fetch_id})
   __px_log_level_restore()
   __px_quiet_dep("${${fetch_id}_SOURCE_DIR}")
 
   __px_guard_cache(${qualified})
   __px_guard_launchers(${qualified})
-  __px_record_dep_cache(${fetch_id} "${stamp}" "${cached}")
   set(${fetch_id}_BINARY_DIR "${${fetch_id}_BINARY_DIR}" PARENT_SCOPE)
 endfunction()
 

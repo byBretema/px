@@ -109,7 +109,7 @@ string(REGEX REPLACE "if\\(ON\\).*" "" plain "${deps}")
 file(WRITE "${src}/cmake/deps.cmake" "${deps}")
 
 # The list alone, nothing changed.
-px(1 "major2::major isn't listed, it's in an if.*1 up to date There are updates: safe::safe, safe::extra_safe v1.9.0 -> v1.10.0 major::major 1.0 -> 2.0 may break broken::broken 1.0 -> 1.1 px update" update)
+px(1 "branch::branch isn't listed, the commit of its branch, trunk, isn't in cmake/deps.lock.*major2::major isn't listed, it's in an if.*There are updates: safe::safe, safe::extra_safe v1.9.0 -> v1.10.0 major::major 1.0 -> 2.0 may break broken::broken 1.0 -> 1.1 px update" update)
 expect_deps("${deps}")
 file(WRITE "${src}/cmake/deps.cmake" "${plain}")
 set(deps "${plain}")

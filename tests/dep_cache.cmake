@@ -1,0 +1,105 @@
+# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P dep_cache.cmake
+# After a dep's version, or its OPTIONS, change, a used build dir configures as
+# a clean one: the option defaults the old one left don't stay. What the user
+# or the project set does, also after a configure that failed.
+cmake_minimum_required(VERSION 3.28)
+file(REMOVE_RECURSE "${WORK}")
+find_program(GIT git REQUIRED)
+set(dep "${WORK}/dep")
+function(git)
+  execute_process(COMMAND "${GIT}" -c user.name=px -c user.email=px@localhost ${ARGN}
+    WORKING_DIRECTORY "${dep}" COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
+endfunction()
+file(MAKE_DIRECTORY "${dep}")
+git(init -q)
+function(release tag default more)
+  file(WRITE "${dep}/CMakeLists.txt" "cmake_minimum_required(VERSION 3.28)
+project(dep LANGUAGES CXX)
+option(DEP_OPT \"\" ${default})
+option(DEP_KEPT \"\" ON)
+set(DEP_LIST \"a;b\" CACHE STRING \"a list\")
+set(DEP_CHECK \"${tag}\" CACHE INTERNAL \"\")
+${more}
+message(NOTICE \"dep ${tag}\")
+add_library(dep INTERFACE)
+target_include_directories(dep INTERFACE \"\${CMAKE_CURRENT_SOURCE_DIR}\")
+")
+  git(add -A)
+  git(commit -qm ${tag})
+  git(tag ${tag})
+endfunction()
+release(1.0 ON "")
+release(2.0 OFF "")
+release(2.1 OFF "option(DEP_FIX \"\" OFF)\nif(NOT DEP_FIX)\n  message(FATAL_ERROR \"needs DEP_FIX\")\nendif()")
+release(3.0 ON "")
+
+set(src "${WORK}/project")
+file(COPY "${TEMPLATE}/" DESTINATION "${src}")
+file(WRITE "${src}/projects/CMakeLists.txt" "")
+file(READ "${src}/CMakeLists.txt" root)
+
+# configure(<rc> <TAG> <build dir> [OPTIONS ...] [BEFORE <deps.cmake code>] [ARGS ...])
+function(configure expected tag build)
+  cmake_parse_arguments(ARG "" "BEFORE" "OPTIONS;ARGS" ${ARGN})
+  file(WRITE "${src}/cmake/deps.cmake" "${ARG_BEFORE}
+px_import_dependency(dep::dep REPOSITORY \"file://${dep}\" TAG ${tag} OPTIONS ${ARG_OPTIONS})\n")
+  execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/${build}" -G Ninja -D CMAKE_BUILD_TYPE=Debug
+      -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${WORK}/deps" -D PX_DEPS_LOCK= ${ARG_ARGS}
+    OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+  if((expected EQUAL 0 AND rc) OR (NOT expected EQUAL 0 AND NOT rc))
+    message(FATAL_ERROR "${tag} in ${build}: exit ${rc}, expected ${expected}:\n${out}")
+  endif()
+endfunction()
+
+# expect(<build dir> <what> <name>=<value>...); <name>= alone: not in the cache.
+function(expect build what)
+  load_cache("${WORK}/${build}" READ_WITH_PREFIX got_ DEP_OPT DEP_KEPT DEP_FIX DEP_CHECK APP_FEATURE MY_FLAG)
+  foreach(entry IN LISTS ARGN)
+    string(REGEX MATCH "^([^=]+)=(.*)$" entry "${entry}")
+    if(NOT "${got_${CMAKE_MATCH_1}}" STREQUAL "${CMAKE_MATCH_2}")
+      message(SEND_ERROR "${what}: ${CMAKE_MATCH_1} is '${got_${CMAKE_MATCH_1}}', expected '${CMAKE_MATCH_2}'")
+    endif()
+  endforeach()
+endfunction()
+
+configure(0 1.0 a)
+file(STRINGS "${WORK}/a/CMakeCache.txt" first)
+configure(0 1.0 a)
+file(STRINGS "${WORK}/a/CMakeCache.txt" again)
+if(NOT first STREQUAL again)
+  message(SEND_ERROR "configuring again changes the cache")
+endif()
+expect(a "same version" DEP_OPT=ON DEP_CHECK=1.0)
+configure(0 2.0 a)
+expect(a "new version" DEP_OPT=OFF DEP_KEPT=ON DEP_CHECK=2.0)
+
+# Given with the change, the same as the old default.
+configure(0 1.0 b ARGS -D DEP_KEPT=OFF)
+configure(0 2.0 b ARGS -D DEP_OPT=ON)
+expect(b "-D with the change" DEP_OPT=ON DEP_KEPT=OFF)
+configure(0 2.0 b)
+configure(0 3.0 b)
+expect(b "-D, versions later" DEP_OPT=ON DEP_KEPT=OFF)
+configure(0 1.0 c)
+configure(0 2.0 c BEFORE "set(DEP_OPT ON CACHE BOOL \"\")")
+expect(c "set() above the import" DEP_OPT=ON)
+
+# OPTIONS taken away.
+configure(0 1.0 d OPTIONS DEP_OPT=OFF)
+expect(d "OPTIONS" DEP_OPT=OFF)
+configure(0 1.0 d)
+expect(d "OPTIONS taken away" DEP_OPT=ON)
+
+# One that fails: its entries go, not the project's or the user's.
+configure(0 1.0 e)
+configure(1 2.1 e)
+file(WRITE "${src}/CMakeLists.txt" "${root}\noption(APP_FEATURE \"\" ON)\n")
+configure(0 1.0 e ARGS -D APP_FEATURE=OFF -D MY_FLAG=hello)
+expect(e "back from a failed one" DEP_OPT=ON DEP_FIX= APP_FEATURE=OFF MY_FLAG=hello)
+configure(1 2.1 e)
+configure(1 2.1 e)
+configure(0 2.1 e OPTIONS DEP_FIX=ON)
+expect(e "fixed" DEP_OPT=OFF DEP_FIX=ON)
+configure(0 3.0 e)
+expect(e "after a fixed one" DEP_OPT=ON DEP_FIX= APP_FEATURE=OFF MY_FLAG=hello)
+message(STATUS "a dep's cache entries: gone with its version")
