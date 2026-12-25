@@ -54,7 +54,7 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 ## Linking
 
 A target sees only what it lists. Nothing reaches it by accident.
-[`px link`](dependencies.md#px-link) edits these lists for you.
+[`px link`](dependencies.md#px-link-and-px-unlink) edits these lists for you.
 
 - `DEPS` is what the target uses. On a library, put here what its public headers
   use, because the library's users get it too.

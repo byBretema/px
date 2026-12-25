@@ -971,8 +971,7 @@ def link_deps(root, targets):
     """What a target can list in DEPS: cmake/deps.cmake's names, then the
     project's own libs."""
     deps = root / "cmake/deps.cmake"
-    names = [args[0][0].strip('"') for command, args, *_ in cmake_calls(read_text(deps) if deps.is_file() else "")
-             if command in ("px_import_dependency", "px_find_dependency", "px_import_prebuilt") and args]
+    names = [n for n in map(declares, cmake_calls(read_text(deps) if deps.is_file() else "")) if n]
     project = next((args[0][0] for command, args, *_ in cmake_calls(read_text(root / "CMakeLists.txt"))
                     if command == "project" and args), "")
     own = [f"{project}::{t.name}" for t in targets.values() if t.kind in ("SHARED", "STATIC", "HEADER_ONLY")]
@@ -1006,8 +1005,9 @@ def terminal():
     return sys.stdin.isatty() and sys.stdout.isatty()
 
 
-def yes(question):
-    return input(f"px: {question} [Y/n] ").strip().lower() in ("", "y", "yes")
+def yes(question, default=True):
+    answer = input(f"px: {question} {'[Y/n]' if default else '[y/N]'} ").strip().lower()
+    return answer in ("y", "yes") if answer else default
 
 
 def keys():
@@ -1040,13 +1040,18 @@ def select(question, rows, marked=None):
     chosen = set(marked or ())
     if os.environ.get("TERM") == "dumb":  # no cursor to move
         print(f"px: {question}")
-        for i, row in enumerate(rows):
-            print(f"  {i + 1}. {('[x] ' if i in chosen else '[ ] ') if many else ''}{row}")
         while True:
-            answer = input("Numbers, Enter to leave it as it is> " if many else "Number> ").split()
-            if all(a.isdigit() and 1 <= int(a) <= len(rows) for a in answer) and (many or len(answer) == 1):
-                picked = {int(a) - 1 for a in answer}
-                return (picked or chosen) if many else picked.pop()
+            for i, row in enumerate(rows):
+                print(f"  {i + 1}. {('[x] ' if i in chosen else '[ ] ') if many else ''}{row}")
+            answer = input("Numbers to mark or unmark, Enter to accept> " if many else "Number> ").split()
+            if many and not answer:
+                return chosen
+            if not all(a.isdigit() and 1 <= int(a) <= len(rows) for a in answer) or not (many or len(answer) == 1):
+                print(f"px: 1 to {len(rows)}" + (", several with spaces between" if many else ""))
+            elif many:
+                chosen ^= {int(a) - 1 for a in answer}
+            else:
+                return int(answer[0]) - 1
 
     if sys.platform == "win32":
         os.system("")  # turns on the console's escape sequences
@@ -1105,16 +1110,11 @@ def die_configure(run, what):
 
 def choose_links(dep, targets, private=False):
     """Asks which targets use dep: {target: keyword, "" to remove it}."""
-    editable = [t for t in targets if not t.why]
-    for t in targets:
-        if t.why:
-            print(f"px: {t.name} isn't listed, {t.why}: edit {t.where} by hand")
+    editable = editable_of(targets)
     if not editable:
         return {}
     linked = [t.linked(dep) for t in editable]
-    width = max(len(t.name) for t in editable)
-    chosen = select(f"Who uses {dep}?", [f"{t.name:{width}}  {t.label}" for t in editable],
-                    [i for i, k in enumerate(linked) if k])
+    chosen = select(f"Who uses {dep}?", target_rows(editable), [i for i, k in enumerate(linked) if k])
     changes = {}
     for i, t in enumerate(editable):
         if linked[i] and i not in chosen:
@@ -1128,79 +1128,227 @@ def choose_links(dep, targets, private=False):
     return changes
 
 
-def apply_links(p, dep, changes):
-    """Edits the targets' CMakeLists.txt, and puts them back if the project no
-    longer configures."""
-    files = {t.file: t.file.read_bytes() for t in changes}
+def editable_of(targets):
+    """The ones px can edit; the others said."""
+    for t in targets:
+        if t.why:
+            print(f"px: {t.name} isn't listed, {t.why}: edit {t.where} by hand")
+    return [t for t in targets if not t.why]
+
+
+def target_rows(targets):
+    width = max((len(t.name) for t in targets), default=0)
+    return [f"{t.name:{width}}  {t.label}" for t in targets]
+
+
+def dep_rows(names, own, targets):
+    width = max(map(len, names))
+    rows = []
+    for name in names:
+        users = [t.name for t in targets.values() if t.linked(name)]
+        rows.append(f"{name:{width}}  {'used by ' + ', '.join(users) if users else 'not used'}"
+                    + ("  (this project's)" if name in own else ""))
+    return rows
+
+
+def show_choices(title, rows, *commands):
+    """What a menu would ask, where nobody can answer (CI, a pipe): the
+    choices, and the commands to give them in. Not a success: nothing's done."""
+    print("\n".join([title, *(f"  {row}" for row in rows), "", *commands]), flush=True)
+    sys.exit(1)
+
+
+def apply_edits(p, edits):
+    """Writes {file: text}, and puts the files back if the project no longer
+    configures. False if there was nothing to change."""
+    before = {f: f.read_bytes() for f in edits}
+    edits = {f: text for f, text in edits.items() if text != read_text(f)}
+    if not edits:
+        print("px: nothing to change")
+        return False
+    lock = p.root / "cmake/deps.lock"
+    if lock.is_file():  # configure rewrites it
+        before[lock] = lock.read_bytes()
     done = False
     try:
-        for t, keyword in changes.items():
-            text = read_text(t.file)
-            new = t.edited(text, dep, keyword)
-            if new != text:
-                write_text(t.file, new)
-        if all(f.read_bytes() == was for f, was in files.items()):
-            print("px: nothing to change")
-            done = True
-            return
+        for f, text in edits.items():
+            write_text(f, text)
         seed(p.root, p.loader, p.setting)
         run = quiet_configure(p)
         if run.returncode:
-            die_configure(run, "the project doesn't configure with it (above); its CMakeLists.txt files are as they were")
+            die_configure(run, "the project doesn't configure like that (above); its files are as they were")
         done = True
     finally:
         if not done:
-            for f, was in files.items():
+            for f, was in before.items():
                 f.write_bytes(was)
+    return True
+
+
+def link_edits(dep, changes):
+    """{file: text} with each target's dep under its keyword, or removed ("")."""
+    edits = {}
     for t, keyword in changes.items():
-        print(f"{t.name}: {keyword + ' ' + dep if keyword else dep + ' removed'}  ({t.where})")
+        edits[t.file] = t.edited(edits.get(t.file) or read_text(t.file), dep, keyword)
+    return edits
+
+
+def apply_links(p, dep, changes):
+    if apply_edits(p, link_edits(dep, changes)):
+        for t, keyword in changes.items():
+            print(f"{t.name}: {keyword + ' ' + dep if keyword else dep + ' removed'}  ({t.where})")
+
+
+def mentions(root, dep, edits=None):
+    """Where the project's CMake files name dep (<file>:<line>), but its
+    declaration: a target_link_libraries() by hand, a call px doesn't edit.
+    edits: {file: text}, in place of what's on disk."""
+    word = re.compile(rf"(?<![\w:.+-]){re.escape(dep)}(?![\w:.+-])")
+    files = [root / "CMakeLists.txt", *sorted((root / "cmake").glob("*.cmake")),
+             *(f for top in ("projects", "tests") for f in sorted((root / top).rglob("CMakeLists.txt")))]
+    out = []
+    for file in files:
+        if file == root / "cmake/deps.cmake" or not file.is_file():
+            continue
+        text = (edits or {}).get(file) or read_text(file)
+        out += [f"{file.relative_to(root).as_posix()}:" + str(text.count("\n", 0, at) + 1)
+                for _, args, *_ in cmake_calls(text) for value, at, _ in args if word.search(value)]
+    return out
+
+
+def undeclared(root, dep):
+    """cmake/deps.cmake without dep: its call, and the comment right above."""
+    file = root / "cmake/deps.cmake"
+    text = read_text(file)
+    while True:
+        call = next((c for c in cmake_calls(text) if declares(c) == dep), None)
+        if not call:
+            return text
+        _, _, start, end, nested = call
+        start = re.search(r"\w+\s*\(\Z", text[:start]).start()
+        if nested:
+            die(f"{dep} is declared in an if(), a loop or a function: remove it by hand, "
+                f"cmake/deps.cmake:{text.count(chr(10), 0, start) + 1}")
+        start = text.rfind("\n", 0, start) + 1
+        end = re.compile(r"\)[^\n]*\n?").match(text, end).end()
+        above = re.search(r"(?:^[ \t]*#[^\n]*\n)+\Z", text[:start], re.M)
+        # The file's own header stays.
+        if above and above.start() > 0:
+            start = above.start()
+        head, tail = text[:start], text[end:]
+        # The blank line that set it apart.
+        if head.endswith("\n\n") and (not tail or tail.startswith("\n")):
+            head = head[:-1]
+        text = head + tail
+
+
+def declares(call):
+    """The dependency a cmake/deps.cmake call declares, or None."""
+    command, args, *_ = call
+    if command in ("px_import_dependency", "px_find_dependency", "px_import_prebuilt") and args:
+        return args[0][0].strip('"')
+    return None
+
+
+def unused(p, dep, menu):
+    """After a target stopped using dep: with no user left, offers to remove
+    its declaration, or says how when the targets were given, not chosen."""
+    if mentions(p.root, dep):
+        return
+    if menu and yes(f"Nobody uses {dep} now. Remove it from cmake/deps.cmake too?", False):
+        if apply_edits(p, {p.root / "cmake/deps.cmake": undeclared(p.root, dep)}):
+            print(f"Removed {dep} from cmake/deps.cmake")
+    else:
+        print(f"Nobody uses {dep} now: `px remove {dep}` removes it from cmake/deps.cmake")
 
 
 def cmd_link(p, args, rest):
+    """px link and px unlink: dep in or out of targets' DEPS, both asked for
+    when not given."""
+    add = args.command == "link"
     targets = link_targets(p.root)
     deps, own = link_deps(p.root, targets)
     names = [*deps, *own]
+    usage = "px link <dependency> <target>...", "px unlink <dependency> <target>..."
     if not names:
         die("no dependency to link: `px add <org>/<repo>` declares one, `px new <name> --lib` makes a library")
     if not targets:
         die("no target to link it to: `px new <name>` makes one")
-    if not (args.dep and args.targets) and not terminal():
-        die("without a terminal: px link <dependency> <target>...")
-    if args.remove and not args.targets:
-        die("--remove needs the targets: px link <dependency> <target>... --remove (or unmark them in `px link`)")
 
     if args.dep:
         dep = named(args.dep, names, "dependency")
     else:
-        rows = []
-        width = max(map(len, names))
-        for name in names:
-            users = [t.name for t in targets.values() if t.linked(name)]
-            rows.append(f"{name:{width}}  {'used by ' + ', '.join(users) if users else 'not used'}"
-                        + ("  (this project's)" if name in own else ""))
+        if not add:
+            names = [n for n in names if any(t.linked(n) for t in targets.values())]
+            if not names:
+                die("no target uses a dependency")
+        rows = dep_rows(names, own, targets)
+        if not terminal():
+            show_choices("Dependencies:", rows, *usage)
         dep = names[select("Which dependency?", rows)]
     itself = dep.split("::")[-1] if dep in own else None
     others = [t for t in targets.values() if t.name != itself]
+    users = [t for t in others if t.linked(dep)]
+    if not others:
+        die(f"no other target to link {dep} to")
 
-    if not args.targets:
-        if not others:
-            die(f"no other target to link {dep} to")
-        changes = choose_links(dep, others, args.private)
-        if not changes:
-            print("px: nothing to change")
-            return
-    else:
+    if args.targets:
         changes = {}
         for asked in args.targets:
             t = targets[named(asked, [t.name for t in others], "target")]
-            keyword = "" if args.remove else t.keyword(args.private)
+            keyword = t.keyword(args.private) if add else ""
             if t.why:
                 die(f"{t.name}: {t.why}, edit {t.where} by hand: {keyword or 'remove'} {dep}")
             # Listed already: left where it is, unless --private asks to move it.
-            if keyword and not args.private:
+            if add and not args.private:
                 keyword = t.linked(dep) or keyword
             changes[t] = keyword
+    elif not terminal():
+        rows = [row + ("  (uses it)" if t in users else "") for t, row in zip(others, target_rows(others))]
+        show_choices(f"{dep} can be used by:", rows, *(u.replace("<dependency>", dep) for u in usage))
+    elif add:
+        changes = choose_links(dep, others, args.private)
+    else:
+        users = editable_of(users)
+        if not users:
+            die(f"no target to remove {dep} from")
+        chosen = select(f"Who stops using {dep}?", target_rows(users), [])
+        changes = {t: "" for i, t in enumerate(users) if i in chosen}
+    removed = any(not keyword and t in users for t, keyword in changes.items())
     apply_links(p, dep, changes)
+    if removed and dep in deps:
+        unused(p, dep, menu=not args.targets)
+
+
+def cmd_remove(p, args, rest):
+    targets = link_targets(p.root)
+    deps, own = link_deps(p.root, targets)
+    if not deps:
+        die("no dependency in cmake/deps.cmake")
+    if args.dep:
+        mine = next((n for n in own if args.dep in (n, n.split("::")[-1])), None)
+        if mine and args.dep not in [n for d in deps for n in (d, d.split("::")[-1])]:
+            die(f"{mine} is a library of this project, not a dependency: `px unlink {mine}` takes it out of a target")
+        dep = named(args.dep, deps, "dependency")
+    else:
+        rows = dep_rows(deps, own, targets)
+        if not terminal():
+            show_choices("Dependencies:", rows, "px remove <dependency>")
+        dep = deps[select("Which dependency?", rows)]
+    users = [t for t in targets.values() if t.linked(dep)]
+    edits = link_edits(dep, {t: "" for t in users if not t.why})
+    left = mentions(p.root, dep, edits)
+    if left:
+        die(f"{dep} is also used where px doesn't edit, remove it there first: {', '.join(left)}")
+    edits[p.root / "cmake/deps.cmake"] = undeclared(p.root, dep)
+    names = ", ".join(t.name for t in users)
+    question = (f"{dep} is used by {names}. Remove it from them and from cmake/deps.cmake?" if users
+                else f"Remove {dep} from cmake/deps.cmake?")
+    if terminal() and not yes(question, False):
+        print("px: nothing changed")
+        return
+    if apply_edits(p, edits):
+        print(f"Removed {dep} from cmake/deps.cmake" + (f" and from {names}: their code may still include it" if users else ""))
 
 
 def choose_target(found, aliases, repo, asked):
@@ -1695,15 +1843,17 @@ def parser():
     s.add_argument("repo", metavar="<repo>[@<version>]", help="the latest release without a version")
     s.add_argument("--target", help="which of its libraries (SDL3::SDL3), when it has several")
     s.add_argument("--include-dir", metavar="DIR", help="its include dir in the repo, when px can't tell")
-    s = add("link", cmd_link, "choose which targets use a dependency, or a library of the project: "
-            "px link [<dependency> [<targets>]]", [preset])
+    for name, what in (("link", "choose which targets use a dependency, or a library of the project"),
+                       ("unlink", "choose which targets stop using it")):
+        s = add(name, cmd_link, f"{what}: px {name} [<dependency> [<targets>]]", [preset])
+        s.add_argument("dep", nargs="?", metavar="<dependency>", help="fmt or fmt::fmt; asked without it")
+        s.add_argument("targets", nargs="*", metavar="<target>",
+                       help="as px list shows them, `tests` for the one-file tests; asked without any")
+        if name == "link":
+            s.add_argument("--private", action="store_true",
+                           help="PRIVATE_DEPS in shared and static libraries: only their .cpp files use it")
+    s = add("remove", cmd_remove, "remove a dependency from cmake/deps.cmake and from the targets using it", [preset])
     s.add_argument("dep", nargs="?", metavar="<dependency>", help="fmt or fmt::fmt; asked without it")
-    s.add_argument("targets", nargs="*", metavar="<target>",
-                   help="as px list shows them, `tests` for the one-file tests; asked without any")
-    how = s.add_mutually_exclusive_group()
-    how.add_argument("--private", action="store_true",
-                     help="PRIVATE_DEPS in shared and static libraries: only their .cpp files use it")
-    how.add_argument("--remove", action="store_true", help="the targets stop using it")
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     add("build", cmd_build, "build the given targets, or all: px build [<targets>] [-- <build tool args>]",

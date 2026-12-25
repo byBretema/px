@@ -9,8 +9,11 @@ for its own minor and, from 0.10, the one before it.
 Added:
 - `px link` chooses which targets use a dependency, or one of the project's
   own libraries, and edits their `DEPS`: it asks for both, or takes them,
-  `px link fmt app util` (`--private`, `--remove`; `docs/dependencies.md`
-  "px link"). `px add` asks for the targets too, on a terminal.
+  `px link fmt app util` (`--private` for `PRIVATE_DEPS`). `px unlink` is its
+  opposite (`docs/dependencies.md` "px link and px unlink"). `px add` asks
+  for the targets too, on a terminal.
+- `px remove <dependency>` removes one from `cmake/deps.cmake` and from the
+  targets using it.
 
 Changed:
 - `px add`'s list of libraries is chosen with the arrows, not by number.

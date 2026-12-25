@@ -63,7 +63,7 @@ name. Without a terminal, as in CI, it doesn't ask: it fails and lists the names
 After adding it, `px add` asks which targets use the library, as `px link` does. Press
 Enter with nothing marked to leave that for later.
 
-## px link
+## px link and px unlink
 
 `px link` chooses which targets use a dependency. It asks for the dependency and then for
 the targets: arrows to move, Space to mark, Enter to accept.
@@ -79,23 +79,40 @@ px: Who uses fmt::fmt? (Space marks, Enter)
   [ ] tests  each one-file test
 ```
 
-Unmarking a target removes the dependency from it. With arguments, it doesn't ask:
+Unmarking a target removes the dependency from it. `px unlink` asks only about the
+targets that use it. With arguments, neither asks:
 
 ```sh
 px link fmt                     # asks only for the targets
 px link fmt app util            # adds it to both
 px link fmt util --private      # in PRIVATE_DEPS: only its .cpp files use it
-px link fmt app --remove
+px unlink fmt app
 px link util app                # one of your own libraries
 ```
 
-- It edits `DEPS` in the target's `CMakeLists.txt` and leaves the rest as it is. In a
-  shared or static library, it asks whether it goes in `DEPS` or `PRIVATE_DEPS`
+- They edit `DEPS` in the target's `CMakeLists.txt` and leave the rest as it is. In a
+  shared or static library, `px link` asks whether it goes in `DEPS` or `PRIVATE_DEPS`
   ([Linking](targets.md#linking)). With arguments, it is `DEPS` without `--private`.
 - `tests` is the `px_make_tests()` of `tests/`: its one-file tests share their `DEPS`.
-- It checks that the project still configures. If it doesn't, the files stay as they were.
-- It doesn't edit a target made inside an `if()`, a loop or a function. It tells you
+- They check that the project still configures. If it doesn't, the files stay as they were.
+- They don't edit a target made inside an `if()`, a loop or a function. They tell you
   which line to change.
+- When nobody uses the dependency any more, the menus offer to remove it from
+  `cmake/deps.cmake` too. With arguments, px only tells you.
+- Without a terminal, as in CI, they don't ask: they fail and list the choices.
+
+## px remove
+
+```sh
+px remove fmt
+```
+
+The opposite of `px add`: it removes the dependency from `cmake/deps.cmake` and from every
+target that uses it, after asking. Without a name, it asks which one. Without a terminal,
+it doesn't ask.
+
+If something else names it, such as a `target_link_libraries()` of yours, px changes
+nothing and lists those lines. The `#include` lines in your code are yours to remove.
 
 ## Keywords of px_import_dependency
 
