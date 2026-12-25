@@ -726,7 +726,7 @@ foreach(case_regex
     "system_missing|nopkg[ \n]+not[ \n]+found\\.[ \n]+Install[ \n]+it"
     "system_optional|Not[ \n]+found,[ \n]+OPTIONAL[ \n]+->[ \n]+nopkg::x"
     "system_too_old|sysdep[ \n]+2\\.0\\+[ \n]+\\(alpha\\)[ \n]+not[ \n]+found\\.[ \n]+Found[ \n]+only[ \n]+1\\.4"
-    "system_no_target|has[ \n]+no[ \n]+sysdep::gamma;[ \n]+its[ \n]+sysdep::[ \n]+targets:[ \n]+sysdep::alpha"
+    "system_no_target|has[ \n]+no[ \n]+sysdep::gamma\\.[ \n]+Its[ \n]+sysdep::[ \n]+targets:[ \n]+sysdep::alpha"
     "legacy_interface|badlib[ \n]+\\(legacy[ \n]+legacy_bad[ \n]+INSTALL,[ \n]+[^)]*api_misuse/CMakeLists\\.txt:[0-9]+\\)[ \n]+is[ \n]+installed[ \n]+with[ \n]+include[ \n]+dirs[ \n]+in[ \n]+the[ \n]+source[ \n]+or[ \n]+build[ \n]+tree:[ \n]+[^\n]*legacy_bad/include\\."
     "legacy_not_installed|okl[ \n]+\\(legacy[ \n]+legacy_ok,[ \n]+[^)]*\\)[ \n]+isn't[ \n]+installed,[ \n]+but[ \n]+installed[ \n]+targets[ \n]+need[ \n]+it:[ \n]+px_add_legacy\\(legacy_ok[ \n]+INSTALL\\)"
     "legacy_unknown|px_add_legacy\\(legacy_ok\\):[ \n]+unknown[ \n]+arguments[ \n]+'INSTAL'"

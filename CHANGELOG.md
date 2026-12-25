@@ -4,6 +4,30 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.6
+
+Added:
+- `OPTIONS` a dependency never reads are warned, with those of its options that
+  look like it (`GLM_INSTALL`: did you mean `GLM_BUILD_INSTALL`?).
+- `px_find_dependency` and `px add --system` take packages whose target has no
+  `::` (`px add --system glfw3`: `glfw`).
+- `px link`, `unlink` and `remove` take the part before `::` too, when one
+  dependency has it: `px link CURL app`.
+
+Changed:
+- Of a header-only dependency whose headers px installs, the directories its own
+  install rules don't name stay out (Eigen's `blas/` and `lapack/`).
+  `INSTALL_HEADERS <dir>...` chooses them.
+- `px add --system` doesn't offer the libraries with nothing in them on this
+  system (`OpenSSL::applink` off Windows). By name, they are added.
+
+Fixed:
+- One package per component (`CPACK_DEB_COMPONENT_INSTALL`...) made an empty one
+  for each component only a dependency names (fmt's `fmt_core`).
+- Two dependencies that bring the same target (a fetched zlib and the system's)
+  failed with CMake's error alone: `px` says which one is declared, and where.
+- `px link` names the right install option for more libraries (glm).
+
 ## 0.13.5
 
 Added:

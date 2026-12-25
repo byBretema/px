@@ -58,6 +58,9 @@ verify()
 if(rc)
   message(FATAL_ERROR "verify_headers failed on includes that stay in:\n${out}")
 endif()
+# File times advance in ticks (4 ms on many kernels): an edit in the same one as
+# the stamp isn't newer, and ninja takes the stamp as up to date.
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 0.1)
 file(WRITE "${src}/projects/util/sub/up.hpp" "#pragma once\n#include \"../base.hpp\"\n#include \"../../app/main.cpp\"\n")
 file(WRITE "${src}/projects/app/main.cpp" "// ;[\n\n  #  include \"../util/base.hpp\" // [x\nint main() { return 0; }\n")
 file(WRITE "${src}/tests/one.cpp" "#include \"../projects/util/base.hpp\"\nint main() { return 0; }\n")
@@ -68,7 +71,6 @@ foreach(hit "util/sub/up.hpp:3: \"../../app/main.cpp\"" "app/main.cpp:3: \"../ut
     "test_dir/main.cpp:2: \"../common/shared.hpp\"")
   string(FIND "${out}" "${hit}" at)
   if(at EQUAL -1 OR NOT rc)
-    # Missed once in hundreds of runs, ninja taking a stamp as up to date.
     set(times "")
     file(GLOB_RECURSE files "${src}/projects/*pp" "${src}/tests/*pp" "${build}/*.stamp")
     foreach(file IN LISTS files)

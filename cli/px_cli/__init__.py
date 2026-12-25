@@ -1016,13 +1016,15 @@ def link_deps(root, targets):
 
 
 def named(asked, names, what):
-    """The one of names asked for: exact, its part after ::, or either in
-    another case or with -/_ swapped. A close one is asked about."""
+    """The one of names asked for: exact, its part after ::, either in another
+    case or with -/_ swapped, or its part before :: (CURL for CURL::libcurl).
+    A close one is asked about."""
     def key(name):
         return name.lower().replace("-", "_")
 
     for same in (lambda n: asked == n, lambda n: asked == n.split("::")[-1],
-                 lambda n: key(asked) in (key(n), key(n.split("::")[-1]))):
+                 lambda n: key(asked) in (key(n), key(n.split("::")[-1])),
+                 lambda n: key(asked) == key(n.split("::")[0])):
         matches = [n for n in names if same(n)]
         if len(matches) > 1:
             if not terminal():
@@ -1147,6 +1149,14 @@ def export_hint(p, run):
     """What to do about the usual failure of a lib that's installed: a dep
     whose install rules are off inside another project."""
     text = " ".join(run.stdout.split())
+    clash = re.search(r'cannot create (?:ALIAS|imported) target "([^"]+)" because another target with the same name', text)
+    if clash:
+        deps = p.root / "cmake/deps.cmake"
+        source = read_text(deps) if deps.is_file() else ""
+        line = next((source.count("\n", 0, c[2]) + 1 for c in cmake_calls(source)
+                     if (declares(c) or "").split("::")[0] == clash[1].split("::")[0]), None)
+        return (f"\npx: two dependencies bring {clash[1]}" + (f", one declared in cmake/deps.cmake:{line}" if line else "")
+                + ". Keep one: px remove <dependency>")
     if "not in any export set" not in text:
         return ""
     cache = Path(p.active[1] or p.root / ".build" / p.preset) / "CMakeCache.txt"
@@ -1155,7 +1165,7 @@ def export_hint(p, run):
     # The one named as the dep: fmt's FMT_INSTALL, zlib's ZLIB_INSTALL.
     dep = re.search(r'includes target "([^"]*)" which requires target "([^"]*)"', text)
     dep = "_".join(dep.groups()).lower().replace("-", "_") if dep else ""
-    options = [o for o in options if (key := re.sub(r"_?(ENABLE|INSTALL)_?", "", o).lower()) and key in dep]
+    options = [o for o in options if (key := re.sub(r"_?(ENABLE|BUILD|INSTALL)(?=_|$)|^(ENABLE|BUILD|INSTALL)_", "", o).strip("_").lower()) and key in dep]
     return ("\npx: an installed library needs the install rules of what it uses, off in this dependency. Any of:\n"
             f"  turn them on in cmake/deps.cmake, with its own option: OPTIONS {options[0] if options else '<name>_INSTALL'}=ON\n"
             "  in a SHARED library, PRIVATE_DEPS: px link <dependency> <library> --private\n"
@@ -1456,11 +1466,11 @@ def choose_target(found, aliases, repo, asked, how="--target with one of"):
         return name.lower().replace("-", "_")
 
     if asked:
-        for same in (lambda t: asked in (t, t.split("::")[1]), lambda t: key(asked) in (key(t), key(t.split("::")[1]))):
+        for same in (lambda t: asked in (t, t.split("::")[-1]), lambda t: key(asked) in (key(t), key(t.split("::")[-1]))):
             matches = [t for t in [*found, *aliases] if same(t)]
             if matches:
                 return matches[0]
-        by_name = {n: t for t in reversed([*found, *aliases]) for n in (key(t.split("::")[1]), key(t))}
+        by_name = {n: t for t in reversed([*found, *aliases]) for n in (key(t.split("::")[-1]), key(t))}
         near = difflib.get_close_matches(key(asked), by_name, n=1, cutoff=0.75)
         if near and terminal() and yes(f"{repo} has no {asked}. Did you mean {by_name[near[0]]}?"):
             return by_name[near[0]]
@@ -1534,13 +1544,13 @@ def system_block(spec, info, known, asked, every):
         die(f"CMake finds no package {package}{part}" + (f": did you mean {near}?" if near else
             ": is it installed, with its development files? From vcpkg or Conan, the preset needs their toolchain file "
             '(px docs dependencies, "vcpkg and Conan")'))
-    # Not those of the packages it uses, if it has its own; px takes <ns>::<name>.
+    # Not those of the packages it uses, if it has its own; <ns>::<name> first,
+    # and those with nothing in them here only by name.
     targets = info.get("target", [])
     own = [t for t in targets if package.lower() in t.lower().split("::")]
-    named_ = [t for t in own or targets if "::" in t]
+    named_ = [t for t in own or targets if "::" in t] or own or targets
+    named_ = [t for t in named_ if t not in info.get("empty", [])] or named_
     if not named_:
-        if targets:
-            die(f"{package}'s targets have no '::', which px_find_dependency needs: {', '.join(targets)}")
         if target:
             die(f"{package} is there, without {package}::{target}. If a component of another name brings it, by hand: "
                 f"px_find_dependency({package}::{target} COMPONENTS <component>) in cmake/deps.cmake")
@@ -1552,7 +1562,7 @@ def system_block(spec, info, known, asked, every):
         named_ = info["part"] + [t for t in named_ if target and t not in info["part"]]
     # The rest it defines, and the component each is in: Qt6::GuiPrivate, in Gui.
     within = dict(line.split(" ") for line in info.get("in", []))
-    rest = [t for t in dict.fromkeys([*within, *(own or targets)]) if "::" in t and t not in named_]
+    rest = [t for t in dict.fromkeys([*within, *(own or targets)]) if t not in named_]
     how = "name one, px add --system <library>" + (", or see them all with --all" if rest and not every else "")
     if every:
         named_, rest = named_ + sorted(rest), []
@@ -1572,7 +1582,7 @@ def system_block(spec, info, known, asked, every):
     if version:
         words += ["VERSION", version]
     component = ""
-    if name not in info.get("plain", []) and name.split("::")[0] == package:
+    if name not in info.get("plain", []) and "::" in name and name.split("::")[0] == package:
         component = name.split("::")[1] if name in info.get("part", []) else within.get(name, name.split("::")[1])
         words += ["COMPONENTS", component]
     return name, component, f"px_find_dependency({' '.join(words)})\n"
@@ -1616,7 +1626,7 @@ def add_system(p, args):
         name, component, block = system_block(spec, info, known, args.target, args.all)
         new(name)
         if name not in added:
-            inside = f", in component {component}" if component not in ("", name.split("::")[1]) else ""
+            inside = f", in component {component}" if component not in ("", name.split("::")[-1]) else ""
             added[name] = (info["found"][0], inside)
             out += block
         if "part" in info and "::" not in package and not args.target:
