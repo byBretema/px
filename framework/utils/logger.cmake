@@ -1,10 +1,10 @@
-# Logger: px_log_* macros, PRE_LOG_TAG prefix.
+# Logger: px_log_* macros, PX_PRE_LOG_TAG prefix.
 
-set(PRE_LOG_TAG "" CACHE STRING "Prefix for framework log messages")
+set(PX_PRE_LOG_TAG "" CACHE STRING "Prefix for framework log messages")
 
 macro(__px_log_msg level)
-  if(PRE_LOG_TAG)
-    message(${level} "${PRE_LOG_TAG} " ${ARGN})
+  if(PX_PRE_LOG_TAG)
+    message(${level} "${PX_PRE_LOG_TAG} " ${ARGN})
   else()
     message(${level} ${ARGN})
   endif()

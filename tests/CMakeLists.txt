@@ -115,6 +115,13 @@ if(uv_exe)
   add_test(NAME px_cli_run_args_hint COMMAND ${px_cli} run tool --foo)
   set_tests_properties(px_cli_run_args_hint PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
     ENVIRONMENT_MODIFICATION "${px_cli_env}" PASS_REGULAR_EXPRESSION "go after `--` \\(px run tool -- --foo\\)")
+  # px run without a name; the root compile_commands.json follows the preset
+  # of a build of one target.
+  add_test(NAME px_cli_run_only_exe COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}" -D "TEMPLATE=${repo}/template"
+    -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/run_only_exe"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/run_only_exe.cmake")
+  set_tests_properties(px_cli_run_only_exe PROPERTIES FIXTURES_REQUIRED px_cli
+    PASS_REGULAR_EXPRESSION "px run without a name: checked")
   # Pinned to another minor: that release's px from the project's checkout
   # of it (.deps/px-v<x>), with no uvx (offline); without one, the uvx note.
   add_test(NAME px_cli_delegate_offline COMMAND ${CMAKE_COMMAND} -D "PX_CLI=${px_cli}"
@@ -485,6 +492,15 @@ add_test(NAME dep_submodules
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_submodules" -P "${CMAKE_CURRENT_SOURCE_DIR}/submodules.cmake")
 set_tests_properties(dep_submodules PROPERTIES PASS_REGULAR_EXPRESSION "submodules: all cases passed")
+
+# The Runtime and Development install components, a dep's files in one of
+# them, and SHARED libs' soname (ELF names).
+if(CMAKE_HOST_LINUX)
+  add_test(NAME install_components
+    COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+      -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/install_components" -P "${CMAKE_CURRENT_SOURCE_DIR}/install_components.cmake")
+  set_tests_properties(install_components PROPERTIES PASS_REGULAR_EXPRESSION "install components: all cases passed")
+endif()
 
 # add_test() under projects/ reaches ctest; in a px_make_* dir it's warned.
 add_test(NAME stray_tests

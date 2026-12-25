@@ -427,10 +427,10 @@ function(px_runtime_files)
   # PROGRAMS: executable bits kept for tools; harmless on the rest.
   if(PROJECT_IS_TOP_LEVEL)
     if(files)
-      install(PROGRAMS ${files} DESTINATION ${dest})
+      install(PROGRAMS ${files} DESTINATION ${dest} COMPONENT Runtime)
     endif()
     if(dirs)
-      install(DIRECTORY ${dirs} DESTINATION ${dest} USE_SOURCE_PERMISSIONS)
+      install(DIRECTORY ${dirs} DESTINATION ${dest} USE_SOURCE_PERMISSIONS COMPONENT Runtime)
     endif()
   endif()
   list(JOIN names ", " names)
@@ -497,7 +497,7 @@ macro(__px_runtime_generated)
   endif()
   if(PROJECT_IS_TOP_LEVEL)
     cmake_path(GET __px_gen_GENERATED PARENT_PATH __px_sub)
-    install(FILES "${__px_written}" DESTINATION "${CMAKE_INSTALL_BINDIR}/${__px_sub}")
+    install(FILES "${__px_written}" DESTINATION "${CMAKE_INSTALL_BINDIR}/${__px_sub}" COMPONENT Runtime)
   endif()
   # Deferred: the step's add_custom_command and the dir's px_make_* may come
   # after this call.
@@ -892,6 +892,10 @@ function(__px_build_dep qualified fetch_id src build_type)
   endif()
   # CMake 4 rejects cmake_minimum_required() below 3.5.
   set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+
+  # Its rules run whole in one of px's components (__px_install_dep_script):
+  # unnamed ones would only add an empty "Unspecified" package to CPack's.
+  set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME Development)
 
   get_cmake_property(cached CACHE_VARIABLES)
   foreach(var IN LISTS cached)

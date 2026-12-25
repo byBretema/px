@@ -375,6 +375,25 @@ loads one by name, rename it:
 set_target_properties(${PX_TARGET} PROPERTIES OUTPUT_NAME util)
 ```
 
+### Version of SHARED libraries
+
+With `project(myproj VERSION 1.4.2)`, a SHARED library is built as
+`libmyproj_util.so.1.4.2`, with `libmyproj_util.so.1` and `libmyproj_util.so`
+linking to it (`libmyproj_util.1.dylib` on macOS; a DLL's name doesn't change).
+Programs load `libmyproj_util.so.1`, so version 2 can be installed next to it and is
+never loaded in its place.
+
+While the major is 0, a new minor counts as incompatible too: `libmyproj_util.so.0.4`.
+Raise the version when you break the ABI.
+
+For other numbers, or none:
+
+```cmake
+set_target_properties(${PX_TARGET} PROPERTIES VERSION 5.0.1 SOVERSION 5)
+set_property(TARGET ${PX_TARGET} PROPERTY VERSION)     # none: just libmyproj_util.so
+set_property(TARGET ${PX_TARGET} PROPERTY SOVERSION)
+```
+
 ## Desktop apps
 
 ```cmake

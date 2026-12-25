@@ -96,6 +96,9 @@ function(px_make_lib name kind)
   # Linking the alias of a MODULE fails with CMake's own clear error.
   add_library(${PROJECT_NAME}::${name} ALIAS ${target})
   set_target_properties(${target} PROPERTIES EXPORT_NAME ${name})
+  if(kind STREQUAL "SHARED")
+    __px_set_soversion(${target})
+  endif()
   if(kind STREQUAL "MODULE")
     __px_module(${target} ${name})
   else()
@@ -487,6 +490,10 @@ function(__px_make_target target kind)
     return()
   endif()
   __px_link_deps(${target} PRIVATE ${ARG_PRIVATE_DEPS})
+  get_property(compile_commands GLOBAL PROPERTY __px_compile_commands)
+  if(compile_commands)
+    add_dependencies(${target} ${compile_commands})
+  endif()
   # The build's only: an installed lib's C++20 modules are built again by
   # its consumers, with the include dirs its export records.
   target_include_directories(${target} PRIVATE "$<BUILD_INTERFACE:${dir}>")
@@ -1289,6 +1296,23 @@ function(__px_write_exe_path name)
     set(condition "$<CONFIG:${default}>")
   endif()
   file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/exe/${name}" CONTENT "$<TARGET_FILE:${name}>" CONDITION ${condition})
+endfunction()
+
+
+# The project's version on a SHARED lib: libx.so -> libx.so.1 -> libx.so.1.2.3
+# (libx.1.dylib; a DLL's name stays). What links it asks for libx.so.1, so an
+# incompatible release installs beside it and is never loaded in its place. In
+# 0.x a minor may break: libx.so.0.2. None without project(VERSION); the
+# project's own VERSION/SOVERSION, set after px_make_lib, win.
+function(__px_set_soversion target)
+  if(NOT PROJECT_VERSION)
+    return()
+  endif()
+  set(soversion "${PROJECT_VERSION_MAJOR}")
+  if(soversion EQUAL 0 AND NOT PROJECT_VERSION_MINOR STREQUAL "")
+    string(APPEND soversion ".${PROJECT_VERSION_MINOR}")
+  endif()
+  set_target_properties(${target} PROPERTIES VERSION "${PROJECT_VERSION}" SOVERSION "${soversion}")
 endfunction()
 
 

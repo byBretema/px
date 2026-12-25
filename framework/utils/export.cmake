@@ -6,6 +6,10 @@
 # packages installed targets need. NO_PACKAGE (an app whose libs are its
 # own): what runs only, so no package, no headers, no STATIC or HEADER_ONLY
 # libs, and of the deps only the SHARED ones. Top-level project only.
+#
+# Two install components: Runtime (exes, SHARED and MODULE libs, runtime files)
+# and Development (headers, STATIC and import libs, the unversioned libx.so
+# symlink, the package). A plain install has both.
 
 include_guard(DIRECTORY)
 
@@ -97,7 +101,7 @@ function(px_setup_export)
     set(why "${module_libs} export C++20 modules, and installing them needs CMake 3.29+: CMake ${CMAKE_VERSION} exports them so that no CMake can import them")
     __px_log_warning_once(cxx_modules_install "${module_libs}: installing their C++20 modules needs CMake 3.29+"
       "${why}. Building works, installing stops. Configure with CMake 3.29+ to install them, or make them NO_INSTALL.")
-    install(CODE "message(FATAL_ERROR \"${why}: configure with CMake 3.29+, or make them NO_INSTALL.\")")
+    install(CODE "message(FATAL_ERROR \"${why}: configure with CMake 3.29+, or make them NO_INSTALL.\")" COMPONENT Development)
   endif()
 
   set(bundles "")
@@ -129,14 +133,17 @@ function(px_setup_export)
     # to build their own module files from (an exe's are its own).
     set(modules "")
     if(target IN_LIST export_modules)
-      set(modules FILE_SET CXX_MODULES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix})
+      set(modules FILE_SET CXX_MODULES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix} COMPONENT Development)
     endif()
+    # The first COMPONENT is the unlisted kinds': else CPack also sees an
+    # "Unspecified" one, an empty package.
     install(TARGETS ${target}
       ${export}
-      RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-      BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR}
-      LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-      ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+      COMPONENT Development
+      RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
+      BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
+      LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_COMPONENT Development
+      ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development
       ${modules}
       ${includes})
   endforeach()
@@ -171,14 +178,14 @@ function(px_setup_export)
   if(TARGET ${ns}_vendor)
     __px_link_closure(linked "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${targets})
     if(${ns}_vendor IN_LIST linked)
-      install(TARGETS ${ns}_vendor EXPORT ${export_set})
+      install(TARGETS ${ns}_vendor EXPORT ${export_set} COMPONENT Development)
     endif()
   endif()
   set(module_info "")
   if(export_modules)
     set(module_info CXX_MODULES_DIRECTORY cxx-modules)
   endif()
-  install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest} ${module_info})
+  install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest} COMPONENT Development ${module_info})
 
   set(content "@PACKAGE_INIT@\n\n")
   if(export_modules)
@@ -197,11 +204,11 @@ function(px_setup_export)
 
   include(CMakePackageConfigHelpers)
   configure_package_config_file("${config}.in" "${config}" INSTALL_DESTINATION "${cmake_dest}")
-  install(FILES "${config}" DESTINATION "${cmake_dest}")
+  install(FILES "${config}" DESTINATION "${cmake_dest}" COMPONENT Development)
   if(PROJECT_VERSION)
     write_basic_package_version_file("${config_version}"
       VERSION ${PROJECT_VERSION} COMPATIBILITY ${ARG_COMPATIBILITY})
-    install(FILES "${config_version}" DESTINATION "${cmake_dest}")
+    install(FILES "${config_version}" DESTINATION "${cmake_dest}" COMPONENT Development)
   endif()
 
   px_log_status("Export generated (${ns} :: ${names})")
@@ -227,10 +234,10 @@ function(__px_install_nested_runtime)
     if(type STREQUAL "MODULE_LIBRARY")
       __px_install_module(${target})
     elseif(type STREQUAL "SHARED_LIBRARY")
-      install(TARGETS ${target}
-        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+      install(TARGETS ${target} COMPONENT Runtime
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_COMPONENT Development
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development)
     else()
       continue()
     endif()
@@ -277,7 +284,7 @@ function(__px_install_module target)
   foreach(dest IN LISTS dests)
     file(RELATIVE_PATH to_lib "/${dest}" "/${CMAKE_INSTALL_LIBDIR}")
     list(APPEND rpath "${__px_origin}/${to_lib}")
-    install(TARGETS ${target} LIBRARY DESTINATION "${dest}")
+    install(TARGETS ${target} COMPONENT Runtime LIBRARY DESTINATION "${dest}")
   endforeach()
   if(__px_default_rpath)
     set_target_properties(${target} PROPERTIES INSTALL_RPATH "${rpath};${__px_origin}")
@@ -405,23 +412,36 @@ function(__px_install_headers target prefix)
   foreach(header IN LISTS headers)
     file(RELATIVE_PATH rel "${dir}" "${header}")
     get_filename_component(sub "${rel}" DIRECTORY)
-    install(FILES "${header}" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix}/${sub})
+    install(FILES "${header}" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix}/${sub} COMPONENT Development)
   endforeach()
   get_target_property(export_header ${target} __px_export_header)
   if(export_header)
-    install(FILES "${export_header}" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix})
+    install(FILES "${export_header}" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix} COMPONENT Development)
   endif()
 endfunction()
 
 
 # Each dep through its own install rules, run from its build dir (patches,
 # OPTIONS and build type kept), or px-installed headers. runtime_only: the
-# SHARED ones only.
+# SHARED ones only. A dep's rules name components of their own, or none, so
+# it goes whole into one: Runtime when it has a SHARED lib the installed
+# targets load, else Development.
 function(__px_install_deps export_set runtime_only out_find out_names)
   __px_needed_deps(interface runtime "${runtime_only}" ${ARGN})
   set(find "")
   set(names "")
   set(done "")
+  # By repo, not import: one of its targets may be SHARED, another not.
+  set(runtime_scripts "")
+  __px_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${ARGN})
+  foreach(item IN LISTS linked)
+    get_target_property(type ${item} TYPE)
+    get_property(wrapper GLOBAL PROPERTY __px_dep_of_${item})
+    if(type STREQUAL "SHARED_LIBRARY" AND wrapper)
+      get_target_property(script ${wrapper} __px_dep_install_script)
+      list(APPEND runtime_scripts "${script}")
+    endif()
+  endforeach()
   foreach(wrapper IN LISTS interface runtime)
     get_target_property(name ${wrapper} __px_dep_name)
     get_target_property(real ${wrapper} __px_dep_real)
@@ -432,7 +452,7 @@ function(__px_install_deps export_set runtime_only out_find out_names)
     set(public OFF)
     if(wrapper IN_LIST interface)
       set(public ON)
-      install(TARGETS ${wrapper} EXPORT ${export_set})
+      install(TARGETS ${wrapper} EXPORT ${export_set} COMPONENT Development)
     endif()
 
     # Several imports may share a dep (same URL).
@@ -444,7 +464,11 @@ function(__px_install_deps export_set runtime_only out_find out_names)
     if(NOT key IN_LIST done)
       list(APPEND done "${key}")
       if(real)
-        __px_install_dep_script("${script}" "${build_type}")
+        set(component Development)
+        if(script IN_LIST runtime_scripts)
+          set(component Runtime)
+        endif()
+        __px_install_dep_script("${script}" "${build_type}" ${component})
       else()
         __px_install_dep_headers("${headers}")
       endif()
@@ -481,7 +505,7 @@ function(__px_install_prebuilt)
     return()
   endif()
   if(WIN32)
-    install(IMPORTED_RUNTIME_ARTIFACTS ${shared} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(IMPORTED_RUNTIME_ARTIFACTS ${shared} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime)
   else()
     foreach(item IN LISTS shared)
       get_target_property(file ${item} IMPORTED_LOCATION)
@@ -489,7 +513,7 @@ function(__px_install_prebuilt)
       cmake_path(GET file STEM stem)
       file(GLOB files "${dir}/${stem}.*")
       list(FILTER files INCLUDE REGEX "\\.(so(\\.[0-9.]+)?|([0-9.]+\\.)?dylib)$")
-      install(FILES ${files} DESTINATION ${CMAKE_INSTALL_LIBDIR})
+      install(FILES ${files} DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime)
     endforeach()
   endif()
   list(JOIN shared ", " shared)
@@ -521,15 +545,28 @@ endfunction()
 
 
 # Under the dep's build type: install(EXPORT) rules match the config name, so
-# a Debug install of a Release dep would skip its targets file.
-function(__px_install_dep_script script build_type)
-  if(NOT build_type)
-    install(SCRIPT "${script}")
-    return()
+# a Debug install of a Release dep would skip its targets file. The component
+# asked for is px's: cleared, or the dep's own rules would all be skipped.
+function(__px_install_dep_script script build_type component)
+  set(config "")
+  if(build_type)
+    set(config "set(CMAKE_INSTALL_CONFIG_NAME ${build_type})\n  ")
   endif()
-  install(CODE "set(__px_config \"\${CMAKE_INSTALL_CONFIG_NAME}\")\nset(CMAKE_INSTALL_CONFIG_NAME ${build_type})")
-  install(SCRIPT "${script}")
-  install(CODE "set(CMAKE_INSTALL_CONFIG_NAME \"\${__px_config}\")")
+  # Each script falls back to COMPONENT, then to the -D (a cache entry) of
+  # `cmake --install --component`: cleared too. Variables of its own per
+  # script: a nested px project's runs others.
+  string(SHA1 id "${script}")
+  string(SUBSTRING ${id} 0 8 id)
+  install(CODE "set(__px_config_${id} \"\${CMAKE_INSTALL_CONFIG_NAME}\")
+  set(__px_install_component_${id} \"\${CMAKE_INSTALL_COMPONENT}\")
+  set(__px_component_${id} \"\${COMPONENT}\")
+  unset(CMAKE_INSTALL_COMPONENT CACHE)
+  set(CMAKE_INSTALL_COMPONENT \"\")
+  set(COMPONENT \"\")
+  ${config}include(\"${script}\")
+  set(CMAKE_INSTALL_CONFIG_NAME \"\${__px_config_${id}}\")
+  set(CMAKE_INSTALL_COMPONENT \"\${__px_install_component_${id}}\")
+  set(COMPONENT \"\${__px_component_${id}}\")" COMPONENT ${component})
 endfunction()
 
 
@@ -556,7 +593,7 @@ function(__px_install_dep_headers root)
     # NORMAL_PATH: "include/." would trip CMP0177.
     cmake_path(APPEND CMAKE_INSTALL_INCLUDEDIR ${dir} OUTPUT_VARIABLE dest)
     cmake_path(NORMAL_PATH dest)
-    install(FILES ${${key}} DESTINATION ${dest})
+    install(FILES ${${key}} DESTINATION ${dest} COMPONENT Development)
   endforeach()
 endfunction()
 
@@ -653,5 +690,5 @@ function(__px_warn_sanitized_install)
   list(JOIN sanitizers ", " sanitizers)
   list(JOIN flags " " flags)
   px_log_status("Sanitizers -> ${sanitizers}: installing or packaging this build warns")
-  install(CODE "message(WARNING [[px: this build has ${sanitizers} on. Its libs bring the sanitizer runtime and link flags to whatever links them: fine for testing, not to ship. Install or package a build without them for that (px build ${flags}).]])")
+  install(CODE "message(WARNING [[px: this build has ${sanitizers} on. Its libs bring the sanitizer runtime and link flags to whatever links them: fine for testing, not to ship. Install or package a build without them for that (px build ${flags}).]])" ALL_COMPONENTS)
 endfunction()

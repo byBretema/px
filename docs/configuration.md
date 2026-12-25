@@ -53,6 +53,8 @@ px test -- --output-junit junit.xml        # ctest
 px run app -- --input data.txt             # your program
 ```
 
+With a single executable in the project, `px run` needs no name.
+
 With plain CMake, use the options:
 
 ```sh
@@ -79,7 +81,8 @@ checks above are options too.
 | `PX_GIT_REPOSITORY`, `PX_GIT_TAG` | px's repo and release | Where px is fetched from: [Which px a project loads](project.md#which-px-a-project-loads). |
 
 clangd and other tools find `compile_commands.json` without setup. Each build updates
-it, and it lists only your sources.
+it, of one target too, so it has the flags of the preset you last built. It lists
+only your sources.
 
 If you configure with plain `cmake -B build` and give no build type, px uses the
 same one as `profile`. With MSVC and clang-cl it is Debug, which is CMake's own

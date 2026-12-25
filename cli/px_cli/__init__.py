@@ -493,8 +493,33 @@ def cmd_build(p, args, rest):
     p.build(args.targets, rest)
 
 
+def build_only_exe(p):
+    """`px run` without a name: builds the project's only executable. The list
+    is the last configure's, stale after a `px new` or a removed target: the
+    build reconfigures then, so it's read again after it."""
+    def exes():
+        return sorted(r[1] for r in p.target_rows() or [] if r[0] == "exe")
+
+    p.configure()
+    found = exes()
+    if len(found) != 1:
+        p.configure(always=True)
+        found = exes()
+    if len(found) == 1:
+        p.build(found)
+        found = exes()
+    if not found:
+        die("no executable to run: `px new <name>` makes one")
+    if len(found) > 1:
+        die(f"several executables, px run <name>: {', '.join(found)}")
+    return found[0]
+
+
 def cmd_run(p, args, rest):
-    p.build([args.target])
+    if args.target:
+        p.build([args.target])
+    else:
+        args.target = build_only_exe(p)
     # Path written by CMake (px_make_exe/px_make_test).
     exe_file = Path(p.active[1]) / "exe" / args.target
     if not exe_file.is_file():
@@ -528,10 +553,11 @@ def cmd_test(p, args, rest):
 
 def cmd_coverage(p, args, rest):
     # Its own Debug build dir (checks apply), the active preset's left as it
-    # is; report in .build/coverage/coverage/html/.
+    # is, the root compile_commands.json too; report in
+    # .build/coverage/coverage/html/.
     build_dir = p.root / ".build/coverage"
     call(["cmake", "-S", p.root, "--preset", "debug", "-B", build_dir, "-D", "PX_ACTIVE_PRESET=",
-          "-D", "PX_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root)
+          "-D", "PX_USE_COMPILE_COMMANDS=OFF", "-D", "PX_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root)
     call(["cmake", "--build", build_dir, "-j", p.jobs(), "--target", "coverage"], cwd=p.root)
 
 
@@ -1062,7 +1088,8 @@ def parser():
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     add("build", cmd_build, "build the given targets, or all: px build [<targets>] [-- <build tool args>]",
         [build]).add_argument("targets", nargs="*")
-    add("run", cmd_run, "build and run an executable: px run <name> [-- <args>]", [build]).add_argument("target")
+    add("run", cmd_run, "build and run an executable: px run [<name>] [-- <args>]", [build]).add_argument(
+        "target", nargs="?", help="may be left out when the project has only one")
     add("test", cmd_test, "build and run the given tests, or all: px test [<tests>] [-- <ctest args>]",
         [build]).add_argument("tests", nargs="*")
     add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [checks])

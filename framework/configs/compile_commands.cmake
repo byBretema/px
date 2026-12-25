@@ -19,4 +19,7 @@ if(CMAKE_EXPORT_COMPILE_COMMANDS AND CMAKE_GENERATOR MATCHES "Ninja|Makefiles" A
     DEPENDS "${__cc_src}"
     COMMENT "Copying compile_commands.json to source root")
   add_custom_target(compile_commands ALL DEPENDS "${__cc_stamp}")
+  # px_make_* targets depend on it: `cmake --build --target app` (px run)
+  # after a preset switch refreshes the root file too, not only `all`.
+  set_property(GLOBAL PROPERTY __px_compile_commands compile_commands)
 endif()
