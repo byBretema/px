@@ -4,6 +4,25 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.5
+
+Added:
+- An installed library can use libraries of a nested px project in its `DEPS`:
+  that project's package is bundled, with the libraries needed
+  (`docs/subprojects.md`). CMake stopped, "not in any export set".
+- Importing a px project's library needs no `INCLUDE_DIR`.
+- `px add --system Qt6::GuiPrivate`: a library that is in a component of another
+  name, which px finds and writes. `--all` lists all a package defines, not only
+  its components.
+
+Changed:
+- `px add --system Qt6` lists its components (`Qt6::Widgets`) instead of its
+  internal targets, and suggests one for a misspelt name.
+
+Fixed:
+- `px add --system Boost::Thread` found `Boost::thread` but left `COMPONENTS` out.
+- `px add --system` suggests the right case of a Conan package.
+
 ## 0.13.4
 
 Added:
