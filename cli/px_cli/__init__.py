@@ -214,7 +214,8 @@ def seed(root, loader, setting=lambda name: os.environ.get(name, "")):
 def generated(build_dir):
     """A configure of it got to the end once: a failed first one leaves its
     cache, but nothing `cmake --build` can run, or re-run CMake from."""
-    return (build_dir / "CMakeCache.txt").is_file() and any(
+    # A failed --fresh leaves build.ninja without the files it includes.
+    return all((build_dir / f).is_file() for f in ("CMakeCache.txt", "CMakeFiles/TargetDirectories.txt")) and any(
         any(build_dir.glob(name)) for name in ("build.ninja", "Makefile", "*.sln", "*.slnx", "*.xcodeproj"))
 
 
@@ -1509,6 +1510,7 @@ def probe_packages(p, specs):
         if name not in known and name.lower() not in any_case and any(name.lower() == k.lower() for k in known):
             info.pop("found", None)
             info.pop("other", None)
+            info.pop("refused", None)
     return packages, sorted(set(known))
 
 
@@ -1519,6 +1521,10 @@ def system_block(spec, info, known, asked):
     if "found" not in info:
         if "other" in info:
             die(f"{package} {version} or newer isn't installed: there is {info['other'][0]}")
+        if "refused" in info:
+            where, _, why = info["refused"][0].partition(": ")
+            die(f"{package} is installed ({where}), but can't be used so" + (f": {why}" if why else
+                f". If it needs a component, name it: px add --system {package}::<component>"))
         same = [k for k in known if k.lower() == package.lower() and k != package]
         near = same or difflib.get_close_matches(package.lower(), [k.lower() for k in known], n=1, cutoff=0.75)
         near = next((k for k in known if near and k.lower() == near[0].lower() and k != package), "")

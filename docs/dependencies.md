@@ -161,7 +161,7 @@ px update fmt glm
 | `BUILD_TYPE` | Another build type for this one: [Deps build as your project](#deps-build-as-your-project). |
 | `COMPILERS` | Minimum compiler versions, checked before fetching: `GNU=13 Clang=18`. |
 | `PACKAGE` | Its `find_package` name, if it isn't the part before `::`. |
-| `INSTALL_HEADERS` | px installs its headers, instead of running its install rules. With directories or files after it, only those: `INSTALL_HEADERS Eigen unsupported`. |
+| `INSTALL_HEADERS` | px installs its headers, instead of running its install rules. With directories or files after it, only those and what they include: `INSTALL_HEADERS Eigen unsupported`. For header-only libraries. |
 | `DUPLICATE_OK` | No warning if several shared libraries have a copy: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
 
 ### When you change the version

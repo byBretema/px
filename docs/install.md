@@ -71,11 +71,12 @@ components, to install or package them apart:
 cmake --install .build/release --component Runtime --prefix <dir>
 ```
 
-One package each, as Linux distributions have (`myproj` and `myproj-dev`), before
+One package each (`myproj-runtime` and `myproj-development`), before
 `px_setup_export()`:
 
 ```cmake
 set(CPACK_GENERATOR DEB)
+set(CPACK_PACKAGE_CONTACT "me@example.com")   # DEB requires it
 set(CPACK_DEB_COMPONENT_INSTALL ON)   # CPACK_RPM_..., CPACK_ARCHIVE_... for others
 ```
 

@@ -26,6 +26,16 @@ Fixed:
 - `px add` offered names CMake doesn't take when the library's `project()` has
   spaces, and missed aliases made in a loop.
 
+- Headers a dependency's headers include are installed whatever their extension
+  or dir (Eigen 5's `.inc`).
+- `px install` failed with dependencies that install their libraries from a
+  function of theirs (abseil).
+- `INSTALL_HEADERS` on a compiled library warns: the installed package lacks it.
+- Two `px_find_dependency` of one package that find different versions stop,
+  instead of using the first one's or the second's by turns.
+- After a failed `--fresh`, `px build` works again once the mistake is fixed.
+- `px add` knows `absl::strings`, whose target is `absl_strings`.
+
 ## 0.13.3
 
 Fixed:
