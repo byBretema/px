@@ -46,7 +46,10 @@ else()
 endif()
 set(__px_src "${__px_deps}/px-${PX_GIT_TAG}")
 
-file(MAKE_DIRECTORY "${__px_deps}")
+# Made here: ignored by git, whatever repo it lands in (a plain parent's).
+if(NOT IS_DIRECTORY "${__px_deps}")
+  file(WRITE "${__px_deps}/.gitignore" "*\n")
+endif()
 # Build dirs configured at once share the deps dir.
 file(LOCK "${__px_src}.lock" GUARD FILE TIMEOUT 600)
 if(NOT EXISTS "${__px_src}/framework/pxConfig.cmake")

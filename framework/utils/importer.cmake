@@ -755,7 +755,11 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
   __px_locked_commit(locked "${url}@${tag}")
 
   # Build dirs configured at once share PX_DEPS_DIR.
-  file(MAKE_DIRECTORY "${PX_DEPS_DIR}")
+  if(NOT IS_DIRECTORY "${PX_DEPS_DIR}")
+    # Made by px: ignored by git, whatever repo it lands in (a plain parent's
+    # has no .deps/ in its .gitignore). As in cmake/px/px.cmake and px's CLI.
+    file(WRITE "${PX_DEPS_DIR}/.gitignore" "*\n")
+  endif()
   file(LOCK "${PX_DEPS_DIR}/${fetch_id}.lock" GUARD FUNCTION TIMEOUT 600 RESULT_VARIABLE lock_rc)
   if(NOT lock_rc EQUAL 0)
     px_log_fatal("px_import_dependency(${qualified}): cannot lock ${fetch_id}: ${lock_rc}")

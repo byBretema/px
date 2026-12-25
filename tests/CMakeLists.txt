@@ -655,6 +655,8 @@ endif()
 # on Windows), so regexes match spaces as [ \n]+.
 foreach(case_regex
     "make_unknown|'DEP[ \n]+fmt::fmt'"
+    "version_static|VERSION[ \n]+is[ \n]+for[ \n]+SHARED[ \n]+libs"
+    "version_bad|VERSION[ \n]+OFF,[ \n]+got[ \n]+'v2'"
     "import_unknown|'OPTION[ \n]+FMT_TEST=OFF'"
     "import_two_sources|one[ \n]+source[ \n]+only"
     "export_unknown|'DEPS[ \n]+Qt6'"

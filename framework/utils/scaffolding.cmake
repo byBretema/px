@@ -2,7 +2,7 @@
 #
 #   px_make_exe(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>] [NO_INSTALL] [GUI])
 #   px_make_lib(<name> SHARED|STATIC|HEADER_ONLY|MODULE [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...]
-#               [LTO ON|OFF] [PCH <headers>] [NO_INSTALL | INSTALL]
+#               [LTO ON|OFF] [PCH <headers>] [NO_INSTALL | INSTALL] [VERSION <x.y.z>|OFF]
 #               [LEGACY_INCLUDES [<subdirs>... | **]] [DUPLICATE_OK])
 #   px_make_test(<name> [DEPS ...] [INTERNALS_OF <libs>] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
 #   px_make_tests([DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
@@ -20,6 +20,8 @@
 # px_setup_export's install rules (internal tools); a lib only NO_INSTALL
 # targets link (tests aside) is left out too, unless INSTALL. Every target includes
 # PX_GENERATED_DIR (<project build>/px_generated), for configure_file outputs.
+# VERSION (SHARED): its file's version and soname, the project's by default;
+# OFF: none (libx.so only).
 # DUPLICATE_OK (STATIC): a copy in each shared lib linking it is fine, no
 # end-of-configure warning about it (__px_check_duplicate_archives).
 # MODULE: a plugin, loaded at run time (dlopen, QPluginLoader), never linked:
@@ -90,6 +92,23 @@ function(px_make_lib name kind)
     list(REMOVE_ITEM ARGN DUPLICATE_OK)
     set(duplicate_ok ON)
   endif()
+  # VERSION: a SHARED lib's own, in place of the project's.
+  set(version "")
+  list(FIND ARGN VERSION at)
+  if(NOT at EQUAL -1)
+    if(NOT kind STREQUAL "SHARED")
+      px_log_fatal("px_make_lib(${name}): VERSION is for SHARED libs (a ${kind} lib's file has none)")
+    endif()
+    list(REMOVE_AT ARGN ${at})
+    list(LENGTH ARGN count)
+    if(at LESS count)
+      list(GET ARGN ${at} version)
+      list(REMOVE_AT ARGN ${at})
+    endif()
+    if(NOT version MATCHES "^(OFF|[0-9]+(\\.[0-9]+(\\.[0-9]+)?)?)$")
+      px_log_fatal("px_make_lib(${name}): VERSION <x[.y[.z]]> or VERSION OFF, got '${version}'")
+    endif()
+  endif()
   __px_make_target(${target} ${kind} ${ARGN})
   set_target_properties(${target} PROPERTIES __px_label "${PROJECT_NAME}::${name}" __px_duplicate_ok ${duplicate_ok})
   __px_coverage_reported(${target})
@@ -97,7 +116,7 @@ function(px_make_lib name kind)
   add_library(${PROJECT_NAME}::${name} ALIAS ${target})
   set_target_properties(${target} PROPERTIES EXPORT_NAME ${name})
   if(kind STREQUAL "SHARED")
-    __px_set_soversion(${target})
+    __px_set_soversion(${target} "${version}")
   endif()
   if(kind STREQUAL "MODULE")
     __px_module(${target} ${name})
@@ -1299,20 +1318,23 @@ function(__px_write_exe_path name)
 endfunction()
 
 
-# The project's version on a SHARED lib: libx.so -> libx.so.1 -> libx.so.1.2.3
-# (libx.1.dylib; a DLL's name stays). What links it asks for libx.so.1, so an
-# incompatible release installs beside it and is never loaded in its place. In
-# 0.x a minor may break: libx.so.0.2. None without project(VERSION); the
-# project's own VERSION/SOVERSION, set after px_make_lib, win.
-function(__px_set_soversion target)
-  if(NOT PROJECT_VERSION)
+# A SHARED lib's version, the project's or px_make_lib(VERSION)'s: libx.so ->
+# libx.so.1 -> libx.so.1.2.3 (libx.1.dylib; a DLL's name stays). What links it
+# asks for libx.so.1, so an incompatible release installs beside it and is
+# never loaded in its place. In 0.x a minor may break: libx.so.0.2. None with
+# VERSION OFF, or without either version.
+function(__px_set_soversion target version)
+  if(version STREQUAL "")
+    set(version "${PROJECT_VERSION}")
+  endif()
+  if(NOT version MATCHES "^([0-9]+)(\\.([0-9]+))?")
     return()
   endif()
-  set(soversion "${PROJECT_VERSION_MAJOR}")
-  if(soversion EQUAL 0 AND NOT PROJECT_VERSION_MINOR STREQUAL "")
-    string(APPEND soversion ".${PROJECT_VERSION_MINOR}")
+  set(soversion "${CMAKE_MATCH_1}")
+  if(soversion EQUAL 0 AND CMAKE_MATCH_2)
+    string(APPEND soversion "${CMAKE_MATCH_2}")
   endif()
-  set_target_properties(${target} PROPERTIES VERSION "${PROJECT_VERSION}" SOVERSION "${soversion}")
+  set_target_properties(${target} PROPERTIES VERSION "${version}" SOVERSION "${soversion}")
 endfunction()
 
 

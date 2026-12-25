@@ -198,6 +198,10 @@ def seed(root, loader, setting=lambda name: os.environ.get(name, "")):
     dest = Path(root, setting("PX_DEPS_DIR") or ".deps") / f"px-v{VERSION}"
     if (dest / "framework/pxConfig.cmake").is_file():
         return
+    # Made here: ignored by git, as cmake/px/px.cmake does.
+    if not dest.parent.is_dir():
+        dest.parent.mkdir(parents=True)
+        (dest.parent / ".gitignore").write_text("*\n", encoding="utf-8")
     # Beside it first: a configure never finds half a copy.
     tmp = dest.with_name(dest.name + ".seed")
     shutil.rmtree(tmp, ignore_errors=True)

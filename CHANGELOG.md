@@ -16,8 +16,9 @@ Breaking:
   it; on macOS `libx.1.dylib`. They had no soname version, so an incompatible
   release replaced the old one under programs built for it. Scripts that copy
   the `.so` alone need the versioned file too. DLL names don't change, nor
-  anything without `project(VERSION)`; `docs/targets.md` "Version of SHARED
-  libraries" says how to set others.
+  anything without `project(VERSION)`. `px_make_lib(<name> SHARED VERSION
+  <x.y.z>)` gives a lib its own, `VERSION OFF` none (`docs/targets.md`
+  "Version of SHARED libraries").
 - Installed files are in the components `Runtime` and `Development`, not
   `Unspecified`: `cmake --install --component Runtime`, a DEB or RPM each
   (`docs/install.md` "Runtime and development files"). A plain install and
@@ -28,6 +29,8 @@ Added:
 - `px run` without a name runs the project's executable when it has only one.
 
 Fixed:
+- A deps dir px creates has a `.gitignore` of its own: `.deps/` could be
+  committed by a plain CMake parent, whose `.gitignore` doesn't know it.
 - The root `compile_commands.json` follows the preset built last also when only
   some targets are built (`px run`, `px test <name>`, `cmake --build --target`):
   clangd kept the previous preset's flags. `px coverage` leaves it alone.

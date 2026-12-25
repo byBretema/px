@@ -116,4 +116,21 @@ expect_equal("Runtime, dep SHARED" "${files}" ${own_runtime} ${dep_files} lib/li
 run("${WORK}/install_Runtime/bin/app")
 installed(files Development)
 expect_equal("Development, dep SHARED" "${files}" ${own_dev})
+
+# px_make_lib(VERSION): the lib's own, or none.
+file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED VERSION 5.0.1 DEPS dep::dep)\n")
+configure(3.1.0 OFF)
+installed(files Runtime)
+expect_equal("VERSION 5.0.1" "${files}" ${own_runtime} lib/libmyproj_util.so.5 lib/libmyproj_util.so.5.0.1)
+file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED DEPS dep::dep VERSION OFF)\n")
+configure(3.1.0 OFF)
+installed(files Runtime)
+expect_equal("VERSION OFF" "${files}" ${own_runtime} lib/libmyproj_util.so)
+run("${WORK}/install_Runtime/bin/app")
+
+# The deps dir px made ignores itself, whatever the repo's .gitignore.
+file(READ "${WORK}/deps/.gitignore" ignored)
+if(NOT ignored STREQUAL "*\n")
+  message(FATAL_ERROR "deps/.gitignore: '${ignored}'")
+endif()
 message(STATUS "install components: all cases passed")
