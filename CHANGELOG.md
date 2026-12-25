@@ -4,6 +4,17 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.1
+
+Added:
+- `px link` chooses which targets use a dependency, or one of the project's
+  own libraries, and edits their `DEPS`: it asks for both, or takes them,
+  `px link fmt app util` (`--private`, `--remove`; `docs/dependencies.md`
+  "px link"). `px add` asks for the targets too, on a terminal.
+
+Changed:
+- `px add`'s list of libraries is chosen with the arrows, not by number.
+
 ## 0.13.0
 
 Breaking:

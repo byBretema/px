@@ -786,18 +786,421 @@ def dep_tag(url, repo, version, mirrors):
         (" A commit goes in full, 40 digits." if re.fullmatch(r"[0-9a-f]{7,39}", version) else ""))
 
 
-def ask(question, choices):
-    """One of choices, by number."""
-    print(f"px: {question}")
-    for i, choice in enumerate(choices, 1):
-        print(f"  {i}. {choice}")
-    while True:
-        answer = input("> ").strip()
-        if answer.isdigit() and 1 <= int(answer) <= len(choices):
-            return choices[int(answer) - 1]
-        if answer in choices:
-            return answer
-        print(f"1 to {len(choices)}, or Ctrl+C to leave it")
+def cmake_calls(text):
+    """The commands of a CMake file: (name, args, open, close, nested). args:
+    (text, start, end) each, quotes and comments seen as CMake sees them; open
+    and close: just after its "(" and at its ")"; nested: in an if(),
+    foreach(), function()..."""
+    calls, blocks, depth, args, name, start, last = [], 0, 0, [], "", 0, ("", 0)
+    for m in CMAKE_TOKEN.finditer(text):
+        token = m[0]
+        if token.startswith("#"):
+            continue
+        if token == "(":
+            depth += 1
+            if depth == 1:
+                name, args, start = last[0].lower(), [], m.end()
+                continue
+        elif token == ")":
+            depth -= 1
+            if depth == 0:
+                if name.startswith("end"):
+                    blocks -= 1
+                calls.append((name, args, start, m.start(), blocks > 0))
+                if name in ("if", "foreach", "while", "function", "macro", "block"):
+                    blocks += 1
+                continue
+        if depth:
+            args.append((token, m.start(), m.end()))
+        else:
+            last = (token, m.start())
+    return calls
+
+
+# A comment (#[[ ]] too), [[ ]], a quoted string, a parenthesis, or a word.
+CMAKE_TOKEN = re.compile(r'#\[(=*)\[.*?\]\1\]|#[^\n]*|\[(=*)\[.*?\]\2\]|[()]|(?:[^\s()#"\\]|\\.|"(?:[^"\\]|\\.)*")+', re.S)
+# What ends a DEPS list in a px_make_* call (framework/utils/scaffolding.cmake).
+PX_KEYWORDS = {"DEPS", "PRIVATE_DEPS", "EXCLUDE", "LTO", "PCH", "NO_INSTALL", "INSTALL", "GUI", "LEGACY_INCLUDES",
+               "VERSION", "DUPLICATE_OK", "INTERNALS_OF"}
+
+
+def dep_lists(args):
+    """{"DEPS": [...], "PRIVATE_DEPS": [...]} of a px_make_* call: the
+    keyword's own arg first, then its values'; only the ones given."""
+    out, into = {}, None
+    for arg in args:
+        if arg[0] in PX_KEYWORDS:
+            into = out.setdefault(arg[0], []) if arg[0] in ("DEPS", "PRIVATE_DEPS") else None
+        if into is not None:
+            into.append(arg)
+    return out
+
+
+def drop_arg(text, start, end):
+    """text without the arg there: its whole line if alone in it."""
+    line = text.rfind("\n", 0, start) + 1
+    rest = re.compile(r"[ \t]*(?:#[^\n]*)?(\n|\Z)").match(text, end)
+    if not text[line:start].strip():
+        if rest:
+            return text[:line] + text[rest.end():]
+        # `)` or more args after it: up to the line before, unless a comment
+        # ends that one and would take them in.
+        before = text[text.rfind("\n", 0, max(line - 1, 0)) + 1:line]
+        if "#" in before:
+            return text[:start] + text[end:].lstrip(" \t")
+    return text[:start].rstrip() + text[end:] if text[:start].rstrip()[-1:] != "(" else (
+        text[:start] + text[end:].lstrip(" \t"))
+
+
+def put_arg(text, after, value):
+    """text with value after the arg that ends there, on a line of its own if
+    that one is on its own."""
+    line = text.rfind("\n", 0, after) + 1
+    indent = re.match(r"[ \t]*", text[line:])[0]
+    rest = re.compile(r"[ \t]*(?:#[^\n]*)?(?=\n)").match(text, after)
+    if len(text[line:after].split()) == 1 and "(" not in text[line:after]:
+        at = rest.end() if rest else after
+        return text[:at] + "\n" + indent + value + text[at:]
+    return text[:after] + " " + value + text[after:]
+
+
+class Target:
+    """A px_make_* call that links deps: `name` as px list shows it, `kind`
+    (EXE, SHARED, STATIC, HEADER_ONLY, MODULE, TEST, TESTS) and `why` px can't
+    edit it, if so."""
+    def __init__(self, root, file, name, kind, line):
+        self.root, self.file, self.name, self.kind, self.line = root, file, name, kind, line
+        self.why = ""
+
+    @property
+    def where(self):
+        return f"{self.file.relative_to(self.root).as_posix()}:{self.line}"
+
+    @property
+    def label(self):
+        return {"EXE": "executable", "TEST": "test", "TESTS": "each one-file test"}.get(
+            self.kind, self.kind.lower().replace("_", "-") + " library")
+
+    def call(self, text):
+        for name, args, start, end, _ in cmake_calls(text):
+            if target_of(name, args) == (self.name, self.kind):
+                return args, start, end
+        raise LookupError(self.name)
+
+    def linked(self, dep):
+        """The keyword dep is listed under, or ""."""
+        lists = dep_lists(self.call(read_text(self.file))[0])
+        return next((k for k, args in lists.items() if dep in [a[0] for a in args[1:]]), "")
+
+    def keyword(self, private):
+        # The others' callers link nothing through them: DEPS only.
+        return "PRIVATE_DEPS" if private and self.kind in ("SHARED", "STATIC") else "DEPS"
+
+    def edited(self, text, dep, keyword):
+        """text with dep under keyword, or under none ("")."""
+        while True:
+            args, start, end = self.call(text)
+            lists = dep_lists(args)
+            old = next((a for k, values in lists.items() if k != keyword for a in values[1:] if a[0] == dep), None)
+            if not old:
+                break
+            values = next(v for v in lists.values() if old in v)
+            # The last one takes its keyword along.
+            text = drop_arg(text, *old[1:])
+            if len(values) == 2:
+                text = drop_arg(text, *values[0][1:])
+        if not keyword or dep in [a[0] for a in lists.get(keyword, [])]:
+            return text
+        if keyword in lists:
+            return put_arg(text, lists[keyword][-1][2], dep)
+        for word, at, _ in args:
+            # A keyword per line: one more.
+            indent = text[text.rfind("\n", 0, at) + 1:at]
+            if word in PX_KEYWORDS and not indent.strip():
+                rest = re.compile(r"[ \t]*(?:#[^\n]*)?(?=\n)").match(text, args[-1][2])
+                at = rest.end() if rest else args[-1][2]
+                return text[:at] + f"\n{indent}{keyword} {dep}" + text[at:]
+        if args:
+            return put_arg(text, args[-1][2], f"{keyword} {dep}")
+        return text[:start] + f"{keyword} {dep}" + text[start:]
+
+
+def target_of(command, args):
+    """(name, kind) of the target a call makes, or None."""
+    words = [a[0].strip('"') for a in args]
+    if command == "px_make_tests":
+        return "tests", "TESTS"
+    if command in ("px_make_exe", "px_make_test") and words:
+        return words[0], "EXE" if command == "px_make_exe" else "TEST"
+    if command == "px_make_lib" and len(words) > 1:
+        return words[0], words[1]
+    return None
+
+
+def read_text(file):
+    return file.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
+def write_text(file, text):
+    crlf = b"\r\n" in file.read_bytes()
+    file.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode("utf-8"))
+
+
+def link_targets(root):
+    """The targets under projects/ and tests/, as their CMakeLists.txt say."""
+    out = {}
+    for top in ("projects", "tests"):
+        for file in sorted((root / top).rglob("CMakeLists.txt")):
+            text = read_text(file)
+            for command, args, start, _, nested in cmake_calls(text):
+                made = target_of(command, args)
+                if not made or "$" in "".join(made):
+                    continue
+                target = Target(root, file, *made, text.count("\n", 0, start) + 1)
+                if nested:
+                    target.why = "it's in an if(), a loop or a function"
+                elif made[0] in out:
+                    target.why = f"it's also made in {out[made[0]].where}"
+                elif not dep_lists(args) and any(a[0].startswith("${") for a in args):
+                    target.why = "its args come from a variable"
+                out[made[0]] = target
+    return out
+
+
+def link_deps(root, targets):
+    """What a target can list in DEPS: cmake/deps.cmake's names, then the
+    project's own libs."""
+    deps = root / "cmake/deps.cmake"
+    names = [args[0][0].strip('"') for command, args, *_ in cmake_calls(read_text(deps) if deps.is_file() else "")
+             if command in ("px_import_dependency", "px_find_dependency", "px_import_prebuilt") and args]
+    project = next((args[0][0] for command, args, *_ in cmake_calls(read_text(root / "CMakeLists.txt"))
+                    if command == "project" and args), "")
+    own = [f"{project}::{t.name}" for t in targets.values() if t.kind in ("SHARED", "STATIC", "HEADER_ONLY")]
+    return list(dict.fromkeys(n for n in names if "$" not in n)), own
+
+
+def named(asked, names, what):
+    """The one of names asked for: exact, its part after ::, or either in
+    another case or with -/_ swapped. A close one is asked about."""
+    def key(name):
+        return name.lower().replace("-", "_")
+
+    for same in (lambda n: asked == n, lambda n: asked == n.split("::")[-1],
+                 lambda n: key(asked) in (key(n), key(n.split("::")[-1]))):
+        matches = [n for n in names if same(n)]
+        if len(matches) > 1:
+            if not terminal():
+                die(f"several match '{asked}': {', '.join(matches)}")
+            return matches[select(f"Several match '{asked}'. Which one?", matches)]
+        if matches:
+            return matches[0]
+    by_key = {k: n for n in reversed(names) for k in (key(n.split("::")[-1]), key(n))}
+    near = difflib.get_close_matches(key(asked), by_key, n=1, cutoff=0.75)
+    if near and terminal() and yes(f"No {what} '{asked}'. Did you mean {by_key[near[0]]}?"):
+        return by_key[near[0]]
+    hint = f"did you mean {by_key[near[0]]}?" if near else f"there are: {', '.join(names)}" if names else "there are none"
+    die(f"no {what} '{asked}': {hint}")
+
+
+def terminal():
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def yes(question):
+    return input(f"px: {question} [Y/n] ").strip().lower() in ("", "y", "yes")
+
+
+def keys():
+    """Keys as they're pressed: up, down, space, enter, escape, or the
+    character. Ctrl+C raises KeyboardInterrupt."""
+    if sys.platform == "win32":
+        import msvcrt
+        while True:
+            c = msvcrt.getwch()
+            if c == "\x03":
+                raise KeyboardInterrupt
+            if c in ("\x00", "\xe0"):
+                yield {"H": "up", "P": "down"}.get(msvcrt.getwch(), "")
+            else:
+                yield {"\r": "enter", " ": "space", "\x1b": "escape"}.get(c, c)
+    else:
+        while True:
+            data = os.read(sys.stdin.fileno(), 64).decode("utf-8", "replace")
+            if not data:
+                raise EOFError
+            for c in re.findall(r"\x1b[\[O][0-9;]*[A-Za-z~]|.", data, re.S):
+                yield {"\x1b[A": "up", "\x1bOA": "up", "\x1b[B": "down", "\x1bOB": "down", "\r": "enter", "\n": "enter",
+                       " ": "space", "\x1b": "escape"}.get(c, c)
+
+
+def select(question, rows, marked=None):
+    """The index of the row chosen with the arrows and Enter; given `marked`
+    (indexes), the set left marked, Space changing one."""
+    many = marked is not None
+    chosen = set(marked or ())
+    if os.environ.get("TERM") == "dumb":  # no cursor to move
+        print(f"px: {question}")
+        for i, row in enumerate(rows):
+            print(f"  {i + 1}. {('[x] ' if i in chosen else '[ ] ') if many else ''}{row}")
+        while True:
+            answer = input("Numbers, Enter to leave it as it is> " if many else "Number> ").split()
+            if all(a.isdigit() and 1 <= int(a) <= len(rows) for a in answer) and (many or len(answer) == 1):
+                picked = {int(a) - 1 for a in answer}
+                return (picked or chosen) if many else picked.pop()
+
+    if sys.platform == "win32":
+        os.system("")  # turns on the console's escape sequences
+        saved = None
+    else:
+        import termios
+        import tty
+        saved = termios.tcgetattr(sys.stdin)
+        tty.setcbreak(sys.stdin)
+    at = top = 0
+    drawn = 0
+    size = shutil.get_terminal_size()
+    height = max(3, min(len(rows), size.lines - 3))
+    try:
+        print(f"px: {question} ({'Space marks, ' if many else ''}Enter)\x1b[?25l", flush=True)
+        pressed = keys()
+        while True:
+            top = min(max(top, at - height + 1), at)
+            lines = []
+            for i in range(top, min(top + height, len(rows))):
+                line = f"{'>' if i == at else ' '} {('[x] ' if i in chosen else '[ ] ') if many else ''}{rows[i]}"
+                line = line[:size.columns - 1]
+                lines.append(f"\x1b[1m{line}\x1b[0m" if i == at else line)
+            print((f"\x1b[{drawn}A" if drawn else "") + "".join(f"\x1b[2K{line}\n" for line in lines), end="", flush=True)
+            drawn = len(lines)
+            key = next(pressed)
+            if key in ("up", "k"):
+                at = (at - 1) % len(rows)
+            elif key in ("down", "j"):
+                at = (at + 1) % len(rows)
+            elif key == "space" and many:
+                chosen ^= {at}
+            elif key == "enter":
+                return chosen if many else at
+            elif key == "escape":
+                raise KeyboardInterrupt
+    finally:
+        print("\x1b[?25h", end="", flush=True)
+        if saved:
+            termios.tcsetattr(sys.stdin, termios.TCSADRAIN, saved)
+
+
+def quiet_configure(p, **env):
+    """Not the project's configure log: the user asked for something else."""
+    return subprocess.run(["cmake", "-S", str(p.root), "--preset", p.preset], cwd=p.root, env={**os.environ, **env},
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                          errors="replace")
+
+
+def die_configure(run, what):
+    """The error, not the configure log before it."""
+    at = run.stdout.find("CMake Error")
+    print(run.stdout[max(at, 0):].strip(), flush=True)  # before die's, on stderr
+    die(what)
+
+
+def choose_links(dep, targets, private=False):
+    """Asks which targets use dep: {target: keyword, "" to remove it}."""
+    editable = [t for t in targets if not t.why]
+    for t in targets:
+        if t.why:
+            print(f"px: {t.name} isn't listed, {t.why}: edit {t.where} by hand")
+    if not editable:
+        return {}
+    linked = [t.linked(dep) for t in editable]
+    width = max(len(t.name) for t in editable)
+    chosen = select(f"Who uses {dep}?", [f"{t.name:{width}}  {t.label}" for t in editable],
+                    [i for i, k in enumerate(linked) if k])
+    changes = {}
+    for i, t in enumerate(editable):
+        if linked[i] and i not in chosen:
+            changes[t] = ""
+        elif i in chosen and not linked[i]:
+            keyword = t.keyword(True)
+            if keyword == "PRIVATE_DEPS" and not private:
+                keyword = ("DEPS", "PRIVATE_DEPS")[select(f"Where does {t.name} use it?", [
+                    "In its public headers too (DEPS)", "Only in its .cpp files (PRIVATE_DEPS)"])]
+            changes[t] = keyword
+    return changes
+
+
+def apply_links(p, dep, changes):
+    """Edits the targets' CMakeLists.txt, and puts them back if the project no
+    longer configures."""
+    files = {t.file: t.file.read_bytes() for t in changes}
+    done = False
+    try:
+        for t, keyword in changes.items():
+            text = read_text(t.file)
+            new = t.edited(text, dep, keyword)
+            if new != text:
+                write_text(t.file, new)
+        if all(f.read_bytes() == was for f, was in files.items()):
+            print("px: nothing to change")
+            done = True
+            return
+        seed(p.root, p.loader, p.setting)
+        run = quiet_configure(p)
+        if run.returncode:
+            die_configure(run, "the project doesn't configure with it (above); its CMakeLists.txt files are as they were")
+        done = True
+    finally:
+        if not done:
+            for f, was in files.items():
+                f.write_bytes(was)
+    for t, keyword in changes.items():
+        print(f"{t.name}: {keyword + ' ' + dep if keyword else dep + ' removed'}  ({t.where})")
+
+
+def cmd_link(p, args, rest):
+    targets = link_targets(p.root)
+    deps, own = link_deps(p.root, targets)
+    names = [*deps, *own]
+    if not names:
+        die("no dependency to link: `px add <org>/<repo>` declares one, `px new <name> --lib` makes a library")
+    if not targets:
+        die("no target to link it to: `px new <name>` makes one")
+    if not (args.dep and args.targets) and not terminal():
+        die("without a terminal: px link <dependency> <target>...")
+    if args.remove and not args.targets:
+        die("--remove needs the targets: px link <dependency> <target>... --remove (or unmark them in `px link`)")
+
+    if args.dep:
+        dep = named(args.dep, names, "dependency")
+    else:
+        rows = []
+        width = max(map(len, names))
+        for name in names:
+            users = [t.name for t in targets.values() if t.linked(name)]
+            rows.append(f"{name:{width}}  {'used by ' + ', '.join(users) if users else 'not used'}"
+                        + ("  (this project's)" if name in own else ""))
+        dep = names[select("Which dependency?", rows)]
+    itself = dep.split("::")[-1] if dep in own else None
+    others = [t for t in targets.values() if t.name != itself]
+
+    if not args.targets:
+        if not others:
+            die(f"no other target to link {dep} to")
+        changes = choose_links(dep, others, args.private)
+        if not changes:
+            print("px: nothing to change")
+            return
+    else:
+        changes = {}
+        for asked in args.targets:
+            t = targets[named(asked, [t.name for t in others], "target")]
+            keyword = "" if args.remove else t.keyword(args.private)
+            if t.why:
+                die(f"{t.name}: {t.why}, edit {t.where} by hand: {keyword or 'remove'} {dep}")
+            # Listed already: left where it is, unless --private asks to move it.
+            if keyword and not args.private:
+                keyword = t.linked(dep) or keyword
+            changes[t] = keyword
+    apply_links(p, dep, changes)
 
 
 def choose_target(found, aliases, repo, asked):
@@ -809,7 +1212,6 @@ def choose_target(found, aliases, repo, asked):
     def key(name):
         return name.lower().replace("-", "_")
 
-    terminal = sys.stdin.isatty()
     if asked:
         for same in (lambda t: asked in (t, t.split("::")[1]), lambda t: key(asked) in (key(t), key(t.split("::")[1]))):
             matches = [t for t in [*found, *aliases] if same(t)]
@@ -817,11 +1219,10 @@ def choose_target(found, aliases, repo, asked):
                 return matches[0]
         by_name = {n: t for t in reversed([*found, *aliases]) for n in (key(t.split("::")[1]), key(t))}
         near = difflib.get_close_matches(key(asked), by_name, n=1, cutoff=0.75)
-        if near and terminal:
-            if input(f"px: {repo} has no {asked}. Did you mean {by_name[near[0]]}? [Y/n] ").strip().lower() in ("", "y", "yes"):
-                return by_name[near[0]]
+        if near and terminal() and yes(f"{repo} has no {asked}. Did you mean {by_name[near[0]]}?"):
+            return by_name[near[0]]
         question = f"{repo} has no {asked}"
-        if near and not terminal:
+        if near and not terminal():
             question += f" (did you mean {by_name[near[0]]}?)"
     else:
         plain = key(repo)
@@ -830,9 +1231,9 @@ def choose_target(found, aliases, repo, asked):
         if len(found) == 1:
             return found[0]
         question = f"{repo} has several libraries"
-    if not terminal:
+    if not terminal():
         die(f"{question}: --target with one of\n" + "\n".join(f"  {t}" for t in found))
-    return ask(f"{question}. Which one?", found)
+    return found[select(f"{question}. Which one?", found)]
 
 
 def cmd_add(p, args, rest):
@@ -860,18 +1261,6 @@ def cmd_add(p, args, rest):
             out = out.replace("\r\n", "\n").replace("\n", "\r\n")
         deps.write_bytes(out.encode("utf-8"))
 
-    def configure(**env):
-        # Quiet: the user asked for a dep, not for the project's configure log.
-        return subprocess.run(["cmake", "-S", str(p.root), "--preset", p.preset], cwd=p.root, env={**os.environ, **env},
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                              errors="replace")
-
-    def failed(run, what):
-        # The error, not the configure log before it.
-        at = run.stdout.find("CMake Error")
-        print(run.stdout[max(at, 0):].strip(), flush=True)  # before die's, on stderr
-        die(f"{what} (above); cmake/deps.cmake is as it was")
-
     seed(p.root, p.loader, p.setting)
     probe = p.root / ".build/px_add.txt"
     probe.parent.mkdir(exist_ok=True)
@@ -881,9 +1270,10 @@ def cmd_add(p, args, rest):
         # First, what the dep defines (importer.cmake, __px_probe_dep), with
         # deps.cmake untouched: an import takes a name that is only near one
         # of the dep's targets, so a misspelt one would pass.
-        run = configure(__PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OUT=probe.as_posix())
+        run = quiet_configure(p, __PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OUT=probe.as_posix())
         if not probe.is_file():
-            failed(run, f"can't configure {value}; if it needs CMake options, declare it by hand with OPTIONS")
+            die_configure(run, f"can't configure {value}; if it needs CMake options, declare it by hand with OPTIONS "
+                          "(above); cmake/deps.cmake is as it was")
         rows = [line.split(" ", 1) for line in probe.read_text(encoding="utf-8").splitlines()]
         found = [v for k, v in rows if k == "target"]
         include_dir = args.include_dir
@@ -894,10 +1284,10 @@ def cmd_add(p, args, rest):
             name = args.target if args.target and "::" in args.target else f"{repo}::{repo}"
             include_dir = include_dir or next((v for k, v in rows if k == "headers"), None)
         write(name, include_dir)
-        run = configure()
+        run = quiet_configure(p)
         if run.returncode:
             hint = "; INCLUDE_DIR is --include-dir <dir>" if "infer INCLUDE_DIR" in " ".join(run.stdout.split()) else ""
-            failed(run, f"can't import {name}{hint}")
+            die_configure(run, f"can't import {name}{hint} (above); cmake/deps.cmake is as it was")
         done = True
     except EOFError:
         die("no answer; cmake/deps.cmake is as it was")
@@ -910,7 +1300,13 @@ def cmd_add(p, args, rest):
                 elif f.read_bytes() != was:
                     f.write_bytes(was)
     headers = "" if found else f" (headers only, from {include_dir or 'the repo'})"
-    print(f"Added {name} {tag} to cmake/deps.cmake{headers}. To use it, in a target's CMakeLists.txt:\n  DEPS {name}")
+    print(f"Added {name} {tag} to cmake/deps.cmake{headers}")
+    targets = link_targets(p.root)
+    changes = choose_links(name, list(targets.values())) if targets and terminal() else {}
+    if changes:
+        apply_links(p, name, changes)
+    else:
+        print(f"To use it: px link {name} <target>, or DEPS {name} in the target's CMakeLists.txt")
 
 
 def build_root(directory, roots):
@@ -1299,6 +1695,15 @@ def parser():
     s.add_argument("repo", metavar="<repo>[@<version>]", help="the latest release without a version")
     s.add_argument("--target", help="which of its libraries (SDL3::SDL3), when it has several")
     s.add_argument("--include-dir", metavar="DIR", help="its include dir in the repo, when px can't tell")
+    s = add("link", cmd_link, "choose which targets use a dependency, or a library of the project: "
+            "px link [<dependency> [<targets>]]", [preset])
+    s.add_argument("dep", nargs="?", metavar="<dependency>", help="fmt or fmt::fmt; asked without it")
+    s.add_argument("targets", nargs="*", metavar="<target>",
+                   help="as px list shows them, `tests` for the one-file tests; asked without any")
+    how = s.add_mutually_exclusive_group()
+    how.add_argument("--private", action="store_true",
+                     help="PRIVATE_DEPS in shared and static libraries: only their .cpp files use it")
+    how.add_argument("--remove", action="store_true", help="the targets stop using it")
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     add("build", cmd_build, "build the given targets, or all: px build [<targets>] [-- <build tool args>]",

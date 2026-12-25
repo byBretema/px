@@ -175,7 +175,6 @@ It also works if they already have that version.
 
 Agreed on, not started:
 
-- `px add <repo> --to <target>`: also lists the dependency in that target's `DEPS`.
 - `px add --system <package>`: declares a system package (`px_find_dependency`).
 - `px update [<dependency>]`: raises the `TAG` of one already in `cmake/deps.cmake`
   (`px add` refuses those).

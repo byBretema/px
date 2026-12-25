@@ -60,6 +60,43 @@ name. Without a terminal, as in CI, it doesn't ask: it fails and lists the names
 - For `OPTIONS` or other keywords, edit the block afterwards. If the library can't be
   configured without them, write the block by hand.
 
+After adding it, `px add` asks which targets use the library, as `px link` does. Press
+Enter with nothing marked to leave that for later.
+
+## px link
+
+`px link` chooses which targets use a dependency. It asks for the dependency and then for
+the targets: arrows to move, Space to mark, Enter to accept.
+
+```
+$ px link
+px: Which dependency? (Enter)
+> fmt::fmt      used by app
+  myproj::util  not used  (this project's)
+px: Who uses fmt::fmt? (Space marks, Enter)
+  [x] app    executable
+> [x] util   shared library
+  [ ] tests  each one-file test
+```
+
+Unmarking a target removes the dependency from it. With arguments, it doesn't ask:
+
+```sh
+px link fmt                     # asks only for the targets
+px link fmt app util            # adds it to both
+px link fmt util --private      # in PRIVATE_DEPS: only its .cpp files use it
+px link fmt app --remove
+px link util app                # one of your own libraries
+```
+
+- It edits `DEPS` in the target's `CMakeLists.txt` and leaves the rest as it is. In a
+  shared or static library, it asks whether it goes in `DEPS` or `PRIVATE_DEPS`
+  ([Linking](targets.md#linking)). With arguments, it is `DEPS` without `--private`.
+- `tests` is the `px_make_tests()` of `tests/`: its one-file tests share their `DEPS`.
+- It checks that the project still configures. If it doesn't, the files stay as they were.
+- It doesn't edit a target made inside an `if()`, a loop or a function. It tells you
+  which line to change.
+
 ## Keywords of px_import_dependency
 
 | Keyword | |
