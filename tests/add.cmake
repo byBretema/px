@@ -189,6 +189,8 @@ if(PYTHON)
   px_asked("down down;y" "Which dependency.*Removed plain::plain from cmake/deps.cmake and from app" remove)
   file(WRITE "${src}/cmake/deps.cmake" "${deps}")
 endif()
+# The same start with and without the menus.
+file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS one::one Suite::Core)\n")
 file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED)\n")
 px(0 "app: DEPS plain::plain" link plain app)
 px(0 "Nobody uses plain::plain now: `px remove" unlink plain app)
