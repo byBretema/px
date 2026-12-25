@@ -150,6 +150,7 @@ macro(px_post_project)
   get_cmake_property(__px_vars_before_deps VARIABLES)
   include(${PROJECT_SOURCE_DIR}/cmake/deps.cmake OPTIONAL)
   get_cmake_property(__px_vars_after_deps VARIABLES)
+  __px_probe_new_dep()
 
   __px_vendor_target()
 

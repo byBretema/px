@@ -26,9 +26,16 @@ Breaking:
 - `PRE_LOG_TAG` is now `PX_PRE_LOG_TAG`.
 
 Added:
+- `px add <org>/<repo>[@<version>]` declares a dependency in
+  `cmake/deps.cmake`: the latest release by default, and a question when the
+  repo has several libraries. `gl:`, `bb:` and `cb:` before it for GitLab,
+  Bitbucket and Codeberg, or any git URL (`docs/dependencies.md` "px add").
+- `px_import_dependency(... CODEBERG <org>/<repo>)`.
 - `px run` without a name runs the project's executable when it has only one.
 
 Fixed:
+- The include dirs of a dep that joins them with `$<SEMICOLON>` (googletest)
+  are read: "declares no include dir" was wrong.
 - A deps dir px creates has a `.gitignore` of its own: `.deps/` could be
   committed by a plain CMake parent, whose `.gitignore` doesn't know it.
 - The root `compile_commands.json` follows the preset built last also when only

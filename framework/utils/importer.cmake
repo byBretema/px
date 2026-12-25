@@ -2,7 +2,7 @@
 # px_import_dependency(<ns>::<target> <source> TAG <ref> [INCLUDE_DIR <dir>] [...])
 #
 #   <source>         REPOSITORY <url> | GITHUB <org/repo> | GITLAB <org/repo>
-#                    | BITBUCKET <org/repo>
+#                    | BITBUCKET <org/repo> | CODEBERG <org/repo>
 #   TAG              tag, branch or commit
 #   INCLUDE_DIR      include dir, relative to the repo root; default: the one its
 #                    target declares (needed without a target, or with several)
@@ -74,7 +74,7 @@ endif()
 
 function(px_import_dependency qualified)
   cmake_parse_arguments(ARG "INSTALL_HEADERS;DUPLICATE_OK"
-    "REPOSITORY;GITHUB;GITLAB;BITBUCKET;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE"
+    "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE"
     "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES" ${ARGN})
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
@@ -97,7 +97,7 @@ function(px_import_dependency qualified)
   if(ARG_REPOSITORY)
     set(sources REPOSITORY)
   endif()
-  foreach(host github.com gitlab.com bitbucket.org)
+  foreach(host github.com gitlab.com bitbucket.org codeberg.org)
     string(REGEX REPLACE "\\..*" "" key "${host}")
     string(TOUPPER "${key}" key)
     if(ARG_${key})
@@ -111,7 +111,7 @@ function(px_import_dependency qualified)
   endif()
   set(missing "")
   if(NOT url)
-    list(APPEND missing "a source (REPOSITORY, GITHUB, GITLAB or BITBUCKET)")
+    list(APPEND missing "a source (REPOSITORY, GITHUB, GITLAB, BITBUCKET or CODEBERG)")
   endif()
   if("${ARG_TAG}" STREQUAL "")
     list(APPEND missing TAG)
@@ -203,6 +203,10 @@ function(px_import_dependency qualified)
     set(BUILD_TESTING "${testing_was}" CACHE BOOL "Build the testing tree." FORCE)
   else()
     unset(BUILD_TESTING CACHE)
+  endif()
+
+  if(qualified STREQUAL "px_add::px_add")
+    __px_probe_dep("${src}" "$ENV{__PX_PROBE_OUT}")
   endif()
 
   __px_add_dependency(real ${qualified} ${ns} ${name} ${ARG_PACKAGE}
@@ -1087,6 +1091,8 @@ function(__px_dep_include_dir out qualified real src)
         continue()
       endif()
       string(REGEX REPLACE "\\$<INSTALL_INTERFACE:([^<>]|\\$<[^<>]*>)*>" "" value "${value}")
+      # googletest's dirs, one $<BUILD_INTERFACE:> with them all.
+      string(REPLACE "$<SEMICOLON>" ";" value "${value}")
       string(REGEX REPLACE "\\$<BUILD_INTERFACE:|>" "" value "${value}")
       foreach(dir IN LISTS value)
         if(NOT IS_ABSOLUTE "${dir}" OR NOT IS_DIRECTORY "${dir}")
@@ -1199,6 +1205,89 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
   if(NOT TARGET ${qualified})
     add_library(${qualified} ALIAS ${wrapper})
   endif()
+endfunction()
+
+
+# `px add`, before it writes the import: the dep in $ENV{__PX_PROBE_DEP}
+# ("<keyword>;<repo>;<tag>") configured after the project's own, for its targets.
+function(__px_probe_new_dep)
+  if(NOT "$ENV{__PX_PROBE_DEP}" STREQUAL "" AND PROJECT_IS_TOP_LEVEL)
+    set(dep "$ENV{__PX_PROBE_DEP}")
+    list(GET dep 0 keyword)
+    list(GET dep 1 repo)
+    list(GET dep 2 tag)
+    px_import_dependency(px_add::px_add ${keyword} "${repo}" TAG "${tag}")
+  endif()
+endfunction()
+
+
+# What the dep defines, in `out`, one per line: "target <ns>::<name>" for each
+# library target, by its own ALIAS (<ns>::<ns> first) or <project>::<target>,
+# those with one first; "alias <ns>::<name>" for its other names; "headers
+# <include dir>" for a dep without CMake. Then configure stops: the import has
+# no name yet.
+function(__px_probe_dep src out)
+  if(NOT EXISTS "${src}/CMakeLists.txt")
+    set(dir .)
+    if(IS_DIRECTORY "${src}/include")
+      set(dir include)
+    endif()
+    file(WRITE "${out}" "headers ${dir}\n")
+    px_log_fatal("px add: the dep has no CMakeLists.txt")
+  endif()
+  get_directory_property(project DIRECTORY "${src}" DEFINITION PROJECT_NAME)
+  __px_dep_libraries(libs "${src}")
+  # CMake lists no aliases: those written out in its files, and the usual
+  # <project>::<target>, <project>::<project>, where they are targets.
+  set(names "${project}::${project}")
+  foreach(lib IN LISTS libs)
+    list(APPEND names "${project}::${lib}" "${lib}::${lib}")
+  endforeach()
+  file(GLOB_RECURSE files "${src}/CMakeLists.txt" "${src}/*.cmake")
+  foreach(file IN LISTS files)
+    file(STRINGS "${file}" lines REGEX "::[^ ]+[ \t]+ALIAS")
+    foreach(line IN LISTS lines)
+      if(line MATCHES "([A-Za-z0-9_.+-]+::[A-Za-z0-9_.+-]+)[ \t]+ALIAS")
+        list(APPEND names "${CMAKE_MATCH_1}")
+      endif()
+    endforeach()
+  endforeach()
+  list(REMOVE_DUPLICATES names)
+  set(aliases "")
+  foreach(name IN LISTS names)
+    if(NOT TARGET "${name}")
+      continue()
+    endif()
+    get_target_property(real "${name}" ALIASED_TARGET)
+    if(NOT real IN_LIST libs)
+      continue()
+    endif()
+    list(APPEND aliases "${name}")
+    if(NOT DEFINED alias_${real} OR (name MATCHES "^(.+)::(.+)$" AND CMAKE_MATCH_1 STREQUAL CMAKE_MATCH_2))
+      set(alias_${real} "${name}")
+    endif()
+  endforeach()
+  set(aliased "")
+  set(plain "")
+  set(others "")
+  foreach(lib IN LISTS libs)
+    if(DEFINED alias_${lib})
+      string(APPEND aliased "target ${alias_${lib}}\n")
+    else()
+      # The project() it is made in: googletest's repo has gtest and gmock.
+      get_target_property(dir ${lib} SOURCE_DIR)
+      get_directory_property(own DIRECTORY "${dir}" DEFINITION PROJECT_NAME)
+      string(APPEND plain "target ${own}::${lib}\n")
+    endif()
+  endforeach()
+  foreach(name IN LISTS aliases)
+    get_target_property(real "${name}" ALIASED_TARGET)
+    if(NOT name STREQUAL alias_${real})
+      string(APPEND others "alias ${name}\n")
+    endif()
+  endforeach()
+  file(WRITE "${out}" "${aliased}${plain}${others}")
+  px_log_fatal("px add: targets listed")
 endfunction()
 
 
