@@ -342,9 +342,10 @@ endfunction()
 # px_find_dependency(<package target> [PACKAGE <name>] [VERSION <min>]
 #                    [COMPONENTS ...] [COMPILERS ...] [OPTIONAL])
 #
-#   <package target>  the package's own target (Qt6::Widgets, Threads::Threads),
-#                     linked by that name in DEPS
+#   <package target>  the package's own target (Qt6::Widgets, Threads::Threads,
+#                     or without :: as glfw), linked by that name in DEPS
 #   PACKAGE           find_package name, when it isn't the target's namespace
+#                     (or its name, without ::)
 #   VERSION           minimum version
 #   COMPONENTS        find_package components (Qt6: Widgets)
 #   COMPILERS         minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
@@ -632,7 +633,7 @@ function(__px_find_dependency_args out target)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
     px_log_fatal("px_find_dependency(${target}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
   endif()
-  if(NOT target MATCHES "^([^:]+)::[^:]+$")
+  if(NOT target MATCHES "^([^:$<>]+)(::[^:$<>]+)?$")
     px_log_fatal("px_find_dependency: first arg must be the package's target (ns::name), got '${target}'")
   endif()
   set(package ${CMAKE_MATCH_1})
@@ -675,13 +676,20 @@ function(__px_register_system target)
   if(NOT TARGET ${target})
     if(${package}_FOUND)
       get_directory_property(imported IMPORTED_TARGETS)
-      list(FILTER imported INCLUDE REGEX "^${ns}::")
+      # Its own, else all: they may have another name (glfw3's glfw).
+      set(of_ns ${imported})
+      list(FILTER of_ns INCLUDE REGEX "^${ns}::")
+      set(which "Its targets")
+      if(of_ns)
+        set(imported ${of_ns})
+        set(which "Its ${ns}:: targets")
+      endif()
       list(JOIN imported ", " imported)
       if(NOT imported)
         set(imported "none")
       endif()
       px_log_fatal("px_find_dependency(${target}): ${request} found (${${package}_DIR}), but it has "
-        "no ${target}. Its ${ns}:: targets: ${imported}. Missing COMPONENTS?")
+        "no ${target}. ${which}: ${imported}. Missing COMPONENTS?")
     endif()
     if(ARG_OPTIONAL)
       px_log_status("Not found, OPTIONAL -> ${target} (${request})")
@@ -1372,6 +1380,7 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
     get_target_property(links ${aliased} INTERFACE_LINK_LIBRARIES)
     if(type STREQUAL "INTERFACE_LIBRARY" AND NOT links AND NOT nested)
       set(install_headers ON)
+      set_target_properties(${wrapper} PROPERTIES __px_dep_headers_auto ON)
       foreach(prop INTERFACE_COMPILE_DEFINITIONS INTERFACE_COMPILE_OPTIONS INTERFACE_COMPILE_FEATURES)
         get_target_property(value ${aliased} ${prop})
         if(value)
@@ -1551,6 +1560,19 @@ function(__px_probe_package index spec)
     get_target_property(type ${name} TYPE)
     if(NOT type STREQUAL "EXECUTABLE")
       string(APPEND lines "target ${name}\n")
+      # Nothing in it here (OpenSSL::applink off Windows): not offered.
+      set(holds OFF)
+      foreach(prop LINK_LIBRARIES INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS COMPILE_FEATURES
+          LINK_OPTIONS LINK_DIRECTORIES SOURCES PRECOMPILE_HEADERS HEADER_SETS)
+        get_target_property(value ${name} INTERFACE_${prop})
+        if(value)
+          set(holds ON)
+          break()
+        endif()
+      endforeach()
+      if(type STREQUAL "INTERFACE_LIBRARY" AND NOT holds)
+        string(APPEND lines "empty ${name}\n")
+      endif()
     endif()
   endforeach()
   # Its components, when it needs one named, or for --all: the packages beside it named after it

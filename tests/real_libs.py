@@ -57,6 +57,7 @@ LIBS = {
                        "OPENSSL_VERSION_MAJOR < 1", ""),
     "boost-system": ("--system Boost::filesystem", "Boost::filesystem", "boost/filesystem.hpp",
                      'boost::filesystem::path("/a/b").filename() != "b"', ""),
+    "glfw-system": ("--system glfw3", "glfw", "GLFW/glfw3.h", "glfwGetVersionString() == nullptr", ""),
     "qt-system": ("--system Qt6::Network", "Qt6::Network", "QtNetwork/QHostAddress",
                   'QHostAddress("1.2.3.4").isNull()', ""),
 }

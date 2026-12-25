@@ -85,6 +85,7 @@ targets that use it. With arguments, neither asks:
 ```sh
 px link fmt                     # asks only for the targets
 px link fmt app util            # adds it to both
+px link Eigen3 app              # Eigen3::Eigen, the only one of Eigen3
 px link fmt util --private      # in PRIVATE_DEPS: only its .cpp files use it
 px unlink fmt app
 px link util app                # one of your own libraries
@@ -346,6 +347,9 @@ px add --system Qt6::Widgets@6.5             # 6.5 or newer
 The name is the one of CMake's `find_package`, with its upper and lower case. px looks for
 it with your preset, so it also sees vcpkg's and Conan's. It must be installed already.
 
+Some packages name their library without `::`, and it works the same: `px add --system
+glfw3` writes `px_find_dependency(glfw PACKAGE glfw3)`, and the target lists `glfw`.
+
 A package with components lists only those. To also see what else it defines, such as
 Qt's private libraries, use `--all`. By its name you can add it directly:
 
@@ -370,8 +374,8 @@ px_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
 
 | Argument | |
 |---|---|
-| The first one | The package's target. Use the same name in `DEPS`. |
-| `PACKAGE` | Its `find_package` name, if it isn't the part before `::`. |
+| The first one | The package's target, `<package>::<name>` or a plain name. Use the same in `DEPS`. |
+| `PACKAGE` | Its `find_package` name, if it isn't the part before `::`, or the plain name. |
 | `VERSION` | Minimum version. |
 | `COMPONENTS` | `find_package` components. |
 | `COMPILERS` | Minimum compiler versions, as in `px_import_dependency`. |

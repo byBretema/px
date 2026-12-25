@@ -64,7 +64,7 @@ For each library it does what a user does:
 3. A plain CMake project finds that package, builds a program with it and runs it.
 
 They are fmt, spdlog, nlohmann_json, Eigen, glm, zlib, libpng, curl, Mbed TLS, Abseil,
-yaml-cpp, pugixml, SDL, CLI11 and stb. The installed OpenSSL, Boost and Qt too, through
+yaml-cpp, pugixml, SDL, CLI11 and stb. The installed OpenSSL, Boost, GLFW and Qt too, through
 `px add --system`: without them, it says they were skipped.
 
 Each one's project and `log.txt` stay in `.build/real/<name>/`, to look into a failure.
