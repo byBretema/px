@@ -357,6 +357,26 @@ endfunction()
 # each installed GUI bundle (ARGN): <app>.app/Contents/PlugIns/<subdir>, as
 # at build (__px_bundle_modules). px's RPATH (to lib/) follows each depth: a
 # missing RPATH entry is skipped, so one list serves every copy.
+# The text of the project's own CMake files: its dirs', and cmake/.
+function(__px_own_cmake_text out dir)
+  cmake_path(IS_PREFIX PX_DEPS_DIR "${dir}" NORMALIZE dep)
+  set(text "")
+  if(NOT dep)
+    file(GLOB files "${dir}/CMakeLists.txt" "${dir}/*.cmake" "${dir}/cmake/*.cmake")
+    foreach(file IN LISTS files)
+      file(READ "${file}" more)
+      string(APPEND text "${more}")
+    endforeach()
+    get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+    foreach(subdir IN LISTS subdirs)
+      __px_own_cmake_text(more "${subdir}")
+      string(APPEND text "${more}")
+    endforeach()
+  endif()
+  set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+
+
 function(__px_install_module target)
   __px_module_subdir(${target} rel)
   set(dests "${CMAKE_INSTALL_BINDIR}/${rel}")

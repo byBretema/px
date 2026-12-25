@@ -35,6 +35,20 @@ endif()
 # (CPACK_DEB_COMPONENT_INSTALL, CPACK_RPM_COMPONENT_INSTALL,
 # CPACK_ARCHIVE_COMPONENT_INSTALL): Development's then needs Runtime's.
 get_cmake_property(__components COMPONENTS)
+# Not those only deps' rules name (fmt's fmt_core): these run in px's, so each
+# would be an empty package. One the project's files name too stays.
+get_property(__dep_components GLOBAL PROPERTY __px_dep_components)
+if(__dep_components AND NOT DEFINED CPACK_COMPONENTS_ALL)
+  list(REMOVE_DUPLICATES __dep_components)
+  __px_own_cmake_text(__own_text "${PROJECT_SOURCE_DIR}")
+  foreach(__component IN LISTS __dep_components)
+    string(FIND "${__own_text}" "${__component}" __pos)
+    if(__pos EQUAL -1 AND NOT __component MATCHES "^(Runtime|Development)$")
+      list(REMOVE_ITEM __components "${__component}")
+    endif()
+  endforeach()
+  set(CPACK_COMPONENTS_ALL ${__components})
+endif()
 if("Runtime" IN_LIST __components AND "Development" IN_LIST __components)
   if(NOT DEFINED CPACK_COMPONENT_DEVELOPMENT_DEPENDS)
     set(CPACK_COMPONENT_DEVELOPMENT_DEPENDS Runtime)

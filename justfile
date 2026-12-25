@@ -25,6 +25,11 @@ test *names:
     @cmake -S tests -B "{{ _build }}" -D PX_TEST_PRESET={{ preset }} -D "PX_TEST_CHECKS={{ _checks }}" > /dev/null
     @ctest --test-dir "{{ _build }}" -j 4 --output-on-failure {{ if names == "" { "" } else { '-R "^(' + replace(names, ' ', '|') + ')(_|$)"' } }}
 
+# Real, popular libraries (all, or the named ones, <name>[@<version>]) added, installed
+# and used from plain CMake: needs the network, takes minutes
+test_real *names:
+    @python3 tests/real_libs.py {{ names }}
+
 # Template project fixtures (all, or the named ones) as copies of the template
 # in .build/tests/<name>/, where px works (px test --tsan)
 prepare *names:

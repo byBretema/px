@@ -1147,6 +1147,14 @@ def export_hint(p, run):
     """What to do about the usual failure of a lib that's installed: a dep
     whose install rules are off inside another project."""
     text = " ".join(run.stdout.split())
+    clash = re.search(r'cannot create (?:ALIAS|imported) target "([^"]+)" because another target with the same name', text)
+    if clash:
+        deps = p.root / "cmake/deps.cmake"
+        source = read_text(deps) if deps.is_file() else ""
+        line = next((source.count("\n", 0, c[2]) + 1 for c in cmake_calls(source)
+                     if (declares(c) or "").split("::")[0] == clash[1].split("::")[0]), None)
+        return (f"\npx: two dependencies bring {clash[1]}" + (f", one declared in cmake/deps.cmake:{line}" if line else "")
+                + ". Keep one: px remove <dependency>")
     if "not in any export set" not in text:
         return ""
     cache = Path(p.active[1] or p.root / ".build" / p.preset) / "CMakeCache.txt"
@@ -1155,7 +1163,7 @@ def export_hint(p, run):
     # The one named as the dep: fmt's FMT_INSTALL, zlib's ZLIB_INSTALL.
     dep = re.search(r'includes target "([^"]*)" which requires target "([^"]*)"', text)
     dep = "_".join(dep.groups()).lower().replace("-", "_") if dep else ""
-    options = [o for o in options if (key := re.sub(r"_?(ENABLE|INSTALL)_?", "", o).lower()) and key in dep]
+    options = [o for o in options if (key := re.sub(r"_?(ENABLE|BUILD|INSTALL)(?=_|$)|^(ENABLE|BUILD|INSTALL)_", "", o).strip("_").lower()) and key in dep]
     return ("\npx: an installed library needs the install rules of what it uses, off in this dependency. Any of:\n"
             f"  turn them on in cmake/deps.cmake, with its own option: OPTIONS {options[0] if options else '<name>_INSTALL'}=ON\n"
             "  in a SHARED library, PRIVATE_DEPS: px link <dependency> <library> --private\n"

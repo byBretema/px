@@ -43,6 +43,37 @@ ctest --test-dir .build/tests -j 4
 Some tests are left out when a tool is missing: those of the `px` command and of new
 projects need uv, coverage needs the compiler's coverage tool, and MSan needs Clang.
 
+## Real libraries
+
+The suite uses small made-up libraries, so it is quick and needs no network. Popular ones
+do things nobody makes up, so also try these before a release, and after a change to how
+dependencies are fetched, linked or installed:
+
+```sh
+just test_real                             # all, some minutes
+just test_real fmt curl                    # some
+just test_real fmt@11.0.2                  # a version, instead of the latest release
+```
+
+Without `just`: `python3 tests/real_libs.py`. It needs the network, and CI doesn't run it.
+
+For each library it does what a user does:
+
+1. `px init`, `px add` and `px link`, in a library that includes it in its header.
+2. `px install`.
+3. A plain CMake project finds that package, builds a program with it and runs it.
+
+They are fmt, spdlog, nlohmann_json, Eigen, glm, zlib, libpng, curl, Mbed TLS, Abseil,
+yaml-cpp, pugixml, SDL, CLI11 and stb. The installed OpenSSL, Boost and Qt too, through
+`px add --system`: without them, it says they were skipped.
+
+Each one's project and `log.txt` stay in `.build/real/<name>/`, to look into a failure.
+
+- **To add a library**, add a line to `LIBS` in `tests/real_libs.py`: what `px add` takes,
+  its target, a header, an expression that is 0 when it works, and its `OPTIONS`.
+- **When one fails**, fix what it does in general, never with code for that library. Then
+  add a test to the suite with a small library that does the same.
+
 ## Working in a fixture
 
 A fixture is a small project in `tests/fixtures/`. Those with a `projects/` directory

@@ -153,7 +153,7 @@ px update fmt glm
 | `GITHUB`, `GITLAB`, `BITBUCKET`, `CODEBERG` | `<org>/<repo>`. |
 | `REPOSITORY` | Any git URL, instead of the above. |
 | `TAG` | A tag, a branch or a commit. |
-| `OPTIONS` | The library's CMake options, as `NAME=value`. |
+| `OPTIONS` | The library's CMake options, as `NAME=value`. px warns about one the library never reads. |
 | `DEFINES` | Preprocessor definitions for the targets that use it, such as `ASIO_STANDALONE`. |
 | `INCLUDE_DIR` | Its include directory, relative to its root (`include`, or `.`). Usually px finds it. |
 | `PATCH` | Changes to apply after fetching: [Changing a dependency](#changing-a-dependency). |

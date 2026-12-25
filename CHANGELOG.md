@@ -4,6 +4,19 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.6
+
+Added:
+- `OPTIONS` a dependency never reads are warned, with those of its options that
+  look like it (`GLM_INSTALL`: did you mean `GLM_BUILD_INSTALL`?).
+
+Fixed:
+- One package per component (`CPACK_DEB_COMPONENT_INSTALL`...) made an empty one
+  for each component only a dependency names (fmt's `fmt_core`).
+- Two dependencies that bring the same target (a fetched zlib and the system's)
+  failed with CMake's error alone: `px` says which one is declared, and where.
+- `px link` names the right install option for more libraries (glm).
+
 ## 0.13.5
 
 Added:
