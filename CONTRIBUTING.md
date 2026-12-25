@@ -171,8 +171,3 @@ them.
 
 It also works if they already have that version.
 
-## Ideas for later
-
-Agreed on, not started:
-
-- `px add --system <package>`: declares a system package (`px_find_dependency`).

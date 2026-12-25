@@ -161,7 +161,7 @@ px update fmt glm
 | `BUILD_TYPE` | Another build type for this one: [Deps build as your project](#deps-build-as-your-project). |
 | `COMPILERS` | Minimum compiler versions, checked before fetching: `GNU=13 Clang=18`. |
 | `PACKAGE` | Its `find_package` name, if it isn't the part before `::`. |
-| `INSTALL_HEADERS` | px installs its headers, instead of running its install rules. |
+| `INSTALL_HEADERS` | px installs its headers, instead of running its install rules. With directories or files after it, only those: `INSTALL_HEADERS Eigen unsupported`. |
 | `DUPLICATE_OK` | No warning if several shared libraries have a copy: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
 
 ### When you change the version
@@ -335,7 +335,18 @@ Dependencies always build without sanitizers:
 ## System packages
 
 Some libraries come from the system, an SDK installer, vcpkg or Conan. px finds them
-instead of fetching them:
+instead of fetching them. `px add --system` declares them:
+
+```sh
+px add --system ZLIB                         # asks which library, if it has several
+px add --system OpenSSL::SSL OpenSSL::Crypto
+px add --system Qt6::Widgets@6.5             # 6.5 or newer
+```
+
+The name is the one of CMake's `find_package`, with its upper and lower case. px looks for
+it with your preset, so it also sees vcpkg's and Conan's. It must be installed already.
+
+It writes a line like these, which you can also write by hand:
 
 ```cmake
 # cmake/deps.cmake

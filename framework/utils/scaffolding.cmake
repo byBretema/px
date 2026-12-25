@@ -1088,8 +1088,39 @@ function(__px_stray_tests project)
 endfunction()
 
 
+# Every exe goes to one bin/, where a dep's tests or tools may be named as
+# another dep's, or as one of the project's: two rules for one file, which
+# Ninja refuses. The project's keeps its place, then the first dep's; the
+# others go to their own build dir.
+function(__px_split_dep_exes project)
+  get_property(own GLOBAL PROPERTY __px_made_${project})
+  get_property(deps GLOBAL PROPERTY __px_dep_exes)
+  set(taken "")
+  foreach(target IN LISTS own deps)
+    get_target_property(type ${target} TYPE)
+    if(NOT type STREQUAL "EXECUTABLE")
+      continue()
+    endif()
+    get_target_property(dir ${target} RUNTIME_OUTPUT_DIRECTORY)
+    get_target_property(name ${target} OUTPUT_NAME)
+    if(NOT name)
+      set(name ${target})
+    endif()
+    # Lower case: one file on Windows and macOS.
+    string(TOLOWER "${dir}/${name}" file)
+    if(dir AND file IN_LIST taken AND NOT target IN_LIST own)
+      get_target_property(dir ${target} BINARY_DIR)
+      set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${dir}")
+    else()
+      list(APPEND taken "${file}")
+    endif()
+  endforeach()
+endfunction()
+
+
 function(__px_targets_summary project)
   set(__px_deferred ON)
+  __px_split_dep_exes(${project})
   __px_cxx_modules(${project})
   __px_stray_tests(${project})
   __px_check_lto(${project})

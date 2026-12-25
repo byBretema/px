@@ -1478,9 +1478,145 @@ def choose_target(found, aliases, repo, asked):
     return found[select(f"{question}. Which one?", found)]
 
 
+def probe_packages(p, specs):
+    """What find_package gets for each spec, in the project's preset
+    (importer.cmake, __px_probe_system): [{key: [values]}], and the names of
+    the packages it knows."""
+    out = p.root / ".build/px_add.txt"
+    out.parent.mkdir(exist_ok=True)
+    out.unlink(missing_ok=True)
+    seed(p.root, p.loader, p.setting)
+    try:
+        run = quiet_configure(p, __PX_PROBE_SYSTEM=";".join(specs), __PX_PROBE_OUT=out.as_posix())
+        if not out.is_file():
+            die_configure(p, run, "the project doesn't configure as it is (above): nothing changed")
+        rows = [line.partition(" ")[::2] for line in out.read_text(encoding="utf-8").splitlines()]
+    finally:
+        out.unlink(missing_ok=True)
+    packages, known = [], []
+    for key, value in rows:
+        if key == "package":
+            packages.append({})
+        elif key == "known":
+            known.append(value)
+            continue
+        packages[-1].setdefault(key, []).append(value)
+    return packages, sorted(set(known))
+
+
+def system_block(spec, info, known, asked):
+    """(name, the px_find_dependency call) for a package asked for."""
+    package, _, version = spec.partition("@")
+    package, _, target = package.partition("::")
+    if "found" not in info:
+        if "other" in info:
+            die(f"{package} {version} or newer isn't installed: there is {info['other'][0]}")
+        same = [k for k in known if k.lower() == package.lower() and k != package]
+        near = same or difflib.get_close_matches(package.lower(), [k.lower() for k in known], n=1, cutoff=0.75)
+        near = next((k for k in known if near and k.lower() == near[0].lower() and k != package), "")
+        part = f" with {target}" if target and package in known else ""
+        die(f"CMake finds no package {package}{part}" + (f": did you mean {near}?" if near else
+            ": is it installed, with its development files? From vcpkg or Conan, the preset needs their toolchain file "
+            '(px docs dependencies, "vcpkg and Conan")'))
+    # Not those of the packages it uses, if it has its own; px takes <ns>::<name>.
+    targets = info.get("target", [])
+    own = [t for t in targets if package.lower() in t.lower().split("::")]
+    named_ = [t for t in own or targets if "::" in t]
+    if not named_:
+        if targets:
+            die(f"{package}'s targets have no '::', which px_find_dependency needs: {', '.join(targets)}")
+        if target:
+            die(f"{package} is there, without {package}::{target}. If a component of another name brings it, by hand: "
+                f"px_find_dependency({package}::{target} COMPONENTS <component>) in cmake/deps.cmake")
+        die(f"{package} is there, but CMake lists no library of it without its name: px add --system {package}::<library>, "
+            "as Qt6::Widgets")
+    if target:
+        name = f"{package}::{target}"
+        if name not in named_:
+            name = choose_target(named_, [], package, target)
+    else:
+        name = choose_target(named_, [], package, asked)
+    words = [name]
+    if name.split("::")[0] != package:
+        words += ["PACKAGE", package]
+    if version:
+        words += ["VERSION", version]
+    if "components" in info:
+        words += ["COMPONENTS", *info["components"]]
+    return name, f"px_find_dependency({' '.join(words)})\n"
+
+
+def add_system(p, args):
+    if args.include_dir:
+        die("--include-dir is for a repository, not for --system")
+    if args.target and len(args.repo) > 1:
+        die("--target takes one package")
+    for spec in args.repo:
+        if not re.fullmatch(r"[\w.+-]+(::[\w.+-]+)?(@\d+(\.\d+){0,3})?", spec):
+            die(f"--system takes a CMake package, <package>[::<library>][@<minimum version>]: OpenSSL::SSL, Qt6::Widgets@6.5; got '{spec}'")
+    deps = p.root / "cmake/deps.cmake"
+    text = read_text(deps) if deps.is_file() else ""
+    declared, used = {}, {}  # targets, and packages, to their line
+    for call in cmake_calls(text):
+        if declares(call):
+            line = text.count("\n", 0, call[2]) + 1
+            declared.setdefault(declares(call).lower(), line)
+            words = [unquoted(a) for a in call[1]]
+            if call[0] == "px_find_dependency":
+                used[words[words.index("PACKAGE") + 1] if "PACKAGE" in words[:-1] else words[0].split("::")[0]] = line
+
+    def new(name):
+        if name.lower() in declared:
+            die(f"{name} is already in cmake/deps.cmake:{declared[name.lower()]}")
+
+    for spec in args.repo:
+        new(spec.partition("@")[0])
+    print(f"px: looking for {', '.join(args.repo)}", flush=True)
+    packages, known = probe_packages(p, args.repo)
+    names = []
+    out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "")
+    for spec, info in zip(args.repo, packages):
+        package = spec.partition("@")[0]
+        if package in used and "found" in info and not args.target:
+            left = [t for t in info.get("target", []) if t.startswith(f"{package}::") and t.lower() not in declared]
+            die(f"{package} is already in cmake/deps.cmake:{used[package]}"
+                + (f"; another of its libraries, by name: {', '.join(left)}" if left else ""))
+        name, block = system_block(spec, info, known, args.target)
+        new(name)
+        if name not in names:
+            names.append(name)
+            out += block
+    if not deps.is_file():
+        deps.parent.mkdir(exist_ok=True)
+        deps.touch()
+    run = try_edits(p, {deps: out})
+    if run.returncode:
+        die_configure(p, run, f"can't use {', '.join(names)} (above); cmake/deps.cmake is as it was")
+    for name, info in zip(names, packages):
+        version = f" {info['found'][0]}" if info["found"][0] else ""
+        print(f"Added {name} to cmake/deps.cmake (found{version})")
+    print("Not fetched: everyone who builds the project needs it installed, your CI too")
+    offer_links(p, names)
+
+
+def offer_links(p, names):
+    for name in names:
+        targets = link_targets(p.root)
+        changes = choose_links(name, list(targets.values())) if targets and terminal() else {}
+        if changes:
+            apply_links(p, name, changes)
+        else:
+            print(f"To use it: px link {name} <target>, or DEPS {name} in the target's CMakeLists.txt")
+
+
 @undone_if_killed()
 def cmd_add(p, args, rest):
-    keyword, value, url, version = dep_source(args.repo)
+    if args.system:
+        add_system(p, args)
+        return
+    if len(args.repo) > 1:
+        die("px add takes one repository at a time")
+    keyword, value, url, version = dep_source(args.repo[0])
     repo = re.split(r"[/:]", value.removesuffix(".git"))[-1]
     deps = p.root / "cmake/deps.cmake"
     lock = p.root / "cmake/deps.lock"
@@ -1547,12 +1683,7 @@ def cmd_add(p, args, rest):
         print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
     headers = "" if found else f" (headers only, from {include_dir or 'the repo'})"
     print(f"Added {name} {tag} to cmake/deps.cmake{headers}")
-    targets = link_targets(p.root)
-    changes = choose_links(name, list(targets.values())) if targets and terminal() else {}
-    if changes:
-        apply_links(p, name, changes)
-    else:
-        print(f"To use it: px link {name} <target>, or DEPS {name} in the target's CMakeLists.txt")
+    offer_links(p, [name])
 
 
 class Imported:
@@ -2143,8 +2274,11 @@ def parser():
     kind.add_argument("--test", action="store_true", help="test in tests/test_<name>.cpp (test_ added if missing)")
 
     s = add("add", cmd_add, "add a dependency to cmake/deps.cmake: px add <org>/<repo>[@<version>] (GitHub; gl:, bb:, cb: "
-            "before it for GitLab, Bitbucket, Codeberg), or a git URL", [preset])
-    s.add_argument("repo", metavar="<repo>[@<version>]", help="the latest release without a version")
+            "before it for GitLab, Bitbucket, Codeberg), a git URL, or --system <package>", [preset])
+    s.add_argument("repo", nargs="+", metavar="<repo>[@<version>]", help="the latest release without a version")
+    s.add_argument("--system", action="store_true",
+                   help="installed CMake packages instead (the system's, vcpkg's, Conan's), not fetched: "
+                        "OpenSSL::SSL, Qt6::Widgets@6.5 (at least)")
     s.add_argument("--target", help="which of its libraries (SDL3::SDL3), when it has several")
     s.add_argument("--include-dir", metavar="DIR", help="its include dir in the repo, when px can't tell")
     for name, what in (("link", "choose which targets use a dependency, or a library of the project"),

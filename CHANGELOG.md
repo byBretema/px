@@ -4,6 +4,28 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.4
+
+Added:
+- `px add --system OpenSSL::SSL` declares an installed CMake package (the
+  system's, vcpkg's, Conan's) in `cmake/deps.cmake`, filling in `PACKAGE` and
+  `COMPONENTS`; several at once, `Qt6::Widgets@6.5` for a minimum version
+  (`docs/dependencies.md` "System packages").
+- `INSTALL_HEADERS` takes dirs or files: only those of a dependency's headers
+  are installed (`INSTALL_HEADERS Eigen unsupported`).
+
+Fixed:
+- Two executables of the same name, in dependencies or in one and the project,
+  stopped the build ("multiple rules generate"): the dependency's builds in its
+  own dir.
+- `px install` failed when a dependency installs files its build generates (man
+  pages): they are made first.
+- The package of a library using a dependency with a version such as
+  `8.11.0-DEV` couldn't be found.
+- A dependency's `CPACK_*` cache settings changed the project's package.
+- `px add` offered names CMake doesn't take when the library's `project()` has
+  spaces, and missed aliases made in a loop.
+
 ## 0.13.3
 
 Fixed:
