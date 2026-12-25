@@ -869,7 +869,7 @@ def cmd_add(p, args, rest):
     def failed(run, what):
         # The error, not the configure log before it.
         at = run.stdout.find("CMake Error")
-        print(run.stdout[max(at, 0):].strip())
+        print(run.stdout[max(at, 0):].strip(), flush=True)  # before die's, on stderr
         die(f"{what} (above); cmake/deps.cmake is as it was")
 
     seed(p.root, p.loader, p.setting)
