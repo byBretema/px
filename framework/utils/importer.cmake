@@ -788,7 +788,7 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
     list(POP_FRONT old_lines old commit)
   endif()
   if(old STREQUAL stamp AND commit AND (NOT locked OR commit STREQUAL locked))
-    __px_warn_if_dirty("${src}" ${qualified})
+    __px_warn_if_dirty("${src}" ${qualified} ${fetch_id})
     __px_lock_record(${qualified} "${url}@${tag}" ${commit})
     set(status "From cache -> ${qualified}")
     # A checkout from a px that fetched no submodules gets them now.
@@ -808,10 +808,12 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
   if(locked)
     set(ref ${locked})
   endif()
-  __px_check_clean("${src}" ${ns})
+  __px_check_clean("${src}" ${ns} ${fetch_id})
   __px_fetch_source(new_commit ${qualified} "${url}" "${ref}" "${tag}" "${patch}" "${submodules}"
     ${fetch_id} "${src}")
   file(WRITE "${stamp_file}" "${stamp}\n${new_commit}\n")
+  file(REMOVE "${PX_DEPS_DIR}/${fetch_id}.own")
+  set_property(GLOBAL PROPERTY __px_fresh_${fetch_id} ON)
   __px_lock_record(${qualified} "${url}@${tag}" ${new_commit})
   if(old STREQUAL stamp AND commit)
     set(status "Updated (${commit} => ${new_commit}, deps.lock) -> ${qualified}")
@@ -930,7 +932,14 @@ function(__px_build_dep qualified fetch_id src build_type)
   else()
     __px_log_level_to(ERROR)
   endif()
+  # Its tests stay out of the project's ctest, also when it calls
+  # enable_testing() or include(CTest) itself.
+  set(__px_project_include "${CMAKE_PROJECT_INCLUDE}")
+  set(CMAKE_PROJECT_INCLUDE "${__px_base_dir}/utils/dep_project.cmake")
   FetchContent_MakeAvailable(${fetch_id})
+  # One an earlier configure wrote stays, and ctest reads it.
+  file(REMOVE "${${fetch_id}_BINARY_DIR}/CTestTestfile.cmake")
+  __px_record_own_changes("${src}" ${fetch_id})
   __px_log_level_restore()
   __px_quiet_dep("${${fetch_id}_SOURCE_DIR}")
 
@@ -1672,21 +1681,81 @@ function(__px_git dir)
 endfunction()
 
 
+# Some deps change their own sources when configured (zlib renames its zconf.h):
+# not the user's edits. What the first configure of a checkout left, hashed, in
+# <deps>/<id>.own; only exactly that counts as the dep's.
+function(__px_record_own_changes dir fetch_id)
+  get_property(fresh GLOBAL PROPERTY __px_fresh_${fetch_id})
+  if(fresh)
+    __px_changes_hash(hash "${dir}")
+    if(hash)
+      file(WRITE "${PX_DEPS_DIR}/${fetch_id}.own" "${hash}\n")
+    endif()
+  endif()
+endfunction()
+
+
+function(__px_only_own_changes out dir fetch_id)
+  set(own OFF)
+  if(EXISTS "${PX_DEPS_DIR}/${fetch_id}.own")
+    file(STRINGS "${PX_DEPS_DIR}/${fetch_id}.own" was)
+    __px_changes_hash(hash "${dir}")
+    if(hash AND hash STREQUAL was)
+      set(own ON)
+    endif()
+  endif()
+  set(${out} ${own} PARENT_SCOPE)
+endfunction()
+
+
+# Which files changed and what they hold now. Empty: none did.
+function(__px_changes_hash out dir)
+  set(${out} "" PARENT_SCOPE)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" -c core.quotePath=off status --porcelain --untracked-files=all --no-renames
+    WORKING_DIRECTORY "${dir}"
+    OUTPUT_VARIABLE changes)
+  if(NOT changes)
+    return()
+  endif()
+  set(all "${changes}")
+  # Not list syntax in names.
+  string(REGEX MATCHALL "[^\n]+" lines "${changes}")
+  foreach(line IN LISTS lines)
+    string(SUBSTRING "${line}" 3 -1 file)
+    if(EXISTS "${dir}/${file}" AND NOT IS_DIRECTORY "${dir}/${file}")
+      file(SHA1 "${dir}/${file}" hash)
+      string(APPEND all "${hash}\n")
+    elseif(IS_DIRECTORY "${dir}/${file}") # a submodule
+      execute_process(COMMAND "${GIT_EXECUTABLE}" diff HEAD
+        WORKING_DIRECTORY "${dir}/${file}"
+        OUTPUT_VARIABLE diff)
+      string(APPEND all "${diff}\n")
+    endif()
+  endforeach()
+  string(SHA1 hash "${all}")
+  set(${out} ${hash} PARENT_SCOPE)
+endfunction()
+
+
 # Warning only: editing a dep to debug it is legit. Untracked files skipped:
 # harmless to builds, and the slow part of `git status`.
-function(__px_warn_if_dirty dir qualified)
+function(__px_warn_if_dirty dir qualified fetch_id)
   execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=no
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE changes
     OUTPUT_STRIP_TRAILING_WHITESPACE)
   if(changes)
+    __px_only_own_changes(own "${dir}" ${fetch_id})
+    if(own)
+      return()
+    endif()
     string(REGEX REPLACE "([^\n]+)" "    \\1" changes "${changes}")
     px_log_warning("px_import_dependency(${qualified}): sources in ${dir} differ from the fetched commit:\n${changes}")
   endif()
 endfunction()
 
 
-function(__px_check_clean dir ns)
+function(__px_check_clean dir ns fetch_id)
   if(NOT IS_DIRECTORY "${dir}")
     return()
   endif()
@@ -1698,6 +1767,10 @@ function(__px_check_clean dir ns)
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE changes)
   if(NOT changes)
+    return()
+  endif()
+  __px_only_own_changes(own "${dir}" ${fetch_id})
+  if(own)
     return()
   endif()
 

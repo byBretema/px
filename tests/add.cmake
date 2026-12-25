@@ -235,4 +235,12 @@ expect_list(cmake/deps.cmake "${deps}\nif(ON)\n  px_find_dependency(ZLIB::ZLIB O
 file(WRITE "${src}/cmake/deps.cmake" "${deps}")
 file(WRITE "${src}/projects/app/main.cpp" "#include <many.hpp>\n#include <one.hpp>\n#include <plain.hpp>\nint main() { return one() - 1; }\n")
 px(0 "RUN" run app)
+
+# A first configure that failed: once fixed, px build configures again.
+file(REMOVE_RECURSE "${src}/.build")
+file(READ "${src}/cmake/deps.cmake" deps)
+file(WRITE "${src}/cmake/deps.cmake" "message(FATAL_ERROR \"not yet\")\n")
+px(1 "not yet" build)
+file(WRITE "${src}/cmake/deps.cmake" "${deps}")
+px(0 "" build)
 message(STATUS "px add, link, unlink, remove: checked")

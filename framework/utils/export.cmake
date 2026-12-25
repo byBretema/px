@@ -729,9 +729,20 @@ endfunction()
 # INCLUDE_DIR may be the repo root: non-API dirs dropped. Per file, as
 # install(DIRECTORY FILES_MATCHING) also creates every other dir, empty.
 function(__px_install_dep_headers root)
+  set(not_api "(^|/)(\\.git|tests?|examples?|demos?|docs?|bench(mark)?s?)/")
   __px_ext_patterns(patterns "${root}" ${__px_header_exts})
   file(GLOB_RECURSE files RELATIVE "${root}" ${patterns})
-  list(FILTER files EXCLUDE REGEX "(^|/)(\\.git|tests?|examples?|docs?|bench(mark)?s?)/")
+  list(FILTER files EXCLUDE REGEX "${not_api}")
+  # Public headers without an extension (Eigen/Dense), told from a README or a
+  # script by what they hold.
+  file(GLOB_RECURSE others RELATIVE "${root}" "${root}/*")
+  list(FILTER others EXCLUDE REGEX "${not_api}|\\.[^/]*$")
+  foreach(file IN LISTS others)
+    file(READ "${root}/${file}" text LIMIT 65536)
+    if(NOT text MATCHES "^#!" AND text MATCHES "(^|\n)[ \t]*#(include[ \t]*[<\"]|pragma once|ifndef |define )")
+      list(APPEND files "${file}")
+    endif()
+  endforeach()
   set(dirs "")
   foreach(file IN LISTS files)
     cmake_path(GET file PARENT_PATH dir)

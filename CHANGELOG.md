@@ -4,6 +4,20 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.3
+
+Fixed:
+- After a first configure that failed, `px build`, `run` and `test` stopped at
+  "loading 'build.ninja'" once the mistake was fixed; they configure again.
+- A dependency that changes its own sources when configured (zlib up to 1.3.1)
+  couldn't change version: px took it for your edits, and warned at each
+  configure. Edits of yours still stop it. A checkout fetched by an earlier px
+  needs `px clean --deps` once.
+- `ctest` and `px test` ran the tests of dependencies that turn testing on
+  themselves (zlib, Eigen).
+- `px install` left out public headers without an extension (`Eigen/Dense`),
+  without a warning. `demos/` is no longer installed.
+
 ## 0.13.2
 
 Added:
