@@ -1445,7 +1445,7 @@ def cmd_remove(p, args, rest):
         print(f"Removed {dep} from cmake/deps.cmake" + (f" and from {names}: their code may still include it" if users else ""))
 
 
-def choose_target(found, aliases, repo, asked):
+def choose_target(found, aliases, repo, asked, how="--target with one of"):
     """The dep's target to import: the one asked for (--target), the one named
     as the repo, the only one, else a question. A misspelt --target: what
     differs only in case or -/_ is taken, a close one is asked about, as a
@@ -1474,7 +1474,7 @@ def choose_target(found, aliases, repo, asked):
             return found[0]
         question = f"{repo} has several libraries"
     if not terminal():
-        die(f"{question}: --target with one of\n" + "\n".join(f"  {t}" for t in found))
+        die(f"{question}: {how}\n" + "\n".join(f"  {t}" for t in found))
     return found[select(f"{question}. Which one?", found)]
 
 
@@ -1493,14 +1493,22 @@ def probe_packages(p, specs):
         rows = [line.partition(" ")[::2] for line in out.read_text(encoding="utf-8").splitlines()]
     finally:
         out.unlink(missing_ok=True)
-    packages, known = [], []
+    packages, known, any_case = [], [], set()
     for key, value in rows:
         if key == "package":
             packages.append({})
-        elif key == "known":
+        elif key in ("known", "any_case"):
             known.append(value)
+            if key == "any_case":
+                any_case.add(value.lower())
             continue
         packages[-1].setdefault(key, []).append(value)
+    # Windows and macOS find it in another case, which Linux wouldn't.
+    for spec, info in zip(specs, packages):
+        name = re.split("::|@", spec)[0]
+        if name not in known and name.lower() not in any_case and any(name.lower() == k.lower() for k in known):
+            info.pop("found", None)
+            info.pop("other", None)
     return packages, sorted(set(known))
 
 
@@ -1530,12 +1538,13 @@ def system_block(spec, info, known, asked):
                 f"px_find_dependency({package}::{target} COMPONENTS <component>) in cmake/deps.cmake")
         die(f"{package} is there, but CMake lists no library of it without its name: px add --system {package}::<library>, "
             "as Qt6::Widgets")
+    how = "name one, px add --system <library>"
     if target:
         name = f"{package}::{target}"
         if name not in named_:
-            name = choose_target(named_, [], package, target)
+            name = choose_target(named_, [], package, target, how)
     else:
-        name = choose_target(named_, [], package, asked)
+        name = choose_target(named_, [], package, asked, how)
     words = [name]
     if name.split("::")[0] != package:
         words += ["PACKAGE", package]
@@ -1573,7 +1582,7 @@ def add_system(p, args):
         new(spec.partition("@")[0])
     print(f"px: looking for {', '.join(args.repo)}", flush=True)
     packages, known = probe_packages(p, args.repo)
-    names = []
+    added = {}
     out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "")
     for spec, info in zip(args.repo, packages):
         package = spec.partition("@")[0]
@@ -1583,17 +1592,32 @@ def add_system(p, args):
                 + (f"; another of its libraries, by name: {', '.join(left)}" if left else ""))
         name, block = system_block(spec, info, known, args.target)
         new(name)
-        if name not in names:
-            names.append(name)
+        if name not in added:
+            added[name] = info["found"][0]
             out += block
-    if not deps.is_file():
+    names = list(added)
+    there = deps.is_file()
+    if not there:
         deps.parent.mkdir(exist_ok=True)
         deps.touch()
-    run = try_edits(p, {deps: out})
-    if run.returncode:
-        die_configure(p, run, f"can't use {', '.join(names)} (above); cmake/deps.cmake is as it was")
-    for name, info in zip(names, packages):
-        version = f" {info['found'][0]}" if info["found"][0] else ""
+    try:
+        run = try_edits(p, {deps: out})
+        done = run.returncode == 0
+    except BaseException:
+        done = False
+        raise
+    finally:
+        if not there and not done:
+            deps.unlink()
+    if not done:
+        error = configure_error(run)
+        was = quiet_configure(p)
+        if was.returncode:
+            die_configure(p, was, "the project doesn't configure as it is (above): nothing changed")
+        print(error, flush=True)  # before die's, on stderr
+        die(f"can't use {', '.join(names)} (above); cmake/deps.cmake is as it was")
+    for name, version in added.items():
+        version = f" {version}" if version else ""
         print(f"Added {name} to cmake/deps.cmake (found{version})")
     print("Not fetched: everyone who builds the project needs it installed, your CI too")
     offer_links(p, names)
@@ -1612,7 +1636,10 @@ def offer_links(p, names):
 @undone_if_killed()
 def cmd_add(p, args, rest):
     if args.system:
-        add_system(p, args)
+        try:
+            add_system(p, args)
+        except EOFError:
+            die("no answer; cmake/deps.cmake is as it was")
         return
     if len(args.repo) > 1:
         die("px add takes one repository at a time")
