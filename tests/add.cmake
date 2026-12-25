@@ -1,5 +1,5 @@
 # cmake -D PX=<px> -D PYTHON=<python> -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P add.cmake
-# `px add`, from local git repos.
+# `px add`, from local git repos, and `px link`, `px unlink`, `px remove`.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 set(src "${WORK}/project")
@@ -29,13 +29,18 @@ function(px expected_rc regex)
   check("px ${ARGN}" ${expected_rc} "${regex}" "${rc}" "${out}")
 endfunction()
 
-# On a terminal, giving `answer`.
-function(px_asked answer regex)
-  if(PYTHON)
-    execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/add_ask.py" "${src}" "${answer}" "${PX}" ${ARGN}
-      OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
-    check("px ${ARGN} (${answer})" 0 "${regex}" "${rc}" "${out}")
-    file(WRITE "${src}/cmake/deps.cmake" "${untouched}")
+# On a terminal, giving `answers` (add_ask.py).
+function(px_asked answers regex)
+  execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/add_ask.py" "${src}" ${answers} -- "${PX}" ${ARGN}
+    OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+  check("px ${ARGN} (${answers})" 0 "${regex}" "${rc}" "${out}")
+endfunction()
+
+# The CMakeLists.txt of a target, whole.
+function(expect_list file expected)
+  file(READ "${src}/${file}" now)
+  if(NOT now STREQUAL expected)
+    message(FATAL_ERROR "${file}: expected\n${expected}got\n${now}")
   endif()
 endfunction()
 
@@ -84,15 +89,118 @@ px(1 "no release tag in .*branches: trunk" add "${url}/plain")
 px(1 "no tag or branch '1.9.1'.*did you mean v1.9.0" add "${url}/one@1.9.1")
 px(1 "got 'one'" add one)
 expect_untouched("refused adds")
-px_asked(2 "several libraries. Which one.*Added Suite::extra 1.0" add "${url}/many")
-px_asked(y "Did you mean Suite::Core.*Added Suite::Core" add "${url}/many" --target Suite::Cora)
+px(1 "no dependency to link" link)
+# The template's tests are a target already: the second question, left as it is.
+px_asked("down;enter" "several libraries. Which one.*Added Suite::extra 1.0.*Who uses Suite::extra.*px link Suite::extra"
+  add "${url}/many")
+file(WRITE "${src}/cmake/deps.cmake" "${untouched}")
+px_asked("y;enter" "Did you mean Suite::Core.*Added Suite::Core" add "${url}/many" --target Suite::Cora)
+file(WRITE "${src}/cmake/deps.cmake" "${untouched}")
 
 px(0 "Added one::one v1.10.0 .*DEPS one::one" add "${url}/one")
 px(1 "already in cmake/deps.cmake" add "${url}/one@1.9.0")
 px(0 "Added Suite::Core 1.0" add "${url}/many" --target suite::core)
 px(0 "Added plain::plain trunk .*headers only" add "${url}/plain@trunk")
 px(0 "" new app)
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS one::one Suite::Core plain::plain)\n")
+px(0 "" new util --lib)
+
+# px link: by name, only what isn't there; other targets' text kept.
+px(1 "Dependencies: one::one not used .*px link <dependency> <target>" link)
+px(1 "one::one can be used by: app executable .*px unlink one::one <target>" link one)
+px(1 "no target uses a dependency" unlink)
+px(1 "no dependency 'onne': did you mean one::one" link onne app)
+px(1 "no target 'ap': did you mean app" link one ap)
+px(0 "app: DEPS one::one.*util: DEPS one::one" link one app util)
+px(0 "nothing to change" link one::one app)
+px(0 "app: DEPS myproj::util" link util app)
+px(1 "no target 'util'" link util util)
+expect_list(projects/app/CMakeLists.txt "px_make_exe(app DEPS one::one myproj::util)\n")
+px(0 "util: PRIVATE_DEPS one::one" link one util --private)
+expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED PRIVATE_DEPS one::one)\n")
+px(0 "util: one::one removed" unlink one util)
+expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED)\n")
+px(0 "tests: DEPS one::one" link one tests)
+px(0 "tests: one::one removed" unlink one tests)
+
+# A project that no longer configures: the files are put back.
+file(READ "${src}/cmake/deps.cmake" deps)
+file(APPEND "${src}/cmake/deps.cmake" "px_find_dependency(Nope::nope OPTIONAL)\n")
+px(1 "Nope::nope.*as they were" link nope util)
+expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED)\n")
+file(WRITE "${src}/cmake/deps.cmake" "${deps}")
+
+# Laid out in lines, with comments, and what isn't edited.
+set(before "px_make_lib(util SHARED
+  DEPS
+    one::one  # the (first) one
+    # px_make_lib(util
+    Suite::Core
+  VERSION 2 # keep
+)
+")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "${before}")
+px(0 "util: DEPS plain::plain" link plain util)
+string(REPLACE "    Suite::Core\n" "    Suite::Core\n    plain::plain\n" after "${before}")
+expect_list(projects/util/CMakeLists.txt "${after}")
+px(0 "util: PRIVATE_DEPS plain::plain" link plain util --private)
+string(REPLACE "# keep\n" "# keep\n  PRIVATE_DEPS plain::plain\n" after "${before}")
+expect_list(projects/util/CMakeLists.txt "${after}")
+px(0 "util: plain::plain removed" unlink plain util)
+expect_list(projects/util/CMakeLists.txt "${before}")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "if(ON)\n  px_make_lib(util SHARED)\nendif()\n")
+px(1 "util: it's in an if.*projects/util/CMakeLists.txt:2 by hand: DEPS one::one" link one util)
+file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED)\n")
+
+# The questions. Rows: one, Suite, plain, util; then app, util, tests.
+file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS one::one)\n")
+px_asked("down down;space down space;down" "Which dependency.*Who uses plain::plain.*Where does util.*PRIVATE_DEPS plain::plain" link)
+expect_list(projects/app/CMakeLists.txt "px_make_exe(app DEPS one::one plain::plain)\n")
+expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED PRIVATE_DEPS plain::plain)\n")
+# Unmarked: removed.
+px_asked("space" "app: plain::plain removed" link plain)
+expect_list(projects/app/CMakeLists.txt "px_make_exe(app DEPS one::one)\n")
+expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED PRIVATE_DEPS plain::plain)\n")
+px(0 "app: DEPS Suite::Core" link core app)
+px(0 "app: DEPS plain::plain" link plain app)
+
+# px unlink's menus: only the deps in use, and their users. No user left: the
+# declaration is offered too, No by default.
+file(READ "${src}/cmake/deps.cmake" deps)
+file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED DEPS plain::plain)\n")
+px_asked("down down;space" "Who stops using plain::plain.*app: plain::plain removed" unlink)
+px_asked("space;enter" "util: plain::plain removed.*Nobody uses plain::plain now.*px remove plain::plain" unlink plain)
+expect_list(cmake/deps.cmake "${deps}")
+px(0 "util: DEPS plain::plain" link plain util)
+px_asked("space;y" "Removed plain::plain from cmake/deps.cmake" unlink plain)
+px(1 "no dependency 'plain'" link plain app)
+file(WRITE "${src}/cmake/deps.cmake" "${deps}")
+# No cursor: numbers, each marking or unmarking.
+set(ENV{TERM} dumb)
+px_asked("1 space 2;2;enter" "Who uses plain::plain.*app: DEPS plain::plain" link plain)
+unset(ENV{TERM})
+px_asked("" "Nobody uses plain::plain now: `px remove" unlink plain app)
+px(0 "app: DEPS plain::plain" link plain app)
+px_asked("n" "used by app.*nothing changed" remove plain)
+px_asked("down down;y" "Which dependency.*Removed plain::plain from cmake/deps.cmake and from app" remove)
+file(WRITE "${src}/cmake/deps.cmake" "${deps}")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED)\n")
+px(0 "app: DEPS plain::plain" link plain app)
+px(0 "Nobody uses plain::plain now: `px remove" unlink plain app)
+px(0 "app: DEPS plain::plain" link plain app)
+
+# px remove: from deps.cmake (its own comment too) and the targets, or nothing.
+file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED)\ntarget_link_libraries(\${PX_TARGET} PRIVATE one::one)\n")
+px(1 "one::one is also used where px doesn't edit.*projects/util/CMakeLists.txt:2" remove one)
+px(1 "myproj::util is a library of this project" remove util)
+px(1 "Dependencies: one::one used by app" remove)
+expect_list(cmake/deps.cmake "${deps}")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED)\n")
+file(APPEND "${src}/cmake/deps.cmake" "\n# Threads.\npx_find_dependency(Threads::Threads) # pthread\n\nif(ON)\n  px_find_dependency(ZLIB::ZLIB OPTIONAL)\nendif()\n")
+px(1 "ZLIB::ZLIB is declared in an if.*cmake/deps.cmake:[0-9]+" remove zlib)
+px(0 "Threads::Threads" link threads app)
+px(0 "Removed Threads::Threads from cmake/deps.cmake and from app" remove threads)
+expect_list(cmake/deps.cmake "${deps}\nif(ON)\n  px_find_dependency(ZLIB::ZLIB OPTIONAL)\nendif()\n")
+file(WRITE "${src}/cmake/deps.cmake" "${deps}")
 file(WRITE "${src}/projects/app/main.cpp" "#include <many.hpp>\n#include <one.hpp>\n#include <plain.hpp>\nint main() { return one() - 1; }\n")
 px(0 "RUN" run app)
-message(STATUS "px add: checked")
+message(STATUS "px add, link, unlink, remove: checked")

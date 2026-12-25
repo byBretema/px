@@ -62,11 +62,15 @@ if(uv_exe)
   set(px_venv "${CMAKE_CURRENT_BINARY_DIR}/px_cli")
   if(WIN32)
     set(px_cli "${px_venv}/Scripts/px.exe")
+    set(px_python "${px_venv}/Scripts/python.exe")
+    set(px_test_packages pywinpty==3.1.2)  # a pseudoterminal (add_ask.py)
   else()
     set(px_cli "${px_venv}/bin/px")
+    set(px_python "${px_venv}/bin/python")
+    set(px_test_packages "")
   endif()
   add_test(NAME px_cli_venv COMMAND ${uv_exe} venv -q --allow-existing "${px_venv}")
-  add_test(NAME px_cli_install COMMAND ${uv_exe} pip install -q --python "${px_venv}" -e "${repo}")
+  add_test(NAME px_cli_install COMMAND ${uv_exe} pip install -q --python "${px_venv}" -e "${repo}" ${px_test_packages})
   add_test(NAME px_cli_list COMMAND ${px_cli} list)
   # After a preset configure, from its px_targets.txt (lib kinds): one-file
   # tests (px_make_tests) by their test names.
@@ -122,15 +126,11 @@ if(uv_exe)
     -P "${CMAKE_CURRENT_SOURCE_DIR}/run_only_exe.cmake")
   set_tests_properties(px_cli_run_only_exe PROPERTIES FIXTURES_REQUIRED px_cli
     PASS_REGULAR_EXPRESSION "px run without a name: checked")
-  # px add; its questions need a pty, so not on Windows.
-  set(add_python "")
-  if(NOT WIN32)
-    set(add_python "${px_venv}/bin/python")
-  endif()
-  add_test(NAME px_cli_add COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}" -D "PYTHON=${add_python}"
+  # px add, link, unlink, remove, with their questions.
+  add_test(NAME px_cli_add COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}" -D "PYTHON=${px_python}"
     -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/add"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/add.cmake")
-  set_tests_properties(px_cli_add PROPERTIES FIXTURES_REQUIRED px_cli PASS_REGULAR_EXPRESSION "px add: checked")
+  set_tests_properties(px_cli_add PROPERTIES FIXTURES_REQUIRED px_cli PASS_REGULAR_EXPRESSION "px add, link, unlink, remove: checked")
   # Pinned to another minor: that release's px from the project's checkout
   # of it (.deps/px-v<x>), with no uvx (offline); without one, the uvx note.
   add_test(NAME px_cli_delegate_offline COMMAND ${CMAKE_COMMAND} -D "PX_CLI=${px_cli}"
