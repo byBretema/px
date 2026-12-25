@@ -35,7 +35,7 @@
 # cmake/deps.lock (PX_DEPS_LOCK, empty: none): the commit each dep's URL@TAG
 # resolved to, written on configure. A dep whose URL@TAG matches its line is
 # fetched at that commit, so a moved tag or branch doesn't change the build.
-# Delete a line to resolve its TAG again.
+# `px update` moves one: a line only dropped keeps sources already in PX_DEPS_DIR.
 #-------------------------------------------------------------------------------
 
 include(FetchContent)
@@ -855,7 +855,7 @@ function(__px_write_lock file)
   list(JOIN lines "\n" lines)
   string(CONCAT content
     "# The commit each dep's URL@TAG resolved to, written by px: commit it.\n"
-    "# Delete a line to resolve that TAG again.\n"
+    "# `px update <dependency>` moves one to a newer release, or its branch's last commit.\n"
     "format 1\n"
     "${lines}\n")
   set(old "")
