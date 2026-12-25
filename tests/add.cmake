@@ -29,13 +29,11 @@ function(px expected_rc regex)
   check("px ${ARGN}" ${expected_rc} "${regex}" "${rc}" "${out}")
 endfunction()
 
-# On a terminal, giving `answers` (add_ask.py). Not on Windows.
+# On a terminal, giving `answers` (add_ask.py).
 function(px_asked answers regex)
-  if(PYTHON)
-    execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/add_ask.py" "${src}" ${answers} -- "${PX}" ${ARGN}
-      OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
-    check("px ${ARGN} (${answers})" 0 "${regex}" "${rc}" "${out}")
-  endif()
+  execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/add_ask.py" "${src}" ${answers} -- "${PX}" ${ARGN}
+    OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+  check("px ${ARGN} (${answers})" 0 "${regex}" "${rc}" "${out}")
 endfunction()
 
 # The CMakeLists.txt of a target, whole.
@@ -155,15 +153,13 @@ file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED)\n")
 
 # The questions. Rows: one, Suite, plain, util; then app, util, tests.
 file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS one::one)\n")
-if(PYTHON)
-  px_asked("down down;space down space;down" "Which dependency.*Who uses plain::plain.*Where does util.*PRIVATE_DEPS plain::plain" link)
-  expect_list(projects/app/CMakeLists.txt "px_make_exe(app DEPS one::one plain::plain)\n")
-  expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED PRIVATE_DEPS plain::plain)\n")
-  # Unmarked: removed.
-  px_asked("space" "app: plain::plain removed" link plain)
-  expect_list(projects/app/CMakeLists.txt "px_make_exe(app DEPS one::one)\n")
-  expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED PRIVATE_DEPS plain::plain)\n")
-endif()
+px_asked("down down;space down space;down" "Which dependency.*Who uses plain::plain.*Where does util.*PRIVATE_DEPS plain::plain" link)
+expect_list(projects/app/CMakeLists.txt "px_make_exe(app DEPS one::one plain::plain)\n")
+expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED PRIVATE_DEPS plain::plain)\n")
+# Unmarked: removed.
+px_asked("space" "app: plain::plain removed" link plain)
+expect_list(projects/app/CMakeLists.txt "px_make_exe(app DEPS one::one)\n")
+expect_list(projects/util/CMakeLists.txt "px_make_lib(util SHARED PRIVATE_DEPS plain::plain)\n")
 px(0 "app: DEPS Suite::Core" link core app)
 px(0 "app: DEPS plain::plain" link plain app)
 
@@ -171,26 +167,22 @@ px(0 "app: DEPS plain::plain" link plain app)
 # declaration is offered too, No by default.
 file(READ "${src}/cmake/deps.cmake" deps)
 file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED DEPS plain::plain)\n")
-if(PYTHON)
-  px_asked("down down;space" "Who stops using plain::plain.*app: plain::plain removed" unlink)
-  px_asked("space;enter" "util: plain::plain removed.*Nobody uses plain::plain now.*px remove plain::plain" unlink plain)
-  expect_list(cmake/deps.cmake "${deps}")
-  px(0 "util: DEPS plain::plain" link plain util)
-  px_asked("space;y" "Removed plain::plain from cmake/deps.cmake" unlink plain)
-  px(1 "no dependency 'plain'" link plain app)
-  file(WRITE "${src}/cmake/deps.cmake" "${deps}")
-  # No cursor: numbers, each marking or unmarking.
-  set(ENV{TERM} dumb)
-  px_asked("1 space 2;2;enter" "Who uses plain::plain.*app: DEPS plain::plain" link plain)
-  unset(ENV{TERM})
-  px_asked("" "Nobody uses plain::plain now: `px remove" unlink plain app)
-  px(0 "app: DEPS plain::plain" link plain app)
-  px_asked("n" "used by app.*nothing changed" remove plain)
-  px_asked("down down;y" "Which dependency.*Removed plain::plain from cmake/deps.cmake and from app" remove)
-  file(WRITE "${src}/cmake/deps.cmake" "${deps}")
-endif()
-# The same start with and without the menus.
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS one::one Suite::Core)\n")
+px_asked("down down;space" "Who stops using plain::plain.*app: plain::plain removed" unlink)
+px_asked("space;enter" "util: plain::plain removed.*Nobody uses plain::plain now.*px remove plain::plain" unlink plain)
+expect_list(cmake/deps.cmake "${deps}")
+px(0 "util: DEPS plain::plain" link plain util)
+px_asked("space;y" "Removed plain::plain from cmake/deps.cmake" unlink plain)
+px(1 "no dependency 'plain'" link plain app)
+file(WRITE "${src}/cmake/deps.cmake" "${deps}")
+# No cursor: numbers, each marking or unmarking.
+set(ENV{TERM} dumb)
+px_asked("1 space 2;2;enter" "Who uses plain::plain.*app: DEPS plain::plain" link plain)
+unset(ENV{TERM})
+px_asked("" "Nobody uses plain::plain now: `px remove" unlink plain app)
+px(0 "app: DEPS plain::plain" link plain app)
+px_asked("n" "used by app.*nothing changed" remove plain)
+px_asked("down down;y" "Which dependency.*Removed plain::plain from cmake/deps.cmake and from app" remove)
+file(WRITE "${src}/cmake/deps.cmake" "${deps}")
 file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED)\n")
 px(0 "app: DEPS plain::plain" link plain app)
 px(0 "Nobody uses plain::plain now: `px remove" unlink plain app)
