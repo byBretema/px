@@ -4,6 +4,44 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.0
+
+Breaking:
+- px 0.13 takes projects written for 0.12 or 0.13
+  (`px_pre_project(PX_VERSION ...)`). A 0.11 project keeps fetching its own
+  px (its `PX_GIT_TAG`); to move it to 0.13, `px upgrade` and raise its
+  `PX_VERSION`.
+- SHARED libs carry the project's version: `libx.so.1.4.2`, loaded as
+  `libx.so.1` (`libx.so.0.4` while the major is 0), with `libx.so` linking to
+  it; on macOS `libx.1.dylib`. They had no soname version, so an incompatible
+  release replaced the old one under programs built for it. Scripts that copy
+  the `.so` alone need the versioned file too. DLL names don't change, nor
+  anything without `project(VERSION)`. `px_make_lib(<name> SHARED VERSION
+  <x.y.z>)` gives a lib its own, `VERSION OFF` none (`docs/targets.md`
+  "Version of SHARED libraries").
+- Installed files are in the components `Runtime` and `Development`, not
+  `Unspecified`: `cmake --install --component Runtime`, a DEB or RPM each
+  (`docs/install.md` "Runtime and development files"). A plain install and
+  `px package` have everything, as before.
+- `PRE_LOG_TAG` is now `PX_PRE_LOG_TAG`.
+
+Added:
+- `px add <org>/<repo>[@<version>]` declares a dependency in
+  `cmake/deps.cmake`: the latest release by default, and a question when the
+  repo has several libraries. `gl:`, `bb:` and `cb:` before it for GitLab,
+  Bitbucket and Codeberg, or any git URL (`docs/dependencies.md` "px add").
+- `px_import_dependency(... CODEBERG <org>/<repo>)`.
+- `px run` without a name runs the project's executable when it has only one.
+
+Fixed:
+- The include dirs of a dep that joins them with `$<SEMICOLON>` (googletest)
+  are read: "declares no include dir" was wrong.
+- A deps dir px creates has a `.gitignore` of its own: `.deps/` could be
+  committed by a plain CMake parent, whose `.gitignore` doesn't know it.
+- The root `compile_commands.json` follows the preset built last also when only
+  some targets are built (`px run`, `px test <name>`, `cmake --build --target`):
+  clangd kept the previous preset's flags. `px coverage` leaves it alone.
+
 ## 0.12.2
 
 Changed:

@@ -215,6 +215,9 @@ does: `px_log_status("SDK -> ${sdk_dir}")`.
 | `px_log_header` | A `[ section ]` title. |
 | `px_log_ln()` | An empty line. |
 
+`-D PX_PRE_LOG_TAG=<text>` puts a text before each line of px's log, to tell it from
+a parent project's.
+
 ## Cleaning
 
 ```sh

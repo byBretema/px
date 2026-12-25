@@ -9,7 +9,7 @@
 # PX_GIT_TAG must be a tag or commit: a fetched copy is never updated.
 
 # The px release this project is written for; also the minimum accepted.
-set(__px_version 0.12.2)
+set(__px_version 0.13.0)
 if(NOT DEFINED PX_GIT_REPOSITORY)
   set(PX_GIT_REPOSITORY https://github.com/byBretema/px.git)
 endif()
@@ -46,7 +46,10 @@ else()
 endif()
 set(__px_src "${__px_deps}/px-${PX_GIT_TAG}")
 
-file(MAKE_DIRECTORY "${__px_deps}")
+# Made here: ignored by git, whatever repo it lands in (a plain parent's).
+if(NOT IS_DIRECTORY "${__px_deps}")
+  file(WRITE "${__px_deps}/.gitignore" "*\n")
+endif()
 # Build dirs configured at once share the deps dir.
 file(LOCK "${__px_src}.lock" GUARD FILE TIMEOUT 600)
 if(NOT EXISTS "${__px_src}/framework/pxConfig.cmake")

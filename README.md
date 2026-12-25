@@ -39,7 +39,7 @@ source file in it is compiled:
 projects/hello/       your executable
 projects/utils/       your library
 tests/                one test per file
-cmake/deps.cmake      third-party libraries
+cmake/deps.cmake      third-party libraries (px add <org>/<repo>)
 ```
 
 **3. Use it.** List it in `projects/hello/CMakeLists.txt`, then

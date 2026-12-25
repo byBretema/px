@@ -57,6 +57,34 @@ For a library:
 The `Export` section of the configure log lists what is installed and what isn't,
 and why. Configure stops if an installed target needs a `NO_INSTALL` one.
 
+## Runtime and development files
+
+A plain install has everything. Each file is also in one of two CMake install
+components, to install or package them apart:
+
+| Component | |
+|---|---|
+| `Runtime` | What runs: executables, SHARED and `MODULE` libraries, [runtime files](dependencies.md#files-loaded-at-run-time). |
+| `Development` | What building against your libraries needs too: headers, static and import libraries, the `libmyproj_util.so` link, the CMake package. |
+
+```sh
+cmake --install .build/release --component Runtime --prefix <dir>
+```
+
+One package each, as Linux distributions have (`myproj` and `myproj-dev`), before
+`px_setup_export()`:
+
+```cmake
+set(CPACK_GENERATOR DEB)
+set(CPACK_DEB_COMPONENT_INSTALL ON)   # CPACK_RPM_..., CPACK_ARCHIVE_... for others
+```
+
+The `Development` DEB then depends on the `Runtime` one.
+
+A dependency goes whole into one: `Runtime`, headers included, if your targets load
+a SHARED library of it, else `Development`. Your own `install()` calls need their
+`COMPONENT`, or they go in a third one, `Unspecified`.
+
 ## Apps: no package
 
 An app whose libraries are only for itself doesn't need to ship headers or a CMake

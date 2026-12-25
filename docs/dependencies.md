@@ -7,7 +7,7 @@ Declare them in `cmake/deps.cmake`:
 
 ```cmake
 px_import_dependency(fmt::fmt
-  GITHUB      fmtlib/fmt          # or GITLAB, BITBUCKET, REPOSITORY <url>
+  GITHUB      fmtlib/fmt          # or GITLAB, BITBUCKET, CODEBERG, REPOSITORY <url>
   TAG         11.1.4              # tag, branch or commit
   OPTIONS     FMT_TEST=OFF        # the library's own CMake options
 )
@@ -25,11 +25,46 @@ px_make_exe(app DEPS fmt::fmt)
 | The system, an installer, vcpkg or Conan | `px_find_dependency`: [System packages](#system-packages) |
 | Binaries without source code | `px_import_prebuilt`: [Prebuilt libraries](#prebuilt-libraries) |
 
+## px add
+
+`px add` writes that block for you:
+
+```sh
+px add fmtlib/fmt                               # GitHub, the latest release
+px add fmtlib/fmt@11.1.4                        # a version, tag, branch or full commit
+px add gl:libeigen/eigen@3.4.0                  # gh: GitHub, gl: GitLab, bb: Bitbucket, cb: Codeberg
+px add git@git.example.com:team/lib.git@v2.1    # any other git URL
+```
+
+It fetches the library, looks up its CMake targets and checks that the project still
+configures. If something fails, `cmake/deps.cmake` stays as it was.
+
+A repository can define several libraries. Then `px add` asks which one you want:
+
+```
+$ px add libsdl-org/SDL@3.2.0
+px: SDL has several libraries. Which one?
+  1. SDL3::SDL3
+  2. SDL3::SDL3_test
+  3. SDL3::Headers
+```
+
+`--target SDL3::SDL3` answers beforehand. If you misspell it, px asks about the closest
+name. Without a terminal, as in CI, it doesn't ask: it fails and lists the names.
+
+- The latest release is the highest version among the tags. Pre-releases, variants
+  (`-docking`) and tags such as `nightly` don't count. If there is none, px asks for
+  `@<version>`.
+- A library without CMake is added for its headers, from `include/` or the root.
+  `--include-dir` changes the directory.
+- For `OPTIONS` or other keywords, edit the block afterwards. If the library can't be
+  configured without them, write the block by hand.
+
 ## Keywords of px_import_dependency
 
 | Keyword | |
 |---|---|
-| `GITHUB`, `GITLAB`, `BITBUCKET` | `<org>/<repo>`. |
+| `GITHUB`, `GITLAB`, `BITBUCKET`, `CODEBERG` | `<org>/<repo>`. |
 | `REPOSITORY` | Any git URL, instead of the above. |
 | `TAG` | A tag, a branch or a commit. |
 | `OPTIONS` | The library's CMake options, as `NAME=value`. |
@@ -53,7 +88,7 @@ If there is none, configure warns and lists the library's targets. Use one of th
 the name:
 
 ```cmake
-px_import_dependency(SDL3::SDL3-static GITHUB libsdl-org/SDL TAG release-3.2.0)
+px_import_dependency(SDL3::SDL3 GITHUB libsdl-org/SDL TAG release-3.2.0)
 ```
 
 To use two targets of the same repository, import it twice. Put `OPTIONS` and

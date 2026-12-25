@@ -31,4 +31,17 @@ if(NOT DEFINED CPACK_SOURCE_IGNORE_FILES)
     "/\\.claude/")
 endif()
 
+# One package of everything, unless the project asks for one per component
+# (CPACK_DEB_COMPONENT_INSTALL, CPACK_RPM_COMPONENT_INSTALL,
+# CPACK_ARCHIVE_COMPONENT_INSTALL): Development's then needs Runtime's.
+get_cmake_property(__components COMPONENTS)
+if("Runtime" IN_LIST __components AND "Development" IN_LIST __components)
+  if(NOT DEFINED CPACK_COMPONENT_DEVELOPMENT_DEPENDS)
+    set(CPACK_COMPONENT_DEVELOPMENT_DEPENDS Runtime)
+  endif()
+  if(NOT DEFINED CPACK_DEBIAN_ENABLE_COMPONENT_DEPENDS)
+    set(CPACK_DEBIAN_ENABLE_COMPONENT_DEPENDS ON)
+  endif()
+endif()
+
 include(CPack)

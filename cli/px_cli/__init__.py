@@ -198,6 +198,10 @@ def seed(root, loader, setting=lambda name: os.environ.get(name, "")):
     dest = Path(root, setting("PX_DEPS_DIR") or ".deps") / f"px-v{VERSION}"
     if (dest / "framework/pxConfig.cmake").is_file():
         return
+    # Made here: ignored by git, as cmake/px/px.cmake does.
+    if not dest.parent.is_dir():
+        dest.parent.mkdir(parents=True)
+        (dest.parent / ".gitignore").write_text("*\n", encoding="utf-8")
     # Beside it first: a configure never finds half a copy.
     tmp = dest.with_name(dest.name + ".seed")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -493,8 +497,33 @@ def cmd_build(p, args, rest):
     p.build(args.targets, rest)
 
 
+def build_only_exe(p):
+    """`px run` without a name: builds the project's only executable. The list
+    is the last configure's, stale after a `px new` or a removed target: the
+    build reconfigures then, so it's read again after it."""
+    def exes():
+        return sorted(r[1] for r in p.target_rows() or [] if r[0] == "exe")
+
+    p.configure()
+    found = exes()
+    if len(found) != 1:
+        p.configure(always=True)
+        found = exes()
+    if len(found) == 1:
+        p.build(found)
+        found = exes()
+    if not found:
+        die("no executable to run: `px new <name>` makes one")
+    if len(found) > 1:
+        die(f"several executables, px run <name>: {', '.join(found)}")
+    return found[0]
+
+
 def cmd_run(p, args, rest):
-    p.build([args.target])
+    if args.target:
+        p.build([args.target])
+    else:
+        args.target = build_only_exe(p)
     # Path written by CMake (px_make_exe/px_make_test).
     exe_file = Path(p.active[1]) / "exe" / args.target
     if not exe_file.is_file():
@@ -528,10 +557,11 @@ def cmd_test(p, args, rest):
 
 def cmd_coverage(p, args, rest):
     # Its own Debug build dir (checks apply), the active preset's left as it
-    # is; report in .build/coverage/coverage/html/.
+    # is, the root compile_commands.json too; report in
+    # .build/coverage/coverage/html/.
     build_dir = p.root / ".build/coverage"
     call(["cmake", "-S", p.root, "--preset", "debug", "-B", build_dir, "-D", "PX_ACTIVE_PRESET=",
-          "-D", "PX_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root)
+          "-D", "PX_USE_COMPILE_COMMANDS=OFF", "-D", "PX_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root)
     call(["cmake", "--build", build_dir, "-j", p.jobs(), "--target", "coverage"], cwd=p.root)
 
 
@@ -675,6 +705,212 @@ def cmd_new(p, args, rest):
     kind = ("SHARED" if args.lib else "STATIC" if args.static else "HEADER_ONLY" if args.header
             else "MODULE" if args.module else "TEST" if args.test else "EXE")
     p.script("new_target.cmake", f"NAME={args.name}", f"TYPE={kind}")
+
+
+# px add: <prefix>:<org>/<repo>, the host, px_import_dependency's keyword.
+HOSTS = {
+    "gh": ("github.com", "GITHUB"),
+    "gl": ("gitlab.com", "GITLAB"),
+    "bb": ("bitbucket.org", "BITBUCKET"),
+    "cb": ("codeberg.org", "CODEBERG"),
+}
+
+
+def dep_source(spec):
+    """px add's <repo>[@<version>]: (keyword, its value, git URL, version or None)."""
+    usage = ("px add <org>/<repo>[@<version>] (GitHub; gh: gl: bb: cb: before it for GitHub, GitLab, Bitbucket, "
+             f"Codeberg), or a git URL; got '{spec}'")
+    m = re.fullmatch(r"(?:(gh|gl|bb|cb):)?([\w-][\w.-]*(?:/[\w.-]+)+?)/?(?:@(.+))?", spec)
+    if m:
+        host, keyword = HOSTS[m[1] or "gh"]
+        path, version = m[2].removesuffix(".git"), m[3]
+        # GitLab has groups in groups; the others, <org>/<repo> only.
+        if path.count("/") > 1 and keyword != "GITLAB":
+            die(usage)
+        return keyword, path, f"https://{host}/{path}.git", version
+    # <scheme>://[<user>@]<host>/<path>, or git's <user>@<host>:<path>: a
+    # version is what follows an @ in the path.
+    m = re.fullmatch(r"(\w+://[^/]*/|[\w.-]+@[\w.-]+:)([^@]+?)/?(?:@(.+))?", spec)
+    if not m:
+        die(usage)
+    for host, keyword in HOSTS.values():
+        if m[1] == f"https://{host}/":
+            return dep_source(next(p for p, h in HOSTS.items() if h[1] == keyword) + ":" + spec[len(m[1]):])
+    return "REPOSITORY", m[1] + m[2], m[1] + m[2], m[3]
+
+
+def tag_version(tag, repo):
+    """The release a tag names, as numbers: v1.2.3, 1.2, release-1.2.3,
+    <repo>-1_2_3, 2025-08-12. None for others: a pre-release (-rc1, beta), a
+    variant (-docking), nightly, one number alone (v3: some repos move it)."""
+    m = re.fullmatch(r"(?:([a-z][a-z+]*?\d*)[-_./]?)??v?(\d+(?:[._-]\d+)+)", tag.lower())
+    if not m or m[1] not in (None, "v", "release", "version", "ver", "rel", "r", repo.lower()):
+        return None
+    return tuple(int(n) for n in re.findall(r"\d+", m[2]))
+
+
+def dep_tag(url, repo, version, mirrors):
+    """The TAG for the version asked for (11.0.2 is v11.0.2 too; a branch or
+    a commit as given), or the latest release."""
+    fetch = url
+    for pair in filter(None, mirrors.split(";")):
+        prefix, _, mirror = pair.partition("=")
+        if url.startswith(prefix):
+            fetch = mirror + url[len(prefix):]
+            break
+    if version and re.fullmatch(r"[0-9a-f]{40}", version):
+        return version
+    # GIT_TERMINAL_PROMPT=0: GitHub asks for a login where there's no such repo.
+    run = subprocess.run([git(), "ls-remote", "--tags", "--heads", "--refs", fetch], capture_output=True, text=True,
+                         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    if run.returncode:
+        die(f"can't read {url} (no such repo, private, or no network):\n{run.stderr.strip()}")
+    refs = [line.split("\t")[1] for line in run.stdout.splitlines() if "\t" in line]
+    tags = [r.removeprefix("refs/tags/") for r in refs if r.startswith("refs/tags/")]
+    heads = [r.removeprefix("refs/heads/") for r in refs if r.startswith("refs/heads/")]
+    releases = sorted((v, t) for t in tags if (v := tag_version(t, repo)))
+    if not version:
+        if releases:
+            return releases[-1][1]
+        some = f"tags: {', '.join(tags[-8:])}" if tags else f"no tags; branches: {', '.join(heads[:8])}"
+        die(f"no release tag in {url}: give one, px add <repo>@<tag, branch or commit> ({some})")
+    if version in tags or version in heads:
+        return version
+    asked = tag_version(version, repo)
+    same = [t for v, t in releases if v == asked]
+    if same:
+        return same[-1]
+    near = difflib.get_close_matches(version, [t for _, t in reversed(releases)] + heads, n=5)
+    die(f"no tag or branch '{version}' in {url}" + (f": did you mean {', '.join(near)}?" if near else
+        f" (latest release: {releases[-1][1]})" if releases else "") +
+        (" A commit goes in full, 40 digits." if re.fullmatch(r"[0-9a-f]{7,39}", version) else ""))
+
+
+def ask(question, choices):
+    """One of choices, by number."""
+    print(f"px: {question}")
+    for i, choice in enumerate(choices, 1):
+        print(f"  {i}. {choice}")
+    while True:
+        answer = input("> ").strip()
+        if answer.isdigit() and 1 <= int(answer) <= len(choices):
+            return choices[int(answer) - 1]
+        if answer in choices:
+            return answer
+        print(f"1 to {len(choices)}, or Ctrl+C to leave it")
+
+
+def choose_target(found, aliases, repo, asked):
+    """The dep's target to import: the one asked for (--target), the one named
+    as the repo, the only one, else a question. A misspelt --target: what
+    differs only in case or -/_ is taken, a close one is asked about, as a
+    wrong library would build and fail later. aliases: other names of the same
+    targets, taken when asked for, left out of the question."""
+    def key(name):
+        return name.lower().replace("-", "_")
+
+    terminal = sys.stdin.isatty()
+    if asked:
+        for same in (lambda t: asked in (t, t.split("::")[1]), lambda t: key(asked) in (key(t), key(t.split("::")[1]))):
+            matches = [t for t in [*found, *aliases] if same(t)]
+            if matches:
+                return matches[0]
+        by_name = {n: t for t in reversed([*found, *aliases]) for n in (key(t.split("::")[1]), key(t))}
+        near = difflib.get_close_matches(key(asked), by_name, n=1, cutoff=0.75)
+        if near and terminal:
+            if input(f"px: {repo} has no {asked}. Did you mean {by_name[near[0]]}? [Y/n] ").strip().lower() in ("", "y", "yes"):
+                return by_name[near[0]]
+        question = f"{repo} has no {asked}"
+        if near and not terminal:
+            question += f" (did you mean {by_name[near[0]]}?)"
+    else:
+        plain = key(repo)
+        if f"{plain}::{plain}" in map(key, found):
+            return next(t for t in found if key(t) == f"{plain}::{plain}")
+        if len(found) == 1:
+            return found[0]
+        question = f"{repo} has several libraries"
+    if not terminal:
+        die(f"{question}: --target with one of\n" + "\n".join(f"  {t}" for t in found))
+    return ask(f"{question}. Which one?", found)
+
+
+def cmd_add(p, args, rest):
+    keyword, value, url, version = dep_source(args.repo)
+    repo = re.split(r"[/:]", value.removesuffix(".git"))[-1]
+    deps = p.root / "cmake/deps.cmake"
+    lock = p.root / "cmake/deps.lock"
+    before = {f: f.read_bytes() if f.is_file() else None for f in (deps, lock)}
+    text = (before[deps] or b"").decode("utf-8")
+    declared = re.sub(r"#.*", "", text)
+    m = re.search(rf"\b(?:{keyword}\s+\"?{re.escape(value.removesuffix('.git'))}|REPOSITORY\s+\"?{re.escape(url.removesuffix('.git'))})"
+                  r"(?:\.git)?\"?[\s)]", declared, re.I)
+    if m:
+        die(f"{value} is already in cmake/deps.cmake: change its TAG there for another version, or import another "
+            'of its targets by hand (px docs dependencies, "The name")')
+    tag = dep_tag(url, repo, version, p.setting("PX_DEPS_MIRROR"))
+    print(f"px: {value} {tag}: fetching and configuring", flush=True)
+
+    def write(name, include_dir=None):
+        rows = [(keyword, value), ("TAG", tag)] + ([("INCLUDE_DIR", include_dir)] if include_dir else [])
+        width = max(len(k) for k, _ in rows)
+        block = f"px_import_dependency({name}\n" + "".join(f"  {k:{width}}  {v}\n" for k, v in rows) + ")\n"
+        out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "") + block
+        if "\r\n" in text:
+            out = out.replace("\r\n", "\n").replace("\n", "\r\n")
+        deps.write_bytes(out.encode("utf-8"))
+
+    def configure(**env):
+        # Quiet: the user asked for a dep, not for the project's configure log.
+        return subprocess.run(["cmake", "-S", str(p.root), "--preset", p.preset], cwd=p.root, env={**os.environ, **env},
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                              errors="replace")
+
+    def failed(run, what):
+        # The error, not the configure log before it.
+        at = run.stdout.find("CMake Error")
+        print(run.stdout[max(at, 0):].strip(), flush=True)  # before die's, on stderr
+        die(f"{what} (above); cmake/deps.cmake is as it was")
+
+    seed(p.root, p.loader, p.setting)
+    probe = p.root / ".build/px_add.txt"
+    probe.parent.mkdir(exist_ok=True)
+    probe.unlink(missing_ok=True)
+    done = False
+    try:
+        # First, what the dep defines (importer.cmake, __px_probe_dep), with
+        # deps.cmake untouched: an import takes a name that is only near one
+        # of the dep's targets, so a misspelt one would pass.
+        run = configure(__PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OUT=probe.as_posix())
+        if not probe.is_file():
+            failed(run, f"can't configure {value}; if it needs CMake options, declare it by hand with OPTIONS")
+        rows = [line.split(" ", 1) for line in probe.read_text(encoding="utf-8").splitlines()]
+        found = [v for k, v in rows if k == "target"]
+        include_dir = args.include_dir
+        if found:
+            name = choose_target(found, [v for k, v in rows if k == "alias"], repo, args.target)
+        else:
+            # No CMake, or no library in it: its headers.
+            name = args.target if args.target and "::" in args.target else f"{repo}::{repo}"
+            include_dir = include_dir or next((v for k, v in rows if k == "headers"), None)
+        write(name, include_dir)
+        run = configure()
+        if run.returncode:
+            hint = "; INCLUDE_DIR is --include-dir <dir>" if "infer INCLUDE_DIR" in " ".join(run.stdout.split()) else ""
+            failed(run, f"can't import {name}{hint}")
+        done = True
+    except EOFError:
+        die("no answer; cmake/deps.cmake is as it was")
+    finally:
+        probe.unlink(missing_ok=True)
+        if not done:
+            for f, was in before.items():
+                if was is None:
+                    f.unlink(missing_ok=True)
+                elif f.read_bytes() != was:
+                    f.write_bytes(was)
+    headers = "" if found else f" (headers only, from {include_dir or 'the repo'})"
+    print(f"Added {name} {tag} to cmake/deps.cmake{headers}. To use it, in a target's CMakeLists.txt:\n  DEPS {name}")
 
 
 def build_root(directory, roots):
@@ -1058,11 +1294,17 @@ def parser():
     kind.add_argument("--module", action="store_true", help="plugin, loaded at run time (dlopen, QPluginLoader)")
     kind.add_argument("--test", action="store_true", help="test in tests/test_<name>.cpp (test_ added if missing)")
 
+    s = add("add", cmd_add, "add a dependency to cmake/deps.cmake: px add <org>/<repo>[@<version>] (GitHub; gl:, bb:, cb: "
+            "before it for GitLab, Bitbucket, Codeberg), or a git URL", [preset])
+    s.add_argument("repo", metavar="<repo>[@<version>]", help="the latest release without a version")
+    s.add_argument("--target", help="which of its libraries (SDL3::SDL3), when it has several")
+    s.add_argument("--include-dir", metavar="DIR", help="its include dir in the repo, when px can't tell")
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     add("build", cmd_build, "build the given targets, or all: px build [<targets>] [-- <build tool args>]",
         [build]).add_argument("targets", nargs="*")
-    add("run", cmd_run, "build and run an executable: px run <name> [-- <args>]", [build]).add_argument("target")
+    add("run", cmd_run, "build and run an executable: px run [<name>] [-- <args>]", [build]).add_argument(
+        "target", nargs="?", help="may be left out when the project has only one")
     add("test", cmd_test, "build and run the given tests, or all: px test [<tests>] [-- <ctest args>]",
         [build]).add_argument("tests", nargs="*")
     add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [checks])

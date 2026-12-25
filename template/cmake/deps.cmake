@@ -1,5 +1,5 @@
 # Third-party dependencies: one px_import_dependency() block each, then list them
-# in a target's DEPS. All keywords: px docs/dependencies.md.
+# in a target's DEPS. `px add <org>/<repo>` writes one. All keywords: px docs/dependencies.md.
 #
 # px_import_dependency(fmt::fmt
 #   GITHUB      fmtlib/fmt
