@@ -531,6 +531,12 @@ add_test(NAME dep_quirks
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_quirks" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_quirks.cmake")
 set_tests_properties(dep_quirks PROPERTIES PASS_REGULAR_EXPRESSION "deps' own ways: handled")
 
+# A lib of a nested px project in an installed lib's interface.
+add_test(NAME nested_install
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/nested_install" -P "${CMAKE_CURRENT_SOURCE_DIR}/nested_install.cmake")
+set_tests_properties(nested_install PROPERTIES PASS_REGULAR_EXPRESSION "nested px project: packaged")
+
 # A dep installing more than the project uses.
 add_test(NAME dep_install_unused
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"

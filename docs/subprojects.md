@@ -35,6 +35,9 @@ dependency:
 - **px**: the child uses the parent's. Configure stops if the child doesn't
   accept that version.
 - **Dependencies**: the first import of a dependency wins.
+- **Installing**: if the `DEPS` of an installed library have one of the child's, the
+  child's package goes along, with the libraries needed and their headers. Who uses
+  yours needs nothing else.
 - **Executables**: the child's get its project name as a prefix (`child_app`), so
   names don't collide.
 - **Options**: the parent's `PX_*` options apply to the whole tree. A default the

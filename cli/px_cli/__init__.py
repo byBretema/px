@@ -1544,6 +1544,10 @@ def system_block(spec, info, known, asked):
                 f"px_find_dependency({package}::{target} COMPONENTS <component>) in cmake/deps.cmake")
         die(f"{package} is there, but CMake lists no library of it without its name: px add --system {package}::<library>, "
             "as Qt6::Widgets")
+    # Components it has (Qt6::Widgets), not what the bare package defines, unless
+    # that is a library named as it (Boost::boost).
+    if "part" in info and (target or not any(t.lower() == f"{package}::{package}".lower() for t in named_)):
+        named_ = info["part"] + [t for t in named_ if target and t not in info["part"]]
     how = "name one, px add --system <library>"
     if target:
         name = f"{package}::{target}"
@@ -1556,8 +1560,8 @@ def system_block(spec, info, known, asked):
         words += ["PACKAGE", package]
     if version:
         words += ["VERSION", version]
-    if "components" in info:
-        words += ["COMPONENTS", *info["components"]]
+    if name not in info.get("plain", []) and name.split("::")[0] == package:
+        words += ["COMPONENTS", name.split("::")[1]]
     return name, f"px_find_dependency({' '.join(words)})\n"
 
 
@@ -1588,12 +1592,12 @@ def add_system(p, args):
         new(spec.partition("@")[0])
     print(f"px: looking for {', '.join(args.repo)}", flush=True)
     packages, known = probe_packages(p, args.repo)
-    added = {}
+    added, more = {}, {}
     out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "")
     for spec, info in zip(args.repo, packages):
         package = spec.partition("@")[0]
         if package in used and "found" in info and not args.target:
-            left = [t for t in info.get("target", []) if t.startswith(f"{package}::") and t.lower() not in declared]
+            left = [t for t in info.get("part", info.get("target", [])) if t.startswith(f"{package}::") and t.lower() not in declared]
             die(f"{package} is already in cmake/deps.cmake:{used[package]}"
                 + (f"; another of its libraries, by name: {', '.join(left)}" if left else ""))
         name, block = system_block(spec, info, known, args.target)
@@ -1601,6 +1605,8 @@ def add_system(p, args):
         if name not in added:
             added[name] = info["found"][0]
             out += block
+        if "part" in info and "::" not in package and not args.target:
+            more[name] = info["part"]
     names = list(added)
     there = deps.is_file()
     if not there:
@@ -1625,6 +1631,9 @@ def add_system(p, args):
     for name, version in added.items():
         version = f" {version}" if version else ""
         print(f"Added {name} to cmake/deps.cmake (found{version})")
+        others = [t for t in more.get(name, []) if t != name]
+        if others:
+            print(f"  its other libraries: {', '.join(others)}")
     print("Not fetched: everyone who builds the project needs it installed, your CI too")
     offer_links(p, names)
 

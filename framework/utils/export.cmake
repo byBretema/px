@@ -29,6 +29,9 @@ function(px_setup_export)
   endif()
   if(NOT PROJECT_IS_TOP_LEVEL)
     __px_install_nested_runtime()
+    # For a px parent's package (__px_install_nested_package).
+    set_property(GLOBAL APPEND PROPERTY __px_nested_projects ${PROJECT_NAME})
+    set_property(GLOBAL PROPERTY __px_nested_${PROJECT_NAME} "${PROJECT_VERSION}|${ARG_COMPATIBILITY}")
     return()
   endif()
   px_log_header("Export")
@@ -36,9 +39,6 @@ function(px_setup_export)
 
   set(ns "${PROJECT_NAME}")
   set(export_set "${ns}-targets")
-  set(cmake_dest "${CMAKE_INSTALL_LIBDIR}/cmake/${ns}")
-  set(config "${CMAKE_BINARY_DIR}/${ns}Config.cmake")
-  set(config_version "${CMAKE_BINARY_DIR}/${ns}ConfigVersion.cmake")
 
   get_property(targets GLOBAL PROPERTY __px_export_${ns})
   __px_drop_no_install(targets ${ARG_NO_PACKAGE} ${targets})
@@ -56,16 +56,7 @@ function(px_setup_export)
       endif()
     endforeach()
   endif()
-  # An LTO archive holds compiler IR: it links only with the same compiler.
-  foreach(target IN LISTS targets)
-    get_target_property(type ${target} TYPE)
-    get_target_property(lto ${target} __px_lto)
-    if(type STREQUAL "STATIC_LIBRARY" AND lto)
-      get_target_property(site ${target} __px_call_site)
-      px_log_fatal("${target} (${site}): LTO ON in an installed STATIC lib, whose archive would link only "
-        "with the same compiler: add NO_INSTALL, or drop LTO ON")
-    endif()
-  endforeach()
+  __px_check_installed_lto(${targets})
   __px_check_legacy_interfaces(${targets})
   if(NOT targets)
     px_log_status("No targets registered for export")
@@ -82,27 +73,7 @@ function(px_setup_export)
     endif()
   endforeach()
 
-  # Libs exporting C++20 modules (installed beside their headers). CMake 3.28
-  # exports them so that no CMake can import them (3.29 can, and reads only
-  # exports of 3.29+): the build is fine, installing stops before it starts.
-  set(export_modules "")
-  set(module_libs "")
-  foreach(target IN LISTS targets)
-    get_target_property(prefix ${target} __px_include_prefix)
-    get_target_property(module_sets ${target} INTERFACE_CXX_MODULE_SETS)
-    if(module_sets AND prefix AND export)
-      get_target_property(name ${target} EXPORT_NAME)
-      list(APPEND export_modules ${target})
-      list(APPEND module_libs "${ns}::${name}")
-    endif()
-  endforeach()
-  if(export_modules AND CMAKE_VERSION VERSION_LESS 3.29)
-    list(JOIN module_libs ", " module_libs)
-    set(why "${module_libs} export C++20 modules, and installing them needs CMake 3.29+: CMake ${CMAKE_VERSION} exports them so that no CMake can import them")
-    __px_log_warning_once(cxx_modules_install "${module_libs}: installing their C++20 modules needs CMake 3.29+"
-      "${why}. Building works, installing stops. Configure with CMake 3.29+ to install them, or make them NO_INSTALL.")
-    install(CODE "message(FATAL_ERROR \"${why}: configure with CMake 3.29+, or make them NO_INSTALL.\")" COMPONENT Development)
-  endif()
+  __px_exported_modules(export_modules "${export}" ${targets})
 
   set(bundles "")
   if(APPLE)
@@ -123,29 +94,7 @@ function(px_setup_export)
     if(target IN_LIST bundles AND __px_default_rpath)
       __px_bundle_rpath(${target})
     endif()
-    set(includes "")
-    get_target_property(prefix ${target} __px_include_prefix)
-    if(prefix AND export)
-      set(includes INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-      __px_install_headers(${target} ${prefix})
-    endif()
-    # C++20 module units a lib exports: beside its headers, for consumers
-    # to build their own module files from (an exe's are its own).
-    set(modules "")
-    if(target IN_LIST export_modules)
-      set(modules FILE_SET CXX_MODULES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix} COMPONENT Development)
-    endif()
-    # The first COMPONENT is the unlisted kinds': else CPack also sees an
-    # "Unspecified" one, an empty package.
-    install(TARGETS ${target}
-      ${export}
-      COMPONENT Development
-      RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
-      BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
-      LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_COMPONENT Development
-      ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development
-      ${modules}
-      ${includes})
+    __px_install_target(${target} "${export}" "${export_modules}")
   endforeach()
 
   set(find_deps "")
@@ -173,6 +122,96 @@ function(px_setup_export)
     return()
   endif()
 
+  __px_install_package("${find_deps}" "${export_modules}" ${ARG_COMPATIBILITY} ${targets})
+  px_log_status("Export generated (${ns} :: ${names})")
+  __px_setup_package("${dep_names}")
+endfunction()
+
+
+#-------------------------------------------------------------------------------
+# Internals
+#-------------------------------------------------------------------------------
+
+function(__px_check_installed_lto)
+  set(targets ${ARGN})
+  # An LTO archive holds compiler IR: it links only with the same compiler.
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    get_target_property(lto ${target} __px_lto)
+    if(type STREQUAL "STATIC_LIBRARY" AND lto)
+      get_target_property(site ${target} __px_call_site)
+      px_log_fatal("${target} (${site}): LTO ON in an installed STATIC lib, whose archive would link only "
+        "with the same compiler: add NO_INSTALL, or drop LTO ON")
+    endif()
+  endforeach()
+endfunction()
+
+
+function(__px_exported_modules out export)
+  set(targets ${ARGN})
+  set(ns "${PROJECT_NAME}")
+  # Libs exporting C++20 modules (installed beside their headers). CMake 3.28
+  # exports them so that no CMake can import them (3.29 can, and reads only
+  # exports of 3.29+): the build is fine, installing stops before it starts.
+  set(export_modules "")
+  set(module_libs "")
+  foreach(target IN LISTS targets)
+    get_target_property(prefix ${target} __px_include_prefix)
+    get_target_property(module_sets ${target} INTERFACE_CXX_MODULE_SETS)
+    if(module_sets AND prefix AND export)
+      get_target_property(name ${target} EXPORT_NAME)
+      list(APPEND export_modules ${target})
+      list(APPEND module_libs "${ns}::${name}")
+    endif()
+  endforeach()
+  if(export_modules AND CMAKE_VERSION VERSION_LESS 3.29)
+    list(JOIN module_libs ", " module_libs)
+    set(why "${module_libs} export C++20 modules, and installing them needs CMake 3.29+: CMake ${CMAKE_VERSION} exports them so that no CMake can import them")
+    __px_log_warning_once(cxx_modules_install "${module_libs}: installing their C++20 modules needs CMake 3.29+"
+      "${why}. Building works, installing stops. Configure with CMake 3.29+ to install them, or make them NO_INSTALL.")
+    install(CODE "message(FATAL_ERROR \"${why}: configure with CMake 3.29+, or make them NO_INSTALL.\")" COMPONENT Development)
+  endif()
+  set(${out} "${export_modules}" PARENT_SCOPE)
+endfunction()
+
+
+function(__px_install_target target export export_modules)
+  set(includes "")
+  get_target_property(prefix ${target} __px_include_prefix)
+  if(prefix AND export)
+    set(includes INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    __px_install_headers(${target} ${prefix})
+  endif()
+  # C++20 module units a lib exports: beside its headers, for consumers
+  # to build their own module files from (an exe's are its own).
+  set(modules "")
+  if(target IN_LIST export_modules)
+    set(modules FILE_SET CXX_MODULES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix} COMPONENT Development)
+  endif()
+  # The first COMPONENT is the unlisted kinds': else CPack also sees an
+  # "Unspecified" one, an empty package.
+  install(TARGETS ${target}
+    ${export}
+    COMPONENT Development
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
+    BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_COMPONENT Development
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development
+    ${modules}
+    ${includes})
+endfunction()
+
+
+# The package find_package(<project>) reads: its targets, what they need
+# (find_deps, code), its version.
+function(__px_install_package find_deps export_modules compatibility)
+  set(targets ${ARGN})
+  set(ns "${PROJECT_NAME}")
+  set(export_set "${ns}-targets")
+  set(cmake_dest "${CMAKE_INSTALL_LIBDIR}/cmake/${ns}")
+  set(config "${CMAKE_BINARY_DIR}/${ns}Config.cmake")
+  set(config_version "${CMAKE_BINARY_DIR}/${ns}ConfigVersion.cmake")
+
   # A STATIC lib's PRIVATE_DEPS vendor stays in its interface ($<LINK_ONLY>):
   # exported as an empty target (its include dir is the build tree's).
   if(TARGET ${ns}_vendor)
@@ -185,7 +224,12 @@ function(px_setup_export)
   if(export_modules)
     set(module_info CXX_MODULES_DIRECTORY cxx-modules)
   endif()
-  install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest} COMPONENT Development ${module_info})
+  # Once: a nested project's package can be asked for again, for more libs.
+  get_property(ruled GLOBAL PROPERTY __px_package_ruled_${ns} SET)
+  set_property(GLOBAL PROPERTY __px_package_ruled_${ns} ON)
+  if(NOT ruled)
+    install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest} COMPONENT Development ${module_info})
+  endif()
 
   set(content "@PACKAGE_INIT@\n\n")
   if(export_modules)
@@ -207,18 +251,57 @@ function(px_setup_export)
   install(FILES "${config}" DESTINATION "${cmake_dest}" COMPONENT Development)
   if(PROJECT_VERSION)
     write_basic_package_version_file("${config_version}"
-      VERSION ${PROJECT_VERSION} COMPATIBILITY ${ARG_COMPATIBILITY})
+      VERSION ${PROJECT_VERSION} COMPATIBILITY ${compatibility})
     install(FILES "${config_version}" DESTINATION "${cmake_dest}" COMPONENT Development)
   endif()
-
-  px_log_status("Export generated (${ns} :: ${names})")
-  __px_setup_package("${dep_names}")
 endfunction()
 
 
-#-------------------------------------------------------------------------------
-# Internals
-#-------------------------------------------------------------------------------
+# A nested px project's package, bundled in this one's as any dep's: installed
+# libs of this project have some of its libs in their interface. Only those, and
+# what they need: which ones isn't known when the nested project is configured.
+# Called again for more of them (another nested project's), it adds them.
+function(__px_install_nested_package project)
+  get_property(info GLOBAL PROPERTY __px_nested_${project})
+  string(REPLACE "|" ";" info "${info}")
+  list(GET info 0 version)
+  list(GET info 1 compatibility)
+  set(PROJECT_NAME "${project}")
+  set(PROJECT_VERSION "${version}")
+  get_property(own GLOBAL PROPERTY __px_export_${project})
+  get_property(packaged GLOBAL PROPERTY __px_packaged_${project})
+  __px_link_closure(linked "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${ARGN})
+  set(targets ${packaged})
+  foreach(target IN LISTS linked)
+    if(target IN_LIST own)
+      list(APPEND targets ${target})
+    endif()
+  endforeach()
+  list(REMOVE_DUPLICATES targets)
+  if(targets STREQUAL packaged)
+    return()
+  endif()
+  set_property(GLOBAL PROPERTY __px_packaged_${project} "${targets}")
+
+  __px_check_installed_lto(${targets})
+  set(export EXPORT ${project}-targets)
+  __px_exported_modules(export_modules "${export}" ${targets})
+  set(names "")
+  foreach(target IN LISTS targets)
+    get_target_property(name ${target} EXPORT_NAME)
+    list(APPEND names ${name})
+    if(NOT target IN_LIST packaged)
+      __px_install_target(${target} "${export}" "${export_modules}")
+    endif()
+  endforeach()
+  __px_install_deps(${project}-targets OFF code dep_names ${targets})
+  __px_install_prebuilt(${targets})
+  __px_system_find_code(system ${targets})
+  __px_install_package("${code}${system}" "${export_modules}" ${compatibility} ${targets})
+  list(JOIN names ", " names)
+  px_log_status("Package bundled -> ${project} :: ${names}")
+endfunction()
+
 
 # A nested px project: what the parent's installed exes load, its SHARED and
 # MODULE libs (and the SHARED deps they link), with no headers, package or
@@ -432,6 +515,7 @@ function(__px_install_deps export_set runtime_only out_find out_names)
   set(find "")
   set(names "")
   set(done "")
+  set(nested_projects "")
   # By repo, not import: one of its targets may be SHARED, another not.
   set(runtime_scripts "")
   __px_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${ARGN})
@@ -457,7 +541,16 @@ function(__px_install_deps export_set runtime_only out_find out_names)
     set(public OFF)
     if(wrapper IN_LIST interface)
       set(public ON)
-      install(TARGETS ${wrapper} EXPORT ${export_set} COMPONENT Development)
+      get_property(in_set GLOBAL PROPERTY __px_wrappers_in_${export_set})
+      if(NOT wrapper IN_LIST in_set)
+        set_property(GLOBAL APPEND PROPERTY __px_wrappers_in_${export_set} ${wrapper})
+        install(TARGETS ${wrapper} EXPORT ${export_set} COMPONENT Development)
+      endif()
+      get_target_property(nested ${wrapper} __px_dep_nested)
+      if(nested)
+        list(APPEND nested_projects ${nested})
+        list(APPEND nested_of_${nested} ${real})
+      endif()
     endif()
 
     # Several imports may share a dep (same URL).
@@ -501,6 +594,10 @@ function(__px_install_deps export_set runtime_only out_find out_names)
         string(APPEND find "${code}")
       endif()
     endif()
+  endforeach()
+  list(REMOVE_DUPLICATES nested_projects)
+  foreach(nested IN LISTS nested_projects)
+    __px_install_nested_package(${nested} ${nested_of_${nested}})
   endforeach()
   set(${out_find} "${find}" PARENT_SCOPE)
   set(${out_names} ${names} PARENT_SCOPE)
