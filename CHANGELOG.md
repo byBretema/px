@@ -25,6 +25,8 @@ Fixed:
   option defaults, so it could configure where a clean one failed (fmt 12
   turned `FMT_INSTALL` off), or the reverse. They are dropped now, except the
   ones you changed.
+- `px install` failed when a dependency installs a library the project doesn't
+  use (zlib's static one, beside the shared). Such targets are built now.
 - When an installed library can't be exported because of a dependency without
   install rules, `px link` and `px update` say how to fix it.
 - `px link` and `px unlink` see dependencies in quotes and files starting with
