@@ -70,7 +70,8 @@ yaml-cpp, pugixml, SDL, CLI11 and stb. The installed OpenSSL, Boost, GLFW and Qt
 Each one's project and `log.txt` stay in `.build/real/<name>/`, to look into a failure.
 
 - **To add a library**, add a line to `LIBS` in `tests/real_libs.py`: what `px add` takes,
-  its target, a header, an expression that is 0 when it works, and its `OPTIONS`.
+  its target, a header, an expression that is 0 when it works, and the `OPTIONS` it doesn't
+  configure without. `px link` finds those that turn on its install rules.
 - **When one fails**, fix what it does in general, never with code for that library. Then
   add a test to the suite with a small library that does the same.
 

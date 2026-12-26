@@ -1145,9 +1145,10 @@ def configure_error(run):
     return run.stdout[max(run.stdout.find("CMake Error"), 0):].strip()
 
 
-def export_hint(p, run):
+def export_hint(p, run, tried=None):
     """What to do about the usual failure of a lib that's installed: a dep
-    whose install rules are off inside another project."""
+    whose install rules are off inside another project. tried: the options
+    that didn't turn them on, if already looked for."""
     text = " ".join(run.stdout.split())
     clash = re.search(r'cannot create (?:ALIAS|imported) target "([^"]+)" because another target with the same name', text)
     if clash:
@@ -1157,20 +1158,51 @@ def export_hint(p, run):
                      if (declares(c) or "").split("::")[0] == clash[1].split("::")[0]), None)
         return (f"\npx: two dependencies bring {clash[1]}" + (f", one declared in cmake/deps.cmake:{line}" if line else "")
                 + ". Keep one: px remove <dependency>")
+    missing = missing_packages(run)
+    if missing:
+        return f"\npx: packages it needs aren't installed: {', '.join(missing)}. Install them, with their development files"
     if "not in any export set" not in text:
         return ""
-    cache = Path(p.active[1] or p.root / ".build" / p.preset) / "CMakeCache.txt"
-    options = re.findall(r"^(\w*INSTALL\w*):BOOL=(?:OFF|FALSE|NO|0)$",
-                         cache.read_text(encoding="utf-8", errors="replace") if cache.is_file() else "", re.M | re.I)
     # The one named as the dep: fmt's FMT_INSTALL, zlib's ZLIB_INSTALL.
     dep = re.search(r'includes target "([^"]*)" which requires target "([^"]*)"', text)
-    dep = "_".join(dep.groups()).lower().replace("-", "_") if dep else ""
-    options = [o for o in options if (key := re.sub(r"_?(ENABLE|BUILD|INSTALL)(?=_|$)|^(ENABLE|BUILD|INSTALL)_", "", o).strip("_").lower()) and key in dep]
-    return ("\npx: an installed library needs the install rules of what it uses, off in this dependency. Any of:\n"
-            f"  turn them on in cmake/deps.cmake, with its own option: OPTIONS {options[0] if options else '<name>_INSTALL'}=ON\n"
+    options = install_options(p, "_".join(dep.groups()) if dep else "")
+    option = next((o for o, near in options if near), options[0][0] if len(options) == 1 else "<name>_INSTALL=ON")
+    failed = f", and no option of it turned them on (tried {', '.join(tried)})" if tried else ""
+    turn_on = "" if tried else f"  turn them on in cmake/deps.cmake, with its own option: OPTIONS {option}\n"
+    return (f"\npx: an installed library needs the install rules of what it uses, off in this dependency{failed}. Any of:\n"
+            f"{turn_on}"
             "  in a SHARED library, PRIVATE_DEPS: px link <dependency> <library> --private\n"
             "  in an app that shares no library: px_setup_export(NO_PACKAGE)\n"
             "(px docs install)")
+
+
+def missing_packages(run):
+    """The packages find_package(REQUIRED) stopped at."""
+    names = []
+    for block in re.findall(r"CMake Error at .*?(?=Call Stack|\nCMake |\Z)", run.stdout, re.S):
+        block = " ".join(block.split())
+        if "unsuitable version" not in block:
+            names += re.findall(r'Could NOT find ([\w.+-]+)|Could not find a package configuration file provided by "([^"]+)"', block)
+    return list(dict.fromkeys(a or b for a, b in names))
+
+
+def install_options(p, dep):
+    """[(<NAME>=<value>, whether it's named as dep)]: what may turn a
+    dependency's install rules on, by the cache: its INSTALL options that are
+    off, or on with a name that says no (DISABLE_...). Those named as it first."""
+    cache = Path(p.active[1] or p.root / ".build" / p.preset) / "CMakeCache.txt"
+    text = cache.read_text(encoding="utf-8", errors="replace") if cache.is_file() else ""
+    out = []
+    # STRING: one its OPTIONS set.
+    for name, value in re.findall(r"^(\w*INSTALL\w*):(?:BOOL|STRING)=(ON|OFF|TRUE|FALSE|YES|NO|Y|N|1|0)$", text, re.M | re.I):
+        words = set(name.upper().split("_"))
+        negative = bool(words & {"DISABLE", "NO", "NOT", "SKIP", "WITHOUT"})
+        if words & {"CMAKE", "PX", "CPACK"} or (value.upper() in ("ON", "TRUE", "YES", "1", "Y")) != negative:
+            continue
+        key = "_".join(w for w in name.lower().split("_") if w not in ("enable", "build", "install"))
+        near = bool(key) and key in dep.lower().replace("-", "_")
+        out.append((f"{name}={'OFF' if negative else 'ON'}", near))
+    return sorted(out, key=lambda o: not o[1])
 
 
 def die_configure(p, run, what):
@@ -1276,14 +1308,98 @@ def apply_edits(p, edits):
     seed(p.root, p.loader, p.setting)
     print("px: checking that the project configures", flush=True)
     run = try_edits(p, edits)
+    tried = []
+    if run.returncode and with_install_rules(p, edits, run, tried):
+        return True
     if run.returncode:
-        error = configure_error(run) + export_hint(p, run)
+        error = configure_error(run) + export_hint(p, run, tried or None)
         was = quiet_configure(p)
         if was.returncode:
             die_configure(p, was, "the project doesn't configure as it is (above): nothing changed")
         print(error, flush=True)  # before die's, on stderr
         die("the project doesn't configure like that (above); its files are as they were")
     return True
+
+
+# What ends an OPTIONS list in px_import_dependency (framework/utils/importer.cmake).
+IMPORT_KEYWORDS = {"DUPLICATE_OK", "REPOSITORY", "GITHUB", "GITLAB", "BITBUCKET", "CODEBERG", "TAG", "INCLUDE_DIR",
+                   "BUILD_TYPE", "PACKAGE", "OPTIONS", "DEFINES", "COMPILERS", "PATCH", "SUBMODULES", "INSTALL_HEADERS"}
+
+
+def with_option(text, name, option):
+    """deps.cmake with an option (<NAME>=<value>) in the OPTIONS of the import
+    that configures name's repo, its first one."""
+    calls = [c for c in cmake_calls(text) if c[0] == "px_import_dependency" and c[1]]
+    url = next(import_args(c)[1] for c in calls if declares(c) == name)
+    call = next(c for c in calls if declares(c) == name or (url and same_repo(import_args(c)[1], url)))
+    args = call[1]
+    words = [a[0] for a in args]
+    if "OPTIONS" in words:
+        last = words.index("OPTIONS")
+        while last + 1 < len(words) and words[last + 1] not in IMPORT_KEYWORDS:
+            last += 1
+            if words[last].strip('"').split("=")[0] == option.split("=")[0]:
+                return text[:args[last][1]] + option + text[args[last][2]:]
+        return text[:args[last][2]] + " " + option + text[args[last][2]:]
+    row = re.search(r"(\r?\n[ \t]*)TAG([ \t]+)", text[call[2]:call[3]])
+    line = f"{row[1]}OPTIONS{' ' * max(1, len(row[2]) - 4)}" if row else " OPTIONS "
+    # After a comment on the last line.
+    at = args[-1][2]
+    at = re.compile(r"(?:[ \t]*#[^\r\n]*)?").match(text, at).end() if row else at
+    return text[:at] + line + option + text[at:]
+
+
+def with_install_rules(p, edits, run, tried):
+    """When edits fail because an installed library uses a dependency whose
+    install rules are off: finds the option of it that turns them on, by
+    configuring with it, and adds it to deps.cmake once told to (without a
+    terminal, says so). True if the edits are in place; else what it tried is in
+    tried."""
+    deps = p.root / "cmake/deps.cmake"
+    text = edits.get(deps) or (read_text(deps) if deps.is_file() else "")
+
+    def off(run):
+        """The dependency CMake stops at, as deps.cmake declares it."""
+        found = re.search(r'includes target "([^"]+)" which requires target "[^"]+" that is not in any export set',
+                          " ".join(run.stdout.split()))
+        return next((declares(c) for c in cmake_calls(text) if found and c[0] == "px_import_dependency"
+                     and found[1] == "__px_dep_" + (declares(c) or "").replace("::", "_")), None)
+
+    before = {f: f.read_bytes() for f in {*edits, deps, p.root / "cmake/deps.lock"} if f.is_file()}
+    added = {}
+    accepted = False
+    with undone_if_killed():
+        try:
+            while run.returncode:
+                dep = off(run)
+                if not dep or dep in added:
+                    return False
+                print(f"px: an installed library needs {dep}'s install rules, which are off: looking for its option", flush=True)
+                tried.clear()
+                for option, _ in install_options(p, dep)[:6]:
+                    tried.append(option)
+                    new = with_option(text, dep, option)
+                    trial = try_edits(p, {**edits, deps: new})
+                    if not trial.returncode or off(trial) not in (None, dep):
+                        added[dep], text, run = option, new, trial
+                        break
+                else:
+                    return False
+            what = ", ".join(f"OPTIONS {option} to {dep}" for dep, option in added.items())
+            try:
+                accepted = not terminal() or yes(f"It configures with {what}. Add it in cmake/deps.cmake?")
+            except EOFError:
+                pass
+            if not accepted:
+                die("nothing changed. In a SHARED library whose headers don't include it, it isn't needed with "
+                    "PRIVATE_DEPS: px link <dependency> <library> --private")
+            print(f"Added {what} in cmake/deps.cmake")
+            return True
+        finally:
+            if not accepted:
+                for f, was in before.items():
+                    if f.read_bytes() != was:
+                        f.write_bytes(was)
 
 
 def link_edits(dep, changes):
@@ -1589,8 +1705,8 @@ def system_block(spec, info, known, asked, every):
 
 
 def add_system(p, args):
-    if args.include_dir:
-        die("--include-dir is for a repository, not for --system")
+    if args.include_dir or args.keep:
+        die(f"{'--keep' if args.keep else '--include-dir'} is for a repository, not for --system")
     if args.target and len(args.repo) > 1:
         die("--target takes one package")
     for spec in args.repo:
@@ -1682,6 +1798,7 @@ def cmd_add(p, args, rest):
         return
     if args.all:
         die("--all is for --system")
+    guessed = False
     if len(args.repo) > 1:
         die("px add takes one repository at a time")
     keyword, value, url, version = dep_source(args.repo[0])
@@ -1699,14 +1816,37 @@ def cmd_add(p, args, rest):
     tag = dep_tag(url, repo, version, p.setting("PX_DEPS_MIRROR"))
     print(f"px: {value} {tag}: fetching and configuring", flush=True)
 
-    def write(name, include_dir=None):
+    def write(name, include_dir=None, unfinished=False):
         rows = [(keyword, value), ("TAG", tag)] + ([("INCLUDE_DIR", include_dir)] if include_dir else [])
         width = max(len(k) for k, _ in rows)
         block = f"px_import_dependency({name}\n" + "".join(f"  {k:{width}}  {v}\n" for k, v in rows) + ")\n"
+        if unfinished:
+            block = ("# TODO: it doesn't configure yet, `px config` says why"
+                     + (f". {name} is a guess: the name of its CMake target" if guessed else "") + ".\n"
+                     + block[:-2] + f"  # {'OPTIONS':{width}}  <NAME>=<value>\n)\n")
         out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "") + block
         if "\r\n" in text:
             out = out.replace("\r\n", "\n").replace("\n", "\r\n")
         deps.write_bytes(out.encode("utf-8"))
+
+    def restore():
+        for f, was in before.items():
+            if was is None:
+                f.unlink(missing_ok=True)
+            elif f.read_bytes() != was:
+                f.write_bytes(was)
+
+    def keep(name, include_dir, run, what):
+        """After run failed: its block left there to finish by hand, if told so."""
+        print(configure_error(run) + export_hint(p, run), flush=True)  # before die's, on stderr
+        if not (args.keep or (terminal() and yes(f"{what} (above). Leave it in cmake/deps.cmake for you to finish?", False))):
+            die(f"{what} (above); cmake/deps.cmake is as it was"
+                + ("" if terminal() else "; --keep leaves it there, for you to finish"))
+        write(name, include_dir, True)
+        text = read_text(deps)
+        line = next(text.count("\n", 0, c[2]) + 1 for c in cmake_calls(text) if declares(c) == name)
+        print(f"Left {name} {tag} in cmake/deps.cmake:{line}. The project doesn't configure until it does: "
+              f"edit it, then `px config`; or `px remove {name}`")
 
     seed(p.root, p.loader, p.setting)
     probe = p.root / ".build/px_add.txt"
@@ -1719,9 +1859,20 @@ def cmd_add(p, args, rest):
         # of the dep's targets, so a misspelt one would pass.
         run = quiet_configure(p, __PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OUT=probe.as_posix())
         if not probe.is_file():
-            die_configure(p, run, f"can't configure {value}; if it needs CMake options, declare it by hand with OPTIONS "
-                          "(above); cmake/deps.cmake is as it was")
-        rows = [line.split(" ", 1) for line in probe.read_text(encoding="utf-8").splitlines()]
+            die_configure(p, run, f"can't fetch {value}, or the project doesn't configure as it is (above); "
+                          "cmake/deps.cmake is as it was")
+        rows = [line.partition(" ")[::2] for line in probe.read_text(encoding="utf-8").splitlines()]
+        if ("fetched", "") in rows:
+            guesses = [v for k, v in rows if k == "guess"]
+            named_ = args.target if args.target and "::" in args.target else ""
+            guessed = not named_
+            plain = args.target or repo
+            name = named_ or next((g for g in guesses if g.split("::")[1].lower() == plain.lower()), "") \
+                or next(iter(guesses), f"{repo}::{plain}")
+            keep(name, args.include_dir, run, f"{value} is fetched, but doesn't configure"
+                 + ("" if missing_packages(run) else "; it may need CMake options, its OPTIONS"))
+            done = True
+            return
         found = [v for k, v in rows if k == "target"]
         include_dir = args.include_dir
         if found:
@@ -1734,18 +1885,21 @@ def cmd_add(p, args, rest):
         run = quiet_configure(p)
         if run.returncode:
             hint = "; INCLUDE_DIR is --include-dir <dir>" if "infer INCLUDE_DIR" in " ".join(run.stdout.split()) else ""
-            die_configure(p, run, f"can't import {name}{hint} (above); cmake/deps.cmake is as it was")
+            # Not the dep's fault if the project didn't configure before it either.
+            restore()
+            was = quiet_configure(p)
+            if was.returncode:
+                die_configure(p, was, "the project doesn't configure as it is (above): nothing changed")
+            keep(name, include_dir, run, f"can't import {name}{hint}")
+            done = True
+            return
         done = True
     except EOFError:
         die("no answer; cmake/deps.cmake is as it was")
     finally:
         probe.unlink(missing_ok=True)
         if not done:
-            for f, was in before.items():
-                if was is None:
-                    f.unlink(missing_ok=True)
-                elif f.read_bytes() != was:
-                    f.write_bytes(was)
+            restore()
     others = [t for t in found if t != name]
     if others and not args.target and name.lower().replace("-", "_") == f"{repo}::{repo}".lower().replace("-", "_"):
         print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
@@ -2351,6 +2505,8 @@ def parser():
                    help="with --system: choose among all the package defines, internal ones too (Qt6::GuiPrivate)")
     s.add_argument("--target", help="which of its libraries (SDL3::SDL3), when it has several")
     s.add_argument("--include-dir", metavar="DIR", help="its include dir in the repo, when px can't tell")
+    s.add_argument("--keep", action="store_true",
+                   help="fetched, but it doesn't configure: leave it in cmake/deps.cmake to finish by hand, without asking")
     for name, what in (("link", "choose which targets use a dependency, or a library of the project"),
                        ("unlink", "choose which targets stop using it")):
         s = add(name, cmd_link, f"{what}: px {name} [<dependency> [<targets>]]", [preset])

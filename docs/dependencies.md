@@ -57,8 +57,22 @@ name. Without a terminal, as in CI, it doesn't ask: it fails and lists the names
   `@<version>`.
 - A library without CMake is added for its headers, from `include/` or the root.
   `--include-dir` changes the directory.
-- For `OPTIONS` or other keywords, edit the block afterwards. If the library can't be
-  configured without them, write the block by hand.
+- For `OPTIONS` or other keywords, edit the block afterwards.
+
+Some libraries are fetched, but don't configure as they are: a package they need isn't
+installed, or they need an option. px says why and asks whether to leave the block in
+`cmake/deps.cmake` anyway, for you to finish. `--keep` leaves it without asking:
+
+```cmake
+# TODO: it doesn't configure yet, `px config` says why. curl::curl is a guess: the name of its CMake target.
+px_import_dependency(curl::curl
+  GITHUB  curl/curl
+  TAG     curl-8_11_0
+  # OPTIONS  <NAME>=<value>
+)
+```
+
+The project doesn't configure until you finish that block or remove it with `px remove`.
 
 After adding it, `px add` asks which targets use the library, as `px link` does. Press
 Enter with nothing marked to leave that for later.
@@ -96,6 +110,10 @@ px link util app                # one of your own libraries
   ([Linking](targets.md#linking)). With arguments, it is `DEPS` without `--private`.
 - `tests` is the `px_make_tests()` of `tests/`: its one-file tests share their `DEPS`.
 - They check that the project still configures. If it doesn't, the files stay as they were.
+- An installed library needs the install rules of what is in its `DEPS`, and many libraries
+  turn them off inside another project. `px link` finds the library's option for it
+  (`FMT_INSTALL=ON`) and asks before adding it to its `OPTIONS`. Without a terminal, it
+  adds it and says so.
 - They don't edit a target made inside an `if()`, a loop or a function. They tell you
   which line to change.
 - When nobody uses the dependency any more, the menus offer to remove it from

@@ -205,6 +205,9 @@ function(px_import_dependency qualified)
   if(ARG_OPTIONS AND NOT EXISTS "${src}/CMakeLists.txt")
     px_log_warning("px_import_dependency(${qualified}): no CMakeLists.txt, OPTIONS are ignored (use DEFINES for macros)")
   endif()
+  if(qualified STREQUAL "px_add::px_add")
+    __px_probe_fetched("${src}" "$ENV{__PX_PROBE_OUT}")
+  endif()
   __px_build_dep(${qualified} ${fetch_id} "${src}" "${build_type}")
   if(NOT configured AND ARG_OPTIONS AND EXISTS "${src}/CMakeLists.txt")
     __px_check_options(${qualified} ${fetch_id} "${src}" "${ARG_TAG}" ${ARG_OPTIONS})
@@ -1632,6 +1635,23 @@ function(__px_probe_package index spec)
     unset(${package}_DIR CACHE)
   endif()
   set_property(GLOBAL PROPERTY __px_probe_${index} "${lines}")
+endfunction()
+
+
+# For a dep that then doesn't configure: that it is fetched, and the names its
+# files give (px add --keep). __px_probe_dep writes over it.
+function(__px_probe_fetched src out)
+  set(lines "fetched\n")
+  file(GLOB files "${src}/CMakeLists.txt" "${src}/src/CMakeLists.txt" "${src}/lib/CMakeLists.txt")
+  foreach(file IN LISTS files)
+    file(STRINGS "${file}" found REGEX "::[A-Za-z0-9_.+-]+[ \t]+ALIAS[ \t]")
+    foreach(line IN LISTS found)
+      if(line MATCHES "[( \t\"]([A-Za-z0-9_.+-]+::[A-Za-z0-9_.+-]+)[ \t]+ALIAS")
+        string(APPEND lines "guess ${CMAKE_MATCH_1}\n")
+      endif()
+    endforeach()
+  endforeach()
+  file(WRITE "${out}" "${lines}")
 endfunction()
 
 

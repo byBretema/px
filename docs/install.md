@@ -119,7 +119,8 @@ Many libraries turn them off when they are built inside another project. To fix 
 do one of these:
 
 - Turn the rules on with the dependency's own switch, for example
-  `OPTIONS FMT_INSTALL=ON`.
+  `OPTIONS FMT_INSTALL=ON`. `px link` finds it and adds it for you, when it is what
+  puts the dependency in `DEPS`.
 - Move the dependency to `PRIVATE_DEPS` of a SHARED library, so consumers don't
   need it.
 

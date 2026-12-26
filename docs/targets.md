@@ -315,6 +315,19 @@ It isn't part of a normal build. The template's CI runs it. It fails on:
   linked. List the library and include `"myproj/util/detail.hpp"`. In tests, share
   files through `tests/common/`.
 
+It also says, without failing, when a dependency of a shared or static library is in the
+wrong list:
+
+- In `DEPS`, but no public header includes it. If only the `.cpp` files use it,
+  `px link fmt util --private` moves it to `PRIVATE_DEPS`. Users of your library then
+  don't need it.
+- In `PRIVATE_DEPS`, but a public header includes it. That header doesn't compile for
+  users of your library: `px link fmt util` moves it to `DEPS`.
+
+When px can't be sure, the line starts with `maybe:` and gives the reason: a header
+includes a macro, imports a module, or includes the library inside an `#if`. It is said
+once, not at every run, so you can ignore it if it's fine.
+
 A `../` that stays inside the target is fine, and so is a commented-out include. One
 under `#if 0` still counts.
 
