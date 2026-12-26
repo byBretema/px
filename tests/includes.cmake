@@ -139,4 +139,30 @@ verify()
 if(NOT rc OR NOT out MATCHES "px: both: both.hpp includes myproj/part/part.hpp, of myproj::part, which is in PRIVATE_DEPS:[^\n]*px link myproj::part both\n")
   message(FATAL_ERROR "both's PRIVATE_DEPS expected:\n${out}")
 endif()
+# The reasons not every compiler or system gives: the script alone, with the list
+# of DEPS px would write (cxx_modules_verify_headers has a real module). Said once.
+function(expect_maybe what header text dir reason)
+  set(dir_ "${WORK}/alone/${what}")
+  file(WRITE "${dir_}/${header}" "${text}")
+  file(WRITE "${dir_}.files" "${dir_}/${header}\n")
+  file(WRITE "${dir_}.deps" "name|${what}\nheader|${dir_}/${header}\npublic|dep::dep|${dir}\n")
+  foreach(again 1 2)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -D "FILES=${dir_}.files" -D "DIR=${dir_}" -D PROJECT=myproj
+        -D "DEPS=${dir_}.deps" -D "STAMP=${dir_}.stamp" -P "${PX_DIR}/utils/check_includes.cmake"
+      OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+    set(expected "^$")
+    if(again EQUAL 1)
+      set(expected "^px: maybe: ${what}: none of its headers seems to include dep::dep, which is in DEPS, but ${reason}[.] [^\n]*px link dep::dep ${what} --private\n$")
+    endif()
+    if(rc OR NOT out MATCHES "${expected}" OR NOT EXISTS "${dir_}.stamp")
+      message(FATAL_ERROR "${what}, time ${again}: exit ${rc}, expected ${expected}:\n${out}")
+    endif()
+  endforeach()
+endfunction()
+expect_maybe(imports imports.cppm "export module imports;\nimport other;\n" "${WORK}/none"
+  "imports.cppm imports modules, which px doesn't follow")
+expect_maybe(reexports reexports.cppm "export module reexports;\nexport import other;\n" "${WORK}/none"
+  "reexports.cppm imports modules, which px doesn't follow")
+expect_maybe(framework framework.hpp "#pragma once\n" "/opt/qt/lib/QtCore.framework|/opt/qt/lib/QtCore.framework/Headers"
+  "it is a macOS framework, whose headers px doesn't look for")
 message(STATUS "../ includes leaving their target: caught")

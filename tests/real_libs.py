@@ -104,6 +104,9 @@ def check(name, jobs):
     failed = px("add", *source.split(), *([] if system or name == "stb" else ["--target", target]),
                 *(["--keep"] if options else []), cwd=own, may_fail=system)
     if failed:
+        text = log.read_text(encoding="utf-8", errors="replace")
+        if "CMake finds no package" not in text:
+            raise Failed("\n".join(["px add --system failed", *text.splitlines()[-25:]]))
         return "skipped, not installed"
     if options:
         text = deps.read_text(encoding="utf-8")
@@ -147,6 +150,7 @@ target_link_libraries(use PRIVATE own::wrap)
 
 
 def main():
+    sys.stdout.reconfigure(errors="replace")  # a log's characters, in Windows' code page
     parser = argparse.ArgumentParser(description="Real libraries through px: add, install, use from plain CMake.")
     parser.add_argument("names", nargs="*", metavar="<name>[@<version>]", help=f"default all: {', '.join(LIBS)}")
     parser.add_argument("-j", type=int, default=2, help="libraries at once (default 2)")

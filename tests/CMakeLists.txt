@@ -838,6 +838,15 @@ else()
   add_test(NAME cxx_modules_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${cxx_bin}")
   add_test(NAME cxx_modules_run
     COMMAND ${CMAKE_COMMAND} -D "EXE_FILE=${cxx_bin}/exe/app" -P "${CMAKE_CURRENT_SOURCE_DIR}/run_exe.cmake")
+  # shapes imports mathm, of its DEPS: px can't tell whether it is used.
+  # Said once: a run of the suite before this one had it said.
+  set(cxx_stamp "${cxx_bin}/projects/shapes/px_verify/myproj_shapes.stamp")
+  add_test(NAME cxx_modules_verify_headers_unsaid COMMAND ${CMAKE_COMMAND} -E rm -f "${cxx_stamp}" "${cxx_stamp}.maybe")
+  set_tests_properties(cxx_modules_verify_headers_unsaid PROPERTIES FIXTURES_REQUIRED cxx_modules FIXTURES_SETUP cxx_modules_unsaid)
+  add_test(NAME cxx_modules_verify_headers COMMAND ${CMAKE_COMMAND} --build "${cxx_bin}" --target verify_headers)
+  set_tests_properties(cxx_modules_verify_headers PROPERTIES FIXTURES_REQUIRED "cxx_modules;cxx_modules_unsaid" PASS_REGULAR_EXPRESSION
+    "px: maybe: shapes: none of its headers seems to include [a-z_]+::mathm, which is in DEPS, but shapes[.]cppm imports modules"
+    FAIL_REGULAR_EXPRESSION "error:;error C;FAILED:")
   add_test(NAME cxx_modules_install COMMAND ${CMAKE_COMMAND} --install "${cxx_bin}")
   set_tests_properties(cxx_modules_test PROPERTIES FIXTURES_REQUIRED cxx_modules
     PASS_REGULAR_EXPRESSION "100% tests passed")
