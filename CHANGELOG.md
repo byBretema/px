@@ -13,7 +13,8 @@ Added:
 - `px add` of a library that is fetched but doesn't configure asks whether to
   leave its block in `cmake/deps.cmake` to finish by hand. `--keep` doesn't ask.
 - `px build verify_headers` says, without failing, which `DEPS` of a library no
-  public header includes (`PRIVATE_DEPS`?), and which `PRIVATE_DEPS` one does.
+  public header includes (`PRIVATE_DEPS`?), and which `PRIVATE_DEPS` one does;
+  with `maybe:` and the reason when it can't be sure.
 
 Changed:
 - `px add` and `px link` name the packages a dependency needs that aren't

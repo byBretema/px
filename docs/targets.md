@@ -324,6 +324,10 @@ wrong list:
 - In `PRIVATE_DEPS`, but a public header includes it. That header doesn't compile for
   users of your library: `px link fmt util` moves it to `DEPS`.
 
+When px can't be sure, the line starts with `maybe:` and gives the reason: a header
+includes a macro, imports a module, or includes the library inside an `#if`. It is said
+once, not at every run, so you can ignore it if it's fine.
+
 A `../` that stays inside the target is fine, and so is a commented-out include. One
 under `#if 0` still counts.
 
