@@ -4,6 +4,31 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.8
+
+Added:
+- Configure and `px add --system` say when an installed package is there for
+  other build types only (Conan's, installed for Release and used in Debug),
+  which until now was just a missing header or symbol in the build.
+
+Changed:
+- `px add --system OpenSSL` with Conan's packages asks for one of `OpenSSL::SSL`
+  and `OpenSSL::Crypto`, as with the system's, instead of adding
+  `openssl::openssl`, which only Conan has. By name, `OpenSSL::openssl`, it is still added.
+- The Conan 2 steps in `docs/dependencies.md` are complete: the `conanfile.txt`,
+  one install per build type, the generator (it failed with Visual Studio's
+  compiler), and Conan's own presets, which stopped every
+  preset from loading once `.build` was deleted.
+
+Fixed:
+- `px add` and `px update` missed the releases tagged `<repo>-<version>` when
+  the repository's name has a hyphen (yaml-cpp: 0.8.0 instead of 0.9.0).
+- `px add --target` didn't know an alias written with variables
+  (`${PROJECT_NAME}::${LIB_NAME}`: `CURL::libcurl`), and `--keep` guessed another
+  name for it.
+- `px add --system` offered Conan's internal targets instead of the library, for
+  a package whose library has no `::` and isn't named as the package.
+
 ## 0.13.7
 
 Added:

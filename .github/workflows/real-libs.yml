@@ -1,0 +1,73 @@
+name: Real libraries
+
+# By hand only (`gh workflow run real-libs.yml --ref <branch> -f names="fmt curl"`):
+# tests/real_libs.py, popular libraries added, installed and used from plain CMake.
+# Their latest releases, so it can fail with no change here: it never blocks CI or a release.
+on:
+  workflow_dispatch:
+    inputs:
+      names:
+        description: "Libraries, <name>[@<version>], separated by spaces (empty: all)"
+        required: false
+        default: ""
+
+jobs:
+  real:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # With the system libraries it tries too; those not found are skipped
+      # (Qt on macOS; on Windows, those its image doesn't have).
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libssl-dev libboost-filesystem-dev libglfw3-dev qt6-base-dev
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ninja boost glfw openssl@3
+          # Not linked into Homebrew's prefix: CMake doesn't find it there.
+          echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+      # The compiler: px finds Visual Studio's by itself, but the plain CMake
+      # project that uses the package needs its environment.
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and [Environment]::GetEnvironmentVariable($matches[1]) -ne $matches[2]) {
+              "$($matches[1])=$($matches[2])" >> $env:GITHUB_ENV
+            }
+          }
+          "CC=cl" >> $env:GITHUB_ENV
+          "CXX=cl" >> $env:GITHUB_ENV
+
+      # NAMES in the environment, not in the script: it is typed by hand.
+      - name: Test
+        shell: bash
+        env:
+          NAMES: ${{ inputs.names }}
+        run: |
+          read -ra names <<< "$NAMES"
+          python tests/real_libs.py "${names[@]}"
+
+      - name: Logs
+        if: ${{ !success() }}  # a timeout too
+        uses: actions/upload-artifact@v7
+        with:
+          name: real-libs-${{ matrix.os }}
+          path: .build/real/*/log.txt
+          include-hidden-files: true

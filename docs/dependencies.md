@@ -432,8 +432,51 @@ everyone uses it, or in your [personal presets](configuration.md#personal-preset
 
 Then run `px build --preset ana-vcpkg`, and `px_find_dependency()` finds their packages.
 
-For Conan 2, run `conan install . --output-folder=.build/conan --build=missing` first.
-The toolchain file is `${sourceDir}/.build/conan/conan_toolchain.cmake`.
+#### Conan 2
+
+1. List the packages in `conanfile.txt`, in the project's root, with these two generators:
+
+   ```ini
+   [requires]
+   fmt/[>=11]
+   openssl/[>=3]
+
+   [generators]
+   CMakeDeps
+   CMakeToolchain
+   ```
+
+2. Install them, once per build type you use. The first time on a machine, run
+   `conan profile detect` before:
+
+   ```sh
+   conan install . --output-folder=.build/conan --build=missing -s build_type=Debug -c tools.cmake.cmaketoolchain:generator=Ninja -c tools.cmake.cmaketoolchain:user_presets=
+   conan install . --output-folder=.build/conan --build=missing -s build_type=Release -c tools.cmake.cmaketoolchain:generator=Ninja -c tools.cmake.cmaketoolchain:user_presets=
+   ```
+
+3. In the preset, set `"toolchainFile": "${sourceDir}/.build/conan/conan_toolchain.cmake"`.
+   One based on `debug` and another on `release` can use the same file.
+4. With that preset active (`px build --preset ana-conan`), add and link them:
+
+   ```sh
+   px add --system fmt
+   px add --system OpenSSL::SSL
+   px link OpenSSL::SSL app
+   ```
+
+- `conan install` prints each package's `find_package` name, which `px add --system` takes.
+  Of the targets it prints, `openssl::openssl` is all of OpenSSL, and only Conan has it.
+  Prefer `OpenSSL::SSL`, which works with any OpenSSL.
+- `conan install` uses Release unless you say otherwise. When a package isn't installed for
+  the build type you configure, px says so in a `px: maybe:` line. Without that install, the
+  build doesn't find its headers, or finds another copy's and fails to link.
+- `generator=Ninja` is what px's presets use. Without it, with Visual Studio's compiler,
+  Conan's toolchain file is for another generator and the configure fails.
+- `user_presets=` keeps Conan from adding its own presets to `CMakeUserPresets.json`. They
+  point at `.build/conan`, so without that directory no preset would load.
+- `px clean` deletes `.build/conan` too: run `conan install` again after it.
+- A project that uses your installed library needs the packages in its headers too, from
+  its own `conan install`.
 
 Get each library from one place: with `px_import_dependency`, or from the package
 manager.

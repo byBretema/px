@@ -754,10 +754,11 @@ def tag_version(tag, repo):
     """The release a tag names, as numbers: v1.2.3, 1.2, release-1.2.3,
     <repo>-1_2_3, 2025-08-12. None for others: a pre-release (-rc1, beta), a
     variant (-docking), nightly, one number alone (v3: some repos move it)."""
-    m = re.fullmatch(r"(?:([a-z][a-z+]*?\d*)[-_./]?)??v?(\d+(?:[._-]\d+)+)", tag.lower())
-    if not m or m[1] not in (None, "v", "release", "version", "ver", "rel", "r", repo.lower()):
+    prefix = "|".join(["v", "release", "version", "ver", "rel", "r", re.escape(repo.lower())])
+    m = re.fullmatch(rf"(?:(?:{prefix})[-_./]?)??v?(\d+(?:[._-]\d+)+)", tag.lower())
+    if not m:
         return None
-    return tuple(int(n) for n in re.findall(r"\d+", m[2]))
+    return tuple(int(n) for n in re.findall(r"\d+", m[1]))
 
 
 class Unreadable(Exception):
@@ -1664,7 +1665,13 @@ def system_block(spec, info, known, asked, every):
     # and those with nothing in them here only by name.
     targets = info.get("target", [])
     own = [t for t in targets if package.lower() in t.lower().split("::")]
+    if not own:
+        inner = info.get("inner", [])
+        others = {t.rpartition("::")[0] for t in inner} - {""}  # with what those link in turn
+        targets = [t for t in targets if t not in inner and t.rpartition("::")[0] not in others] or targets
     named_ = [t for t in own or targets if "::" in t] or own or targets
+    # Conan's openssl::openssl, all of OpenSSL, isn't in others' OpenSSL: by name.
+    named_ = [t for t in named_ if t.split("::")[0] == package] or named_
     named_ = [t for t in named_ if t not in info.get("empty", [])] or named_
     if not named_:
         if target:
@@ -1774,6 +1781,10 @@ def add_system(p, args):
         others = [t for t in more.get(name, []) if t != name]
         if others:
             print(f"  its other libraries: {', '.join(others)}")
+    # The build won't configure again, so they'd go unseen.
+    for line in run.stdout.splitlines():
+        if "px: maybe: " in line and any(f"px: maybe: {name} " in line for name in names):
+            print(line)
     print("Not fetched: everyone who builds the project needs it installed, your CI too")
     offer_links(p, names)
 
@@ -1867,7 +1878,8 @@ def cmd_add(p, args, rest):
             named_ = args.target if args.target and "::" in args.target else ""
             guessed = not named_
             plain = args.target or repo
-            name = named_ or next((g for g in guesses if g.split("::")[1].lower() == plain.lower()), "") \
+            name = named_ or next((g for n in (plain, f"lib{plain}") for g in guesses
+                                    if g.split("::")[1].lower() == n.lower()), "") \
                 or next(iter(guesses), f"{repo}::{plain}")
             keep(name, args.include_dir, run, f"{value} is fetched, but doesn't configure"
                  + ("" if missing_packages(run) else "; it may need CMake options, its OPTIONS"))

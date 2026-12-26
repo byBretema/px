@@ -56,6 +56,15 @@ just test_real fmt@11.0.2                  # a version, instead of the latest re
 ```
 
 Without `just`: `python3 tests/real_libs.py`. It needs the network, and CI doesn't run it.
+To run it on Linux, Windows and macOS, start its workflow (GitHub only knows it once it
+is on `main`):
+
+```sh
+gh workflow run real-libs.yml --ref <branch>                       # all
+gh workflow run real-libs.yml --ref <branch> -f names="fmt curl"   # some
+```
+
+If a system fails, the others go on, and its logs are in the run's artifacts.
 
 For each library it does what a user does:
 
@@ -142,6 +151,7 @@ project with Release dependencies.
 | `ci.yml` | Windows, with MSVC and clang-cl | `main` and release tags |
 | `macos.yml` | The suite on macOS | `main` and release tags |
 | `release.yml` | `just publish_tag`, then CI on the new tag | By hand |
+| `real-libs.yml` | [Real libraries](#real-libraries) on Linux, Windows and macOS | By hand |
 | `windows-user.yml` | A Windows user folder with accents | By hand |
 
 - Changes only to `.md` files or `.claude/` don't start CI.
