@@ -481,7 +481,12 @@ function(__px_make_target target kind)
     target_sources(${target} ${module_scope} FILE_SET CXX_MODULES BASE_DIRS "${dir}" FILES ${modules})
     set_property(TARGET ${target} PROPERTY CXX_SCAN_FOR_MODULES ON)
   endif()
-  __px_verify_includes(${target} ${sources} ${headers} ${modules})
+  set(verify_deps "")
+  if(kind MATCHES "^(SHARED|STATIC)$" AND NOT DEFINED ARG___SOURCES)
+    string(REGEX REPLACE "^${PROJECT_NAME}_" "" short "${target}")
+    __px_verify_deps(verify_deps ${target} ${short} "${headers};${modules}" "${ARG_DEPS}" "${ARG_PRIVATE_DEPS}")
+  endif()
+  __px_verify_includes(${target} "${verify_deps}" ${sources} ${headers} ${modules})
   # Every target px made (tests too), for __px_cxx_modules.
   set_property(GLOBAL APPEND PROPERTY __px_made_${PROJECT_NAME} ${target})
   # The dir's one target, for px_runtime_files(GENERATED).
@@ -836,6 +841,10 @@ function(__px_lib_headers target name kind)
     __px_is_dep(is_dep)
     if(NOT is_dep)
       add_dependencies(verify_headers ${target}_verify_headers)
+      # What it says of a missing include (PRIVATE_DEPS), before the compiler.
+      if(TARGET ${target}_verify_includes)
+        add_dependencies(${target}_verify_headers ${target}_verify_includes)
+      endif()
     endif()
   endif()
 endfunction()
@@ -853,10 +862,45 @@ function(__px_write_include file path)
 endfunction()
 
 
+# For verify_headers, a lib's public headers and its deps' include dirs
+# (check_includes.cmake: which belong in DEPS, which in PRIVATE_DEPS), one a
+# line. `out`: that file, written at generate, when the dirs are known.
+function(__px_verify_deps out target name headers public private)
+  set(${out} "" PARENT_SCOPE)
+  if(NOT headers MATCHES "[^;]" OR NOT (public OR private))
+    return()
+  endif()
+  set(lines "name|${name}\n")
+  foreach(header IN LISTS headers)
+    if(header)
+      string(APPEND lines "header|${header}\n")
+    endif()
+  endforeach()
+  foreach(kind public private)
+    foreach(dep IN LISTS ${kind})
+      # Not an OS' or a genex: not the same everywhere.
+      if(NOT dep MATCHES "^[A-Za-z0-9_.+-]+(::[A-Za-z0-9_.+-]+)?$")
+        continue()
+      endif()
+      __px_dep_wrapper(link ${dep})
+      if(NOT TARGET ${link})
+        set(link ${dep})
+      endif()
+      string(APPEND lines "$<$<TARGET_EXISTS:${link}>:${kind}|${dep}|"
+        "$<JOIN:$<TARGET_PROPERTY:${link},INTERFACE_INCLUDE_DIRECTORIES>,|>>\n")
+    endforeach()
+  endforeach()
+  set(file "${CMAKE_CURRENT_BINARY_DIR}/px_verify/${target}.$<CONFIG>.deps")
+  file(GENERATE OUTPUT "${file}" CONTENT "${lines}")
+  set(${out} "${file}" PARENT_SCOPE)
+endfunction()
+
+
 # verify_headers, for every kind of target: no ../ include out of its dir
 # (utils/check_includes.cmake). Only the globbed files: another target's .cpp
 # added with target_sources isn't its own.
-function(__px_verify_includes target)
+# deps: __px_verify_deps' file, or empty.
+function(__px_verify_includes target deps)
   __px_is_dep(is_dep)
   if(is_dep OR NOT ARGN)
     return()
@@ -868,9 +912,9 @@ function(__px_verify_includes target)
   file(CONFIGURE OUTPUT "${list}" CONTENT "${files}\n" @ONLY)
   set(script "${__px_base_dir}/utils/check_includes.cmake")
   add_custom_command(OUTPUT "${stamp}"
-    COMMAND ${CMAKE_COMMAND} -D "FILES=${list}" -D "DIR=${dir}" -D "PROJECT=${PROJECT_NAME}"
+    COMMAND ${CMAKE_COMMAND} -D "FILES=${list}" -D "DIR=${dir}" -D "PROJECT=${PROJECT_NAME}" -D "DEPS=${deps}"
       -D "STAMP=${stamp}" -P "${script}"
-    DEPENDS ${ARGN} "${list}" "${script}" COMMENT "Checking the includes of ${target}" VERBATIM)
+    DEPENDS ${ARGN} "${list}" ${deps} "${script}" COMMENT "Checking the includes of ${target}" VERBATIM)
   add_custom_target(${target}_verify_includes DEPENDS "${stamp}")
   add_dependencies(verify_headers ${target}_verify_includes)
 endfunction()

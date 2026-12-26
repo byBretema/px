@@ -26,14 +26,15 @@ BIN = OUT / "venv" / ("Scripts" if os.name == "nt" else "bin")
 PX = BIN / ("px.exe" if os.name == "nt" else "px")  # this checkout's, not the installed one
 
 # name: (what px add takes, target in DEPS, include, an int expression that is 0,
-#        OPTIONS). --system ones are skipped when they aren't installed.
+#        the OPTIONS it doesn't configure without: px link finds the install ones).
+# --system ones are skipped when they aren't installed.
 LIBS = {
-    "fmt": ("fmtlib/fmt", "fmt::fmt", "fmt/format.h", 'fmt::format("{}", 42) != "42"', "FMT_INSTALL=ON"),
-    "spdlog": ("gabime/spdlog", "spdlog::spdlog", "spdlog/spdlog.h", "SPDLOG_VER_MAJOR < 1", "SPDLOG_INSTALL=ON"),
+    "fmt": ("fmtlib/fmt", "fmt::fmt", "fmt/format.h", 'fmt::format("{}", 42) != "42"', ""),
+    "spdlog": ("gabime/spdlog", "spdlog::spdlog", "spdlog/spdlog.h", "SPDLOG_VER_MAJOR < 1", ""),
     "json": ("nlohmann/json", "nlohmann_json::nlohmann_json", "nlohmann/json.hpp",
              'nlohmann::json::parse("[1,2]").size() != 2', ""),
     "eigen": ("gl:libeigen/eigen", "Eigen3::Eigen", "Eigen/Dense", "Eigen::Vector3d(1, 2, 2).norm() != 3", ""),
-    "glm": ("g-truc/glm", "glm::glm", "glm/glm.hpp", "glm::dot(glm::vec2(1, 2), glm::vec2(2, 1)) != 4.0f", "GLM_BUILD_INSTALL=ON"),
+    "glm": ("g-truc/glm", "glm::glm", "glm/glm.hpp", "glm::dot(glm::vec2(1, 2), glm::vec2(2, 1)) != 4.0f", ""),
     "zlib": ("madler/zlib", "ZLIB::ZLIB", "zlib.h", "zlibVersion()[0] != ZLIB_VERSION[0]", ""),
     "libpng": ("pnggroup/libpng", "libpng::png_shared", "png.h",
                "png_access_version_number() != PNG_LIBPNG_VER", ""),
@@ -41,17 +42,16 @@ LIBS = {
              "curl_version_info(CURLVERSION_NOW)->version_num != LIBCURL_VERSION_NUM",
              "CURL_USE_LIBPSL=OFF CURL_USE_LIBSSH2=OFF"),
     "mbedtls": ("Mbed-TLS/mbedtls@v3.6.2", "MbedTLS::mbedtls", "mbedtls/ssl.h",
-                "[] { mbedtls_ssl_config c; mbedtls_ssl_config_init(&c); mbedtls_ssl_config_free(&c); return 0; }()",
-                "DISABLE_PACKAGE_CONFIG_AND_INSTALL=OFF"),
+                "[] { mbedtls_ssl_config c; mbedtls_ssl_config_init(&c); mbedtls_ssl_config_free(&c); return 0; }()", ""),
     "abseil": ("abseil/abseil-cpp", "absl::strings", "absl/strings/str_cat.h",
-               'absl::StrCat("a", 1) != "a1"', "ABSL_ENABLE_INSTALL=ON"),
+               'absl::StrCat("a", 1) != "a1"', ""),
     "yaml-cpp": ("jbeder/yaml-cpp", "yaml-cpp::yaml-cpp", "yaml-cpp/yaml.h",
-                 'YAML::Load("[1, 2]").size() != 2', "YAML_CPP_INSTALL=ON"),
+                 'YAML::Load("[1, 2]").size() != 2', ""),
     "pugixml": ("zeux/pugixml", "pugixml::pugixml", "pugixml.hpp",
                 '!pugi::xml_document().load_string("<a/>")', ""),
     "sdl": ("libsdl-org/SDL", "SDL3::SDL3", "SDL3/SDL.h", "SDL_GetVersion() != SDL_VERSION",
-            "SDL_X11=OFF SDL_WAYLAND=OFF SDL_UNIX_CONSOLE_BUILD=ON SDL_INSTALL=ON"),
-    "cli11": ("CLIUtils/CLI11", "CLI11::CLI11", "CLI/CLI.hpp", 'CLI::App("a").get_description() != "a"', "CLI11_INSTALL=ON"),
+            "SDL_X11=OFF SDL_WAYLAND=OFF SDL_UNIX_CONSOLE_BUILD=ON"),
+    "cli11": ("CLIUtils/CLI11", "CLI11::CLI11", "CLI/CLI.hpp", 'CLI::App("a").get_description() != "a"', ""),
     "stb": ("nothings/stb@master", "stb::stb", "stb_easy_font.h", "stb_easy_font_height(const_cast<char*>(\"\")) != 0", ""),
     "openssl-system": ("--system OpenSSL::SSL", "OpenSSL::SSL", "openssl/ssl.h",
                        "OPENSSL_VERSION_MAJOR < 1", ""),
@@ -101,21 +101,17 @@ def check(name, jobs):
     own = work / "own"
     px("new", "--lib", "wrap", cwd=own)
     deps = own / "cmake/deps.cmake"
-    failed = px("add", *source.split(), *([] if system or name == "stb" else ["--target", target]), cwd=own,
-                may_fail=system or options)
-    if failed and system:
-        return "skipped, not installed"
+    failed = px("add", *source.split(), *([] if system or name == "stb" else ["--target", target]),
+                *(["--keep"] if options else []), cwd=own, may_fail=system)
     if failed:
-        # It doesn't configure without its OPTIONS: by hand, as px add says.
-        found = re.search(r"^px: \S+ (\S+): fetching", log.read_text(encoding="utf-8"), re.M)
-        if not found or source.startswith("gl:"):
-            raise Failed(f"px add failed: {log}")
-        with deps.open("a", encoding="utf-8") as text:
-            text.write(f"\npx_import_dependency({target}\n  GITHUB  {source.partition('@')[0]}\n  TAG     {found[1]}\n)\n")
+        return "skipped, not installed"
     if options:
         text = deps.read_text(encoding="utf-8")
-        end = text.rindex(")")
-        deps.write_text(f"{text[:end]}  OPTIONS {options}\n)\n", encoding="utf-8")
+        text, kept = re.subn(r"# OPTIONS( +)<NAME>=<value>", lambda m: f"OPTIONS{m[1]}{options}", text)
+        if not kept:  # it configures here without them
+            end = text.rindex(")")
+            text = f"{text[:end]}  OPTIONS {options}\n)\n"
+        deps.write_text(text, encoding="utf-8")
     px("link", target, "wrap", cwd=own)
     (own / "projects/wrap/wrap.hpp").write_text(
         f"#pragma once\n#include <own/wrap/export.hpp>\n#include <{include}>\nOWN_WRAP_API int wrap();\n",
@@ -146,8 +142,7 @@ target_link_libraries(use PRIVATE own::wrap)
     run("cmake", "--build", use / "build", cwd=use)
     run(use / "build" / ("use.exe" if os.name == "nt" else "use"), cwd=use)
     text = log.read_text(encoding="utf-8", errors="replace")
-    return next((line.partition(" to cmake")[0] for line in text.splitlines() if line.startswith("Added ")),
-                "declared by hand, with its OPTIONS") + \
+    return next((re.split(" (?:to|in) cmake", line)[0] for line in text.splitlines() if line.startswith(("Added ", "Left "))), "") + \
         (" (with warnings: see the log)" if "CMake Warning" in text else "")
 
 

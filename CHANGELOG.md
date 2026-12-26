@@ -4,6 +4,21 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.13.7
+
+Added:
+- `px link` finds the option that turns on a dependency's install rules when an
+  installed library needs them, by configuring with it, and asks before adding
+  it to its `OPTIONS` (without a terminal, adds it and says so).
+- `px add` of a library that is fetched but doesn't configure asks whether to
+  leave its block in `cmake/deps.cmake` to finish by hand. `--keep` doesn't ask.
+- `px build verify_headers` says, without failing, which `DEPS` of a library no
+  public header includes (`PRIVATE_DEPS`?), and which `PRIVATE_DEPS` one does.
+
+Changed:
+- `px add` and `px link` name the packages a dependency needs that aren't
+  installed.
+
 ## 0.13.6
 
 Added:
