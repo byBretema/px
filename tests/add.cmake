@@ -543,7 +543,8 @@ biga(0 "tests: one::one removed" unlink one tests)
 # A project that no longer configures: the files are put back.
 file(READ "${src}/cmake/biga/deps.cmake" deps)
 file(APPEND "${src}/cmake/biga/deps.cmake" "biga_find_dependency(Nope::nope OPTIONAL)\n")
-biga(1 "Nope::nope.*as they were" link nope util)
+biga(0 "util: DEPS Nope::nope" link nope util) # left out where it isn't there
+biga(0 "" unlink nope util)
 expect_list(targets/util/CMakeLists.txt "biga_make_lib(util SHARED)\n")
 file(WRITE "${src}/cmake/biga/deps.cmake" "${deps}")
 

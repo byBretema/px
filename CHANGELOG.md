@@ -50,6 +50,8 @@ Added:
 - A `.qrc` in a target's directory is compiled, like a `.cpp`, if the project finds Qt. One that lists a
   file that isn't there is left out, with a warning.
 - The configure log says which generated headers an `INCLUDE_PREFIX .` library installs.
+- `DEPS` and `PRIVATE_DEPS` take a dependency declared `OPTIONAL` by its name: if it isn't there, they leave it
+  out and the configure log says from which targets. Before, it needed `$<TARGET_NAME_IF_EXISTS:...>`, which still works.
 
 Changed:
 - `--warnings baseline` has no `-Wpedantic` for C, where GNU's extensions are on.

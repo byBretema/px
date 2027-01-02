@@ -9,7 +9,8 @@ headers. All its dependencies are the system's, and it has two scripting languag
 
 **Result**: it starts, loads the same 25 plugins, writes the same log, and records: an empty scene gives the same 12.8 MB
 file, byte by byte, as in the original build. The same files are installed, except those of the CMake package. A plugin of someone
-else builds against it without changes. No bug of biga stopped the migration, and none of these findings is high. 1, 3, 4, 7, 8 and 9 are fixed in biga 0.20.0; 6 stays as it is.
+else builds against it without changes. No bug of biga stopped the migration, and none of these findings is high. 1, 3, 4, 5, 7, 8 and 9 are fixed in biga 0.20.0; 6 stays as it is. 5 only for
+packages declared `OPTIONAL`: most of the long forms here are of what an option of OBS turns off, which `deps.cmake` then doesn't name.
 
 The CMake code went from 8,185 lines to 2,928, without the files only for macOS and the `Find` modules, which are OBS's in both.
 

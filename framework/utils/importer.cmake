@@ -523,7 +523,7 @@ endfunction()
 #                its import .lib); none: headers only
 #   DLL          Windows: the DLL, relative to DIR
 #   DEFINES      macros for biga targets using it
-#   OPTIONAL     DIR missing: skipped, no target (if(TARGET <ns>::<target>))
+#   OPTIONAL     DIR missing: skipped, no target (if(TARGET <ns>::<target>)); DEPS leave it out
 #
 # For libraries that can't be fetched and built (binary-only SDKs). A shared
 # one's DLL is copied next to the exes and shared libs linking it (Windows),
@@ -556,6 +556,7 @@ function(biga_import_prebuilt qualified)
   if(NOT IS_DIRECTORY "${ARG_DIR}")
     if(ARG_OPTIONAL)
       biga_log_status("Not found, OPTIONAL -> ${qualified} (${ARG_DIR})")
+      set_property(GLOBAL PROPERTY __biga_optional_${qualified} ON)
       return()
     endif()
     biga_log_fatal("biga_import_prebuilt(${qualified}): DIR ${ARG_DIR} not found")
@@ -609,7 +610,7 @@ endfunction()
 #   VERSION           minimum version
 #   COMPONENTS        find_package components (Qt6: Widgets)
 #   COMPILERS         minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
-#   OPTIONAL          not found: skipped, no target (if(TARGET <it>))
+#   OPTIONAL          not found: skipped, no target (if(TARGET <it>)); DEPS leave it out
 #   DEV               as biga_import_dependency's
 #   LIBRARY           for a library without a CMake package (or whose find module
 #                     makes no target): its file's name, without lib and extension
@@ -1102,6 +1103,7 @@ function(__biga_find_library target names header dirs optional)
     list(JOIN missing " and no " missing)
     if(optional)
       biga_log_status("Not found, OPTIONAL -> ${target} (no ${missing})")
+      set_property(GLOBAL PROPERTY __biga_optional_${target} ON)
       return()
     endif()
     # There, in a dir of its own: what INCLUDE_DIR is for.
@@ -1233,6 +1235,7 @@ function(__biga_register_system target)
     endif()
     if(ARG_OPTIONAL)
       biga_log_status("Not found, OPTIONAL -> ${target} (${request})")
+      set_property(GLOBAL PROPERTY __biga_optional_${target} ON)
       if(TARGET ${target})
         set_property(GLOBAL PROPERTY __biga_find_left_${target} ON)
         biga_log_warning("biga_find_dependency(${target}): ${package} wasn't found, but its find module makes ${target} "

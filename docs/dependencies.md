@@ -736,7 +736,7 @@ biga_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
 | `COMPONENTS` | `find_package` components. |
 | `COMPILERS` | Minimum compiler versions, as in `biga_import_dependency`. |
 | `DEV` | Only your `tests/`, `examples/` and `benchmarks/` use it: [Only for tests](#only-for-tests). |
-| `OPTIONAL` | If it isn't found, go on without the target. Check with `if(TARGET ...)`. |
+| `OPTIONAL` | If it isn't found, go on without it: [Optional packages](#optional-packages). |
 
 A `Find<package>.cmake` of your own works too, if it makes a target. Add its directory to `CMAKE_MODULE_PATH` in
 `cmake/biga/deps.cmake`. It must set `<package>_FOUND`, as `find_package_handle_standard_args`
@@ -753,6 +753,30 @@ biga doesn't patch, lock or install these packages. Whoever uses your installed 
 needs them too: see [Install and package](install.md#dependencies-in-the-package).
 
 For Qt, see also [Qt](targets.md#qt).
+
+### Optional packages
+
+Write it in `DEPS` or `PRIVATE_DEPS` by its name, as any other. Where it isn't installed, biga leaves
+it out, and the configure log says from which targets:
+
+```cmake
+# cmake/biga/deps.cmake
+biga_find_dependency(Wayland::Client OPTIONAL)
+```
+
+```cmake
+# targets/window/CMakeLists.txt
+biga_make_lib(window SHARED PRIVATE_DEPS Wayland::Client)
+if(TARGET Wayland::Client)
+  target_compile_definitions(${BIGA_TARGET} PRIVATE HAVE_WAYLAND)
+endif()
+```
+
+- Your code must build without it. `if(TARGET ...)` tells you if it is there, to define a macro as above or
+  to `EXCLUDE` files.
+- A name that isn't declared `OPTIONAL` still stops configure, so a typo doesn't go unseen.
+- If the declaration is inside `if(LINUX)`, write `linux:Wayland::Client`, as on the other systems biga
+  doesn't know about it.
 
 ### Libraries without a CMake package
 
@@ -879,7 +903,7 @@ endif()
 | `LIB` | The file to link, relative to `DIR`: `.so`, `.dylib`, `.a` or `.lib`. Leave it out if there are only headers. |
 | `DLL` | On Windows, the DLL, relative to `DIR`. Leave it out if the SDK's installer puts it on `PATH`. |
 | `DEFINES` | Preprocessor definitions for the targets that use it. |
-| `OPTIONAL` | If `DIR` is missing, go on without the target. Check with `if(TARGET ndi::ndi)`. |
+| `OPTIONAL` | If `DIR` is missing, go on without it, as with [optional packages](#optional-packages). |
 
 - On Windows, the build copies the DLL next to each executable that uses it.
 - `biga install` and `biga package` include the DLL, `.so` or `.dylib`, but not the
